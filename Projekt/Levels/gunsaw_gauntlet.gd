@@ -59,6 +59,9 @@ const BATTLE_LINES := {
 		"dodge": ["ОЙ, МИМО!", "Едва не задел!", "Не так быстро!"],
 		"hurt": ["Ай! Медик!", "Эй, больно же!", "Моя броня..."],
 		"death": ["Я... не готов...", "Кто закрыл выход..."],
+		"ally_death": ["ОЙ, ОН ВСЁ?!", "ЭТО НЕ ПО ПЛАНУ!"],
+		"hero_hurt": ["ОГО, ПОПАЛИ!", "Фух, ещё живой!"],
+		"hero_low": ["Мы правда побеждаем?!", "Держись, чуть-чуть!"],
 	},
 	"albino": {
 		"spawn": ["Дистанция проверена.", "Глаза открыты. Цель вижу.", "Ветер в норме."],
@@ -66,6 +69,9 @@ const BATTLE_LINES := {
 		"dodge": ["Корректирую позицию.", "Предсказуемый бросок.", "Смещение."],
 		"hurt": ["Калибровка сбита.", "Хм. Быстрый.", "Трещина в оптике."],
 		"death": ["Сигнал потерян...", "Точный выстрел..."],
+		"ally_death": ["Минус один юнит.", "Повышаю приоритет цели."],
+		"hero_hurt": ["Чистое попадание.", "Броня пробита."],
+		"hero_low": ["Пульс цели падает.", "Финальный выстрел готов."],
 	},
 	"orange": {
 		"spawn": ["ПАРНИ, Я НА БАЗЕ!", "Держи мою пушку!", "Ща будет жарко!"],
@@ -73,6 +79,9 @@ const BATTLE_LINES := {
 		"dodge": ["ОГО, ШУСТРЫЙ!", "Мимо тяжёлого!", "Эй, полегче!"],
 		"hurt": ["ЩЕКОТНО!", "ХЕ, НЕПЛОХО!", "ОХ, В ЗУБЫ!"],
 		"death": ["ХОРОШИЙ... БОЙ...", "Апельсин... победил..."],
+		"ally_death": ["ЭЙ! ЗА БРАТАНА!", "ТЫ ЗА ЭТО ОТВЕТИШЬ!"],
+		"hero_hurt": ["ХА! НА ПОЛНОМ ХОДУ!", "ВОТ ЭТО БАБАХ!"],
+		"hero_low": ["ВСЁ, ПРИЯТЕЛЬ, КРЫШКА!", "ДОБИВАЙ, РЕБЯТА!"],
 	},
 	"milky": {
 		"spawn": ["Протокол 03 активен.", "Сканирование цели.", "Юнит готов к зачистке."],
@@ -80,6 +89,9 @@ const BATTLE_LINES := {
 		"dodge": ["Уклонение 94%.", "Прыжок зарегистрирован.", "Манёвр."],
 		"hurt": ["Урон зафиксирован.", "Система стабильна.", "Внимание: перегрев."],
 		"death": ["Отключение...", "Протокол провален..."],
+		"ally_death": ["Союзник деактивирован.", "Переход в режим мести."],
+		"hero_hurt": ["Цель повреждена.", "Подтверждено."],
+		"hero_low": ["HP ниже 25%. Финал.", "Завершение протокола."],
 	},
 	"leapy": {
 		"spawn": ["СВЕТ! КАМЕРА! МОТОР!", "Кто заказывал прыжок?", "Зал, аплодисменты!"],
@@ -87,6 +99,9 @@ const BATTLE_LINES := {
 		"dodge": ["ОП-ПА, НЕ ПОЙМАЛ!", "Прыг-скок!", "Мимо сцены!"],
 		"hurt": ["ВЫРЕЖЬТЕ ЭТО!", "АЙ, ГРИМ!", "Плохой дубль!"],
 		"death": ["Камеры... сняли?..", "Занавес..."],
+		"ally_death": ["ОПА, АКТЁР ВЫБЫЛ!", "ЗАМЕНЯЮ ЕГО В КАДРЕ!"],
+		"hero_hurt": ["ВОТ ЭТО МОМЕНТ!", "РЕЙТИНГИ РАСТУТ!"],
+		"hero_low": ["КУЛЬМИНАЦИЯ ШОУ!", "ФИНАЛЬНЫЙ КАДР!"],
 	},
 	"chompy": {
 		"spawn": ["КУСЬ-КУСЬ!", "Плюх! Я пришёл играть!", "Кто хочет обнимашек?"],
@@ -94,6 +109,9 @@ const BATTLE_LINES := {
 		"dodge": ["УПЛЫЛ!", "Почти поймал!", "Буль-буль, мимо!"],
 		"hurt": ["ОЙ, НЕ НАДО!", "Жжётся!", "Я же добрый!"],
 		"death": ["Невесело...", "Утонул..."],
+		"ally_death": ["ОЙ, ДРУГ УПАЛ!", "ЗЛЮСЬ! БУЛЬ-БУЛЬ!"],
+		"hero_hurt": ["АЙ-ЯЙ, ОБНЯЛИ!", "ОЙ, ПЛАВНИК!"],
+		"hero_low": ["ТЫ УСТАЛ? ПОСПЛЮ!", "ПОЧТИ ПОЙМАЛИ!"],
 	},
 	"roza": {
 		"spawn": ["Стало прохладнее.", "Лёд запомнит твои шаги.", "Не задерживай дыхание."],
@@ -101,6 +119,9 @@ const BATTLE_LINES := {
 		"dodge": ["Слишком горячо.", "Пустое движение.", "Скольжение."],
 		"hurt": ["Иней треснул...", "Тёплый удар.", "Интересно."],
 		"death": ["Я... растаяла...", "Снег... укроет..."],
+		"ally_death": ["Холод заберёт и тебя.", "Ещё одна потеря..."],
+		"hero_hurt": ["Дрожишь?", "Зима уже близко."],
+		"hero_low": ["Дыхание замирает...", "Последний мороз."],
 	},
 	"voyager": {
 		"spawn": ["Я уже здесь... за спиной.", "Ты слышишь тени?", "Добыча вошла в туман."],
@@ -108,6 +129,9 @@ const BATTLE_LINES := {
 		"dodge": ["Мимо пустоты.", "Ты бил в тень.", "Сквозь пальцы."],
 		"hurt": ["Кровь? Редкость...", "Резкий выпад.", "Неплохо, добыча."],
 		"death": ["Растворяюсь...", "Тьма... зовёт..."],
+		"ally_death": ["Тень поглотила его...", "Теперь твоя очередь."],
+		"hero_hurt": ["Слабость пахнет сладко.", "Я видел твою кровь."],
+		"hero_low": ["Темнота уже в глазах?", "Один шаг в бездну..."],
 	},
 	"baron": {
 		"spawn": ["Чти силу Разлома!", "Рыцарь-Капитан падёт следом!", "Встань перед Королём!"],
@@ -115,6 +139,9 @@ const BATTLE_LINES := {
 		"dodge": ["Тщетная дерзость.", "Смешной выпад!", "Шаг назад."],
 		"hurt": ["Достойный удар!", "Ты смеешь ранить меня?!", "Клянусь короной!"],
 		"death": ["Честь... твоя...", "Трон... свободен..."],
+		"ally_death": ["Пал верный боец!", "Я отомщу за него!"],
+		"hero_hurt": ["Честь не прощает ошибок!", "Слабый блок, герой!"],
+		"hero_low": ["Твой закат близок.", "Сложи оружие с честью!"],
 	},
 	"chik": {
 		"spawn": ["Опять сверхурочные!", "Так, где подписать акт?", "Осторожно, зона пикирования!"],
@@ -122,6 +149,9 @@ const BATTLE_LINES := {
 		"dodge": ["Фух, мимо крыла!", "Отчёты целы!", "Не подрезай!"],
 		"hurt": ["Эй, мои перья!", "Штраф тебе!", "Инцидент!"],
 		"death": ["Увольняюсь...", "Пора в отпуск..."],
+		"ally_death": ["ОФОРМИТЕ ПОТЕРЮ!", "Это мне в отчёт?!"],
+		"hero_hurt": ["Нарушение ТБ!", "Записала штраф!"],
+		"hero_low": ["Скоро закрываем смену!", "Пора закругляться!"],
 	},
 	"crystal": {
 		"spawn": ["Привееет~ ща поболтаем :3", "Ух, какая игрушка!", "Кто хочет полетать?"],
@@ -129,6 +159,9 @@ const BATTLE_LINES := {
 		"dodge": ["ХЕ-ХЕ, МИМО!", "Не поймал! :33", "Вуууш!"],
 		"hurt": ["АЙ, ПРИКУСИЛА!", "Фу, нечестно!", "Эй!"],
 		"death": ["Сложилась... сама...", "Ой-ёй..."],
+		"ally_death": ["ЭЙ, ТЫ СЛОМАЛ МОЕГО ДРУГА!", "ЩА КАК ШЛЁПНУ!"],
+		"hero_hurt": ["АЙ-ЯЙ, БОЛЬНО НАВЕРНО :3", "ЕЩЁ ХОЧЕШЬ?!"],
+		"hero_low": ["Уже почти сломался~!", "Складной стульчик! :33"],
 	},
 	"velvet": {
 		"spawn": ["Сладкий гость в паутине~", "Детишки, обед пришёл!", "Тише, не дёргайся~"],
@@ -136,6 +169,9 @@ const BATTLE_LINES := {
 		"dodge": ["Какой резкий мальчик~", "Не порвёшь нить!", "Хи-хи, мимо."],
 		"hurt": ["Не тронь шёлк!", "Ты грубый...", "Ух, цапнул!"],
 		"death": ["Нить... оборвалась...", "Детишки... простите..."],
+		"ally_death": ["Ах, порвали мою игрушку~", "Это было невежливо."],
+		"hero_hurt": ["Какая прелесть~", "Уже устаёшь?"],
+		"hero_low": ["Уже пахнет ужином~", "Детишки ждут тебя!"],
 	},
 	"icke": {
 		"spawn": ["ОТОЙДИТЕ, ОН МОЙ!", "Готовь ноги, герой!", "Я здесь самый быстрый!"],
@@ -143,6 +179,9 @@ const BATTLE_LINES := {
 		"dodge": ["СЛИШКОМ МЕДЛЕННО!", "ДАЖЕ НЕ РЯДОМ!", "ХА, ПРЫГАЙ ВЫШЕ!"],
 		"hurt": ["АРГХ! Я ТЕБЯ ПОРВУ!", "НЕ СМЕЙ!", "ТЕПЕРЬ Я ЗОЛ!"],
 		"death": ["Нет... я лучше...", "Как... так..."],
+		"ally_death": ["СЛАБАК! ЩА Я САМ!", "ОН ТЕБЕ НЕ РОВНЯ, А Я ДА!"],
+		"hero_hurt": ["ХА! ПОЧУВСТВОВАЛ?!", "НОГИ НЕ ДЕРЖАТ?!"],
+		"hero_low": ["ДОБИВАЮ! ЛУЧШИЙ!", "ВСЁ, ТЫ ГОТОВ!"],
 	},
 	"shelly": {
 		"spawn": ["*стрекот-стрекот*", "*клац-крр* ...кислая добыча", "*шипение*"],
@@ -150,6 +189,9 @@ const BATTLE_LINES := {
 		"dodge": ["*скрр-прыг*", "*щёлк*", "Мимо панциря!"],
 		"hurt": ["*ТРЕСК!*", "Панцирь!", "*шипит злобно*"],
 		"death": ["*кррр... тишина*", "*лопнул*"],
+		"ally_death": ["*разъярённый стрекот*", "*клац-клац-крр!*"],
+		"hero_hurt": ["*кислое шипение*", "*щёлк! хорошо!*"],
+		"hero_low": ["*голодный стрекот*", "*крр... плавится!*"],
 	},
 	"dune": {
 		"spawn": ["Грррх... свежая добыча...", "Из пещеры не уйти.", "Запах страха..."],
@@ -157,6 +199,9 @@ const BATTLE_LINES := {
 		"dodge": ["Хрр... мимо.", "Охотник быстр.", "Прыжок!"],
 		"hurt": ["ГРРР! БОЛЬНО!", "ТЫ ПОЖАЛЕЕШЬ!", "ШКУРА!"],
 		"death": ["В... тень... пещеры...", "Хорошая... охота..."],
+		"ally_death": ["КРОВЬ СТАИ!", "Я ТЕБЯ РАЗОРВУ!"],
+		"hero_hurt": ["ЗАПАХ КРОВИ!", "ДОБЫЧА СЛАБЕЕТ!"],
+		"hero_low": ["ДОБИТЬ! СВЕЖАЯ КРОВЬ!", "ОХОТА ОКОНЧЕНА!"],
 	},
 }
 
@@ -239,6 +284,17 @@ var _view_scale := 2.0
 var _view_off := Vector2.ZERO
 var _cur_off := Vector2.ZERO
 
+# Music-reactive visualizer + low-HP state
+var spec_inst: AudioEffectSpectrumAnalyzerInstance = null
+var spec_bands: PackedFloat32Array = PackedFloat32Array()
+var music_bass := 0.0
+var music_mid := 0.0
+var music_high := 0.0
+var beat_pulse := 0.0
+var prev_bass := 0.0
+var low_hp_warned := false
+var low_hp_say_cd := 0.0
+
 
 func _update_view_metrics() -> Vector2:
 	var vp := size
@@ -261,9 +317,30 @@ func _ready() -> void:
 	set_process_input(true)
 	rng.randomize()
 	_update_view_metrics()
+	_init_music_analyzer()
 	_load_textures()
 	_init_embers()
 	AudioManager.play_bgm("gunsaw_boss")
+
+
+func _init_music_analyzer() -> void:
+	spec_bands.resize(16)
+	for i in range(16):
+		spec_bands[i] = 0.0
+	var bus_idx := 0
+	var found_idx := -1
+	for i in range(AudioServer.get_bus_effect_count(bus_idx)):
+		if AudioServer.get_bus_effect(bus_idx, i) is AudioEffectSpectrumAnalyzer:
+			found_idx = i
+			break
+	if found_idx == -1:
+		var eff := AudioEffectSpectrumAnalyzer.new()
+		eff.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_512
+		AudioServer.add_bus_effect(bus_idx, eff)
+		found_idx = AudioServer.get_bus_effect_count(bus_idx) - 1
+	var inst := AudioServer.get_bus_effect_instance(bus_idx, found_idx)
+	if inst is AudioEffectSpectrumAnalyzerInstance:
+		spec_inst = inst
 
 
 func _load_textures() -> void:
@@ -558,6 +635,8 @@ func _start_fight() -> void:
 	combo_t = 0.0
 	score = 0
 	wave_num = 1
+	low_hp_warned = false
+	low_hp_say_cd = 0.0
 	enemies.clear()
 	projs.clear()
 	capsules.clear()
@@ -694,6 +773,7 @@ func _process(delta: float) -> void:
 	if wave_banner_t > 0.0:
 		wave_banner_t -= dt
 
+	_update_music_fx(dt)
 	_update_vfx(dt)
 
 	if phase == "cutscene":
@@ -752,6 +832,21 @@ func _process(delta: float) -> void:
 		if wave_r > 460.0:
 			wave_r = -1.0
 
+	# Track critical HP threshold (<= 25%, i.e. <= 5 HP) & periodic enemy taunts!
+	if hp > 0 and hp <= int(MAX_HP * 0.25):
+		low_hp_say_cd -= dt
+		if not low_hp_warned or low_hp_say_cd <= 0.0:
+			low_hp_warned = true
+			low_hp_say_cd = rng.randf_range(6.5, 9.5)
+			var living: Array = []
+			for ae in enemies:
+				if not ae["dead"]:
+					living.append(ae)
+			if not living.is_empty():
+				_enemy_say(living[rng.randi() % living.size()], "hero_low", true)
+	elif hp > int(MAX_HP * 0.25):
+		low_hp_warned = false
+
 	_update_hero(dt)
 	_update_enemies(dt)
 	_update_projectiles(dt)
@@ -773,6 +868,54 @@ func _process(delta: float) -> void:
 			AudioManager.play_sfx("victory", 1.0)
 			AudioManager.play_bgm("ending_true")
 	queue_redraw()
+
+
+func _update_music_fx(dt: float) -> void:
+	var raw_bass := 0.0
+	var raw_mid := 0.0
+	var raw_high := 0.0
+	var got_real := false
+	if spec_inst != null:
+		var freqs := [32.0, 60.0, 95.0, 140.0, 200.0, 290.0, 410.0, 580.0, 820.0, 1150.0, 1600.0, 2200.0, 3100.0, 4200.0, 5600.0, 7600.0]
+		var total := 0.0
+		for i in range(16):
+			var f0: float = freqs[i]
+			var f1: float = f0 * 1.38
+			var mag: Vector2 = spec_inst.get_magnitude_for_frequency_range(f0, f1)
+			var energy_v := clampf(mag.length() * 6.5, 0.0, 1.0)
+			total += energy_v
+			if i < 4:
+				raw_bass += energy_v
+			elif i < 10:
+				raw_mid += energy_v
+			else:
+				raw_high += energy_v
+			spec_bands[i] = lerpf(spec_bands[i], energy_v, minf(1.0, dt * 16.0))
+		got_real = total > 0.08
+	if got_real:
+		raw_bass /= 4.0
+		raw_mid /= 6.0
+		raw_high /= 6.0
+	else:
+		# Graceful 138 BPM rhythmic pulse fallback when muted/silent
+		var bpm_phase := t * (138.0 / 60.0) * TAU
+		raw_bass = 0.25 + 0.55 * pow(maxf(0.0, sin(bpm_phase * 0.5)), 4.0)
+		raw_mid = 0.20 + 0.35 * (0.5 + 0.5 * sin(bpm_phase * 0.75 + 0.6))
+		raw_high = 0.14 + 0.28 * (0.5 + 0.5 * sin(bpm_phase * 1.5 + 1.2))
+		for i in range(16):
+			var wave_v := clampf(0.18 + raw_bass * (1.0 - float(i) / 16.0) * 0.72 + absf(sin(t * 7.5 + float(i) * 0.65)) * 0.30, 0.0, 1.0)
+			spec_bands[i] = lerpf(spec_bands[i], wave_v, minf(1.0, dt * 12.0))
+
+	prev_bass = music_bass
+	music_bass = lerpf(music_bass, raw_bass, minf(1.0, dt * 14.0))
+	music_mid = lerpf(music_mid, raw_mid, minf(1.0, dt * 12.0))
+	music_high = lerpf(music_high, raw_high, minf(1.0, dt * 14.0))
+	if music_bass - prev_bass > 0.095 and music_bass > 0.32:
+		beat_pulse = 1.0
+		if phase == "fight" and rng.randf() < 0.28:
+			_spawn_rift_bolt()
+	else:
+		beat_pulse = maxf(0.0, beat_pulse - dt * 3.8)
 
 
 func _update_vfx(dt: float) -> void:
@@ -1276,6 +1419,12 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		_spawn_ring(epos, e["sp"]["color"], 52.0, 260.0, 4.0)
 		_spawn_particles(epos, 24, e["sp"]["color"], 70.0, 240.0, 210.0, 0.56, 3.0)
 		_enemy_say(e, "death", true)
+		# Ally reaction when a comrade falls!
+		if rng.randf() < 0.78:
+			for ally in enemies:
+				if ally != e and not ally["dead"]:
+					_enemy_say(ally, "ally_death", true)
+					break
 		_popup(epos + Vector2(0, -24), "+%d ×%d" % [pts, combo], e["sp"]["color"])
 		AudioManager.play_sfx("stomp", minf(1.55, 0.95 + combo * 0.07))
 		if rng.randf() < 0.72 or hp <= 9:
@@ -1301,6 +1450,19 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	AudioManager.play_sfx("hurt", 1.0)
 	if hp <= 0:
 		_trigger_glory_kill(src_id)
+	else:
+		# Enemy reaction to wounding the hero!
+		var reacted := false
+		for ae in enemies:
+			if not ae["dead"] and String(ae["id"]) == src_id:
+				_enemy_say(ae, "hero_hurt", true)
+				reacted = true
+				break
+		if not reacted and rng.randf() < 0.7:
+			for ae in enemies:
+				if not ae["dead"]:
+					_enemy_say(ae, "hero_hurt", true)
+					break
 
 
 func _trigger_glory_kill(sid: String, from_menu: bool = false) -> void:
@@ -1468,6 +1630,7 @@ func _draw() -> void:
 	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
 	if phase == "fight":
+		_draw_low_hp_fx(font)
 		_draw_hud(font)
 		_draw_endless_btn(font)
 	elif phase == "cutscene":
@@ -1492,24 +1655,41 @@ func _draw_rift_arena() -> void:
 	draw_rect(Rect2(0, 0, W, 195), Color(0.09, 0.03, 0.16, 0.65))
 	draw_rect(Rect2(0, 195, W, 80), Color(0.14, 0.04, 0.18, 0.55))
 
-	# Pulsing dimensional tear eye in sky
+	# Pulsing dimensional tear eye in sky — synced to LIVE music bass & beat kicks!
 	var pulse := 0.5 + 0.5 * sin(t * 2.6)
-	draw_circle(Vector2(W * 0.5, 118.0), 148.0 + pulse * 18.0, Color(0.48, 0.08, 0.34, 0.14))
-	draw_circle(Vector2(W * 0.5, 118.0), 96.0 + pulse * 12.0, Color(0.88, 0.16, 0.36, 0.18))
-	draw_circle(Vector2(W * 0.5, 118.0), 54.0 + pulse * 8.0, Color(1.0, 0.42, 0.28, 0.16))
+	var b_boost := music_bass * 36.0 + beat_pulse * 18.0
+	draw_circle(Vector2(W * 0.5, 118.0), 148.0 + pulse * 14.0 + b_boost, Color(0.48, 0.08, 0.34, 0.12 + music_bass * 0.12))
+	draw_circle(Vector2(W * 0.5, 118.0), 96.0 + pulse * 10.0 + b_boost * 0.72, Color(0.88, 0.16, 0.36, 0.16 + beat_pulse * 0.14))
+	draw_circle(Vector2(W * 0.5, 118.0), 54.0 + pulse * 6.0 + b_boost * 0.45, Color(1.0, 0.42, 0.28, 0.14 + music_mid * 0.18))
 	# Vertical tear fissure seam
-	draw_line(Vector2(W * 0.5, 22.0), Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Color(1.0, 0.55, 0.85, 0.48), 3.0)
-	draw_line(Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Vector2(W * 0.5 - sin(t * 3.2) * 5.0, 214.0), Color(1.0, 0.55, 0.85, 0.35), 2.0)
+	draw_line(Vector2(W * 0.5, 22.0), Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Color(1.0, 0.55, 0.85, 0.48 + music_high * 0.4), 3.0 + beat_pulse * 2.5)
+	draw_line(Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Vector2(W * 0.5 - sin(t * 3.2) * 5.0, 214.0), Color(1.0, 0.55, 0.85, 0.35 + music_mid * 0.35), 2.0 + beat_pulse * 1.5)
 
-	# Parallax broken obsidian rift pillars
+	# 16 Music-Reactive Neon Spectrum Equalizer Bars along far Rift Horizon!
+	var eq_count := spec_bands.size()
+	if eq_count == 16:
+		var bw_eq := 18.0
+		var gap_eq := 6.0
+		var start_x := (W - (float(eq_count) * (bw_eq + gap_eq) - gap_eq)) * 0.5
+		for i in range(eq_count):
+			var v := spec_bands[i]
+			var bh_eq := 6.0 + v * 92.0
+			var bx_eq := start_x + float(i) * (bw_eq + gap_eq)
+			var bar_col := Color(0.28, 0.88, 1.0, 0.18 + v * 0.22).lerp(Color(1.0, 0.22, 0.54, 0.28 + v * 0.26), v)
+			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, bh_eq), bar_col)
+			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, 2.5), Color(1.0, 0.82, 0.96, 0.32 + v * 0.5))
+
+	# Parallax broken obsidian rift pillars (runes ripple with music mids!)
 	var pillars := [Rect2(24, 52, 26, 222), Rect2(142, 92, 22, 182), Rect2(412, 86, 22, 188), Rect2(526, 48, 28, 226)]
 	for pr in pillars:
 		draw_rect(pr, Color(0.08, 0.06, 0.14, 0.92))
-		draw_rect(Rect2(pr.position.x + 2, pr.position.y, 3, pr.size.y), Color(0.32, 0.18, 0.44, 0.65))
-		draw_rect(Rect2(pr.end.x - 4, pr.position.y, 2, pr.size.y), Color(0.95, 0.25, 0.48, 0.32))
-		# Glowing rune ticks on pillars
+		draw_rect(Rect2(pr.position.x + 2, pr.position.y, 3, pr.size.y), Color(0.32, 0.18, 0.44, 0.65 + music_mid * 0.25))
+		draw_rect(Rect2(pr.end.x - 4, pr.position.y, 2, pr.size.y), Color(0.95, 0.25, 0.48, 0.32 + beat_pulse * 0.45))
+		var r_idx := 0
 		for ry in range(int(pr.position.y) + 22, int(FLOOR_Y) - 18, 28):
-			draw_rect(Rect2(pr.position.x + 8, ry, 10, 2), Color(1.0, 0.32, 0.58, 0.32 + pulse * 0.28))
+			var band_v := spec_bands[r_idx % 16] if spec_bands.size() == 16 else 0.3
+			draw_rect(Rect2(pr.position.x + 8, ry, 10, 2.5), Color(1.0, 0.32 + band_v * 0.4, 0.58, 0.28 + band_v * 0.68))
+			r_idx += 1
 
 	# Sky lightning bolts
 	for bl in bolts:
@@ -1517,18 +1697,20 @@ func _draw_rift_arena() -> void:
 		var bc: Color = bl["col"]
 		draw_polyline(bl["pts"], Color(bc.r, bc.g, bc.b, ba * 0.95), 2.2)
 
-	# Rising rift embers
+	# Rising rift embers (brighter on beats!)
 	for em in embers:
-		draw_rect(Rect2(em["x"], em["y"], em["s"], em["s"]), em["col"])
+		var em_c: Color = em["col"]
+		var em_s: float = float(em["s"]) * (1.0 + beat_pulse * 0.45)
+		draw_rect(Rect2(em["x"], em["y"], em_s, em_s), Color(em_c.r, em_c.g, em_c.b, minf(1.0, em_c.a + beat_pulse * 0.3)))
 
-	# Perspective cracked neon rift floor
+	# Perspective cracked neon rift floor (flashes with bass kicks!)
 	draw_rect(Rect2(0, FLOOR_Y, W, H - FLOOR_Y), Color(0.09, 0.06, 0.15))
 	for gx in range(-120, int(W) + 160, 48):
-		draw_line(Vector2(W * 0.5 + (gx - W * 0.5) * 0.65, FLOOR_Y), Vector2(gx, H), Color(0.95, 0.22, 0.52, 0.24), 1.0)
-	draw_line(Vector2(0, FLOOR_Y + 14), Vector2(W, FLOOR_Y + 14), Color(0.95, 0.22, 0.52, 0.22), 1.0)
-	draw_line(Vector2(0, FLOOR_Y + 32), Vector2(W, FLOOR_Y + 32), Color(0.42, 0.86, 1.0, 0.16), 1.0)
-	draw_rect(Rect2(0, FLOOR_Y, W, 4), Color(1.0, 0.28, 0.54))
-	draw_rect(Rect2(0, FLOOR_Y + 4, W, 2), Color(0.45, 0.92, 1.0, 0.55))
+		draw_line(Vector2(W * 0.5 + (gx - W * 0.5) * 0.65, FLOOR_Y), Vector2(gx, H), Color(0.95, 0.22, 0.52, 0.22 + music_bass * 0.35), 1.0 + beat_pulse * 0.8)
+	draw_line(Vector2(0, FLOOR_Y + 14), Vector2(W, FLOOR_Y + 14), Color(0.95, 0.22, 0.52, 0.22 + music_mid * 0.28), 1.0)
+	draw_line(Vector2(0, FLOOR_Y + 32), Vector2(W, FLOOR_Y + 32), Color(0.42, 0.86, 1.0, 0.16 + music_high * 0.32), 1.0)
+	draw_rect(Rect2(0, FLOOR_Y, W, 4), Color(1.0, 0.28 + beat_pulse * 0.35, 0.54 + beat_pulse * 0.2))
+	draw_rect(Rect2(0, FLOOR_Y + 4, W, 2), Color(0.45, 0.92, 1.0, 0.55 + music_bass * 0.4))
 
 	# 4 Tactical glowing runestone platforms
 	for pl in PLATS:
@@ -1536,6 +1718,41 @@ func _draw_rift_arena() -> void:
 		draw_rect(pl, Color(0.18, 0.19, 0.34))
 		draw_rect(Rect2(pl.position.x, pl.position.y, pl.size.x, 3), Color(0.45, 0.92, 1.0))
 		draw_rect(Rect2(pl.position.x + 2, pl.end.y - 2, pl.size.x - 4, 2), Color(1.0, 0.30, 0.58, 0.78))
+
+
+func _draw_low_hp_fx(font: Font) -> void:
+	var hp_ratio := clampf(hp_disp / float(MAX_HP), 0.0, 1.0)
+	if hp_ratio >= 0.92:
+		return
+	# Progressive desaturation grey wash as HP drops!
+	var danger := clampf((0.92 - hp_ratio) / 0.92, 0.0, 1.0)
+	var is_crit := hp <= int(MAX_HP * 0.25)
+	var hb := pow(maxf(0.0, sin(t * 5.2)), 8.0) + 0.55 * pow(maxf(0.0, sin(t * 5.2 - 0.58)), 10.0)
+	var desat_a := danger * danger * 0.44 + (hb * 0.08 if is_crit else 0.0)
+	draw_rect(Rect2(0, 0, W, H), Color(0.28, 0.28, 0.32, minf(0.56, desat_a)))
+
+	# Smooth 4-corner crimson vignette intensifying as HP drops (strong double-beat pulse <= 25% HP!)
+	var vig_a := clampf(danger * 0.56 + (0.18 + hb * 0.26 if is_crit else hb * danger * 0.12), 0.0, 0.86)
+	var c_edge := Color(0.76, 0.04, 0.08, vig_a)
+	var c_mid := Color(0.65, 0.02, 0.05, 0.0)
+	var bw := 58.0 + danger * 96.0 + (hb * 24.0 if is_crit else 0.0)
+	# Top gradient band
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(W, 0), Vector2(W, bw * 0.65), Vector2(0, bw * 0.65)]), PackedColorArray([c_edge, c_edge, c_mid, c_mid]))
+	# Bottom gradient band
+	draw_polygon(PackedVector2Array([Vector2(0, H - bw * 0.65), Vector2(W, H - bw * 0.65), Vector2(W, H), Vector2(0, H)]), PackedColorArray([c_mid, c_mid, c_edge, c_edge]))
+	# Left gradient band
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(bw, 0), Vector2(bw, H), Vector2(0, H)]), PackedColorArray([c_edge, c_mid, c_mid, c_edge]))
+	# Right gradient band
+	draw_polygon(PackedVector2Array([Vector2(W - bw, 0), Vector2(W, 0), Vector2(W, H), Vector2(W - bw, H)]), PackedColorArray([c_mid, c_edge, c_edge, c_mid]))
+	# Extra deep red corner triangles!
+	var cs := 72.0 + danger * 88.0
+	var c_corner := Color(0.88, 0.02, 0.06, minf(0.92, vig_a * 1.12))
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(cs, 0), Vector2(0, cs)]), PackedColorArray([c_corner, c_mid, c_mid]))
+	draw_polygon(PackedVector2Array([Vector2(W, 0), Vector2(W - cs, 0), Vector2(W, cs)]), PackedColorArray([c_corner, c_mid, c_mid]))
+	draw_polygon(PackedVector2Array([Vector2(0, H), Vector2(cs, H), Vector2(0, H - cs)]), PackedColorArray([c_corner, c_mid, c_mid]))
+	draw_polygon(PackedVector2Array([Vector2(W, H), Vector2(W - cs, H), Vector2(W, H - cs)]), PackedColorArray([c_corner, c_mid, c_mid]))
+	if is_crit:
+		draw_string(font, Vector2(8, 212), "КРИТ. HP!", HORIZONTAL_ALIGNMENT_LEFT, 68, 7, Color(1.0, 0.28, 0.34, 0.55 + hb * 0.45))
 
 
 func _draw_endless_btn(font: Font) -> void:

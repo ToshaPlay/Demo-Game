@@ -7459,22 +7459,79 @@
   let gg = null;
 
   const GG_BATTLE_LINES = {
-    experiment: { spawn: ["Опять меня первого...", "Кто-нибудь видел план?", "Ладно, только без паники."], attack: ["Не двигайся!", "Попади хоть раз!", "Пиу-пиу!"], dodge: ["ОЙ, МИМО!", "Едва не задел!", "Не так быстро!"], hurt: ["Ай! Медик!", "Эй, больно же!", "Моя броня..."], death: ["Я... не готов...", "Кто закрыл выход..."] },
-    albino: { spawn: ["Дистанция проверена.", "Глаза открыты. Цель вижу.", "Ветер в норме."], attack: ["Вычислено.", "Упреждение взято.", "Замри."], dodge: ["Корректирую позицию.", "Предсказуемый бросок.", "Смещение."], hurt: ["Калибровка сбита.", "Хм. Быстрый.", "Трещина в оптике."], death: ["Сигнал потерян...", "Точный выстрел..."] },
-    orange: { spawn: ["ПАРНИ, Я НА БАЗЕ!", "Держи мою пушку!", "Ща будет жарко!"], attack: ["ПОЛУЧАЙ ЗАЛП!", "БУМ, ПРИЯТЕЛЬ!", "НЕ ТВОЙ ДЕНЬ!"], dodge: ["ОГО, ШУСТРЫЙ!", "Мимо тяжёлого!", "Эй, полегче!"], hurt: ["ЩЕКОТНО!", "ХЕ, НЕПЛОХО!", "ОХ, В ЗУБЫ!"], death: ["ХОРОШИЙ... БОЙ...", "Апельсин... победил..."] },
-    milky: { spawn: ["Протокол 03 активен.", "Сканирование цели.", "Юнит готов к зачистке."], attack: ["Очередь: три.", "Траектория зафиксирована.", "Устранение."], dodge: ["Уклонение 94%.", "Прыжок зарегистрирован.", "Манёвр."], hurt: ["Урон зафиксирован.", "Система стабильна.", "Внимание: перегрев."], death: ["Отключение...", "Протокол провален..."] },
-    leapy: { spawn: ["СВЕТ! КАМЕРА! МОТОР!", "Кто заказывал прыжок?", "Зал, аплодисменты!"], attack: ["СЮРПРИЗ СВЕРХУ!", "ЛОВИ КАДР!", "ДЛЯ ОБЛОЖКИ!"], dodge: ["ОП-ПА, НЕ ПОЙМАЛ!", "Прыг-скок!", "Мимо сцены!"], hurt: ["ВЫРЕЖЬТЕ ЭТО!", "АЙ, ГРИМ!", "Плохой дубль!"], death: ["Камеры... сняли?..", "Занавес..."] },
-    chompy: { spawn: ["КУСЬ-КУСЬ!", "Плюх! Я пришёл играть!", "Кто хочет обнимашек?"], attack: ["БУЛЬК!", "ВОЛНА НАКРЫВАЕТ!", "ЧАВ-ЧАВ!"], dodge: ["УПЛЫЛ!", "Почти поймал!", "Буль-буль, мимо!"], hurt: ["ОЙ, НЕ НАДО!", "Жжётся!", "Я же добрый!"], death: ["Невесело...", "Утонул..."] },
-    roza: { spawn: ["Стало прохладнее.", "Лёд запомнит твои шаги.", "Не задерживай дыхание."], attack: ["Замёрзни.", "Ниже нуля.", "Холодный расчёт."], dodge: ["Слишком горячо.", "Пустое движение.", "Скольжение."], hurt: ["Иней треснул...", "Тёплый удар.", "Интересно."], death: ["Я... растаяла...", "Снег... укроет..."] },
-    voyager: { spawn: ["Я уже здесь... за спиной.", "Ты слышишь тени?", "Добыча вошла в туман."], attack: ["Из темноты.", "Обернись.", "Поздно."], dodge: ["Мимо пустоты.", "Ты бил в тень.", "Сквозь пальцы."], hurt: ["Кровь? Редкость...", "Резкий выпад.", "Неплохо, добыча."], death: ["Растворяюсь...", "Тьма... зовёт..."] },
-    baron: { spawn: ["Чти силу Разлома!", "Рыцарь-Капитан падёт следом!", "Встань перед Королём!"], attack: ["КОРОЛЕВСКИЙ ВЕЕР!", "ПОКАЖИ ЧЕСТЬ!", "Преклони колено!"], dodge: ["Тщетная дерзость.", "Смешной выпад!", "Шаг назад."], hurt: ["Достойный удар!", "Ты смеешь ранить меня?!", "Клянусь короной!"], death: ["Честь... твоя...", "Трон... свободен..."] },
-    chik: { spawn: ["Опять сверхурочные!", "Так, где подписать акт?", "Осторожно, зона пикирования!"], attack: ["С ДОРОГИ!", "РЕЖУЩЕЕ ПИКЕ!", "НЕ ВСТУПАЙ В СПОР!"], dodge: ["Фух, мимо крыла!", "Отчёты целы!", "Не подрезай!"], hurt: ["Эй, мои перья!", "Штраф тебе!", "Инцидент!"], death: ["Увольняюсь...", "Пора в отпуск..."] },
-    crystal: { spawn: ["Привееет~ ща поболтаем :3", "Ух, какая игрушка!", "Кто хочет полетать?"], attack: ["ХВАТАЮ!", "ИДИ СЮДА!", "ШМЯК ЯЗЫКОМ!"], dodge: ["ХЕ-ХЕ, МИМО!", "Не поймал! :33", "Вуууш!"], hurt: ["АЙ, ПРИКУСИЛА!", "Фу, нечестно!", "Эй!"], death: ["Сложилась... сама...", "Ой-ёй..."] },
-    velvet: { spawn: ["Сладкий гость в паутине~", "Детишки, обед пришёл!", "Тише, не дёргайся~"], attack: ["В КОКОН!", "Шёлковая петля~", "Повиси немного."], dodge: ["Какой резкий мальчик~", "Не порвёшь нить!", "Хи-хи, мимо."], hurt: ["Не тронь шёлк!", "Ты грубый...", "Ух, цапнул!"], death: ["Нить... оборвалась...", "Детишки... простите..."] },
-    icke: { spawn: ["ОТОЙДИТЕ, ОН МОЙ!", "Готовь ноги, герой!", "Я здесь самый быстрый!"], attack: ["БЫСТРЕЕ! СИЛЬНЕЕ!", "ПОЛУЧАЙ В КОЛЕНО!", "НЕ УЙДЁШЬ!"], dodge: ["СЛИШКОМ МЕДЛЕННО!", "ДАЖЕ НЕ РЯДОМ!", "ХА, ПРЫГАЙ ВЫШЕ!"], hurt: ["АРГХ! Я ТЕБЯ ПОРВУ!", "НЕ СМЕЙ!", "ТЕПЕРЬ Я ЗОЛ!"], death: ["Нет... я лучше...", "Как... так..."] },
-    shelly: { spawn: ["*стрекот-стрекот*", "*клац-крр* ...кислая добыча", "*шипение*"], attack: ["*ПЛЕВОК!*", "*БУЛЬ-КРРК*", "КИСЛОТА!"], dodge: ["*скрр-прыг*", "*щёлк*", "Мимо панциря!"], hurt: ["*ТРЕСК!*", "Панцирь!", "*шипит злобно*"], death: ["*кррр... тишина*", "*лопнул*"] },
-    dune: { spawn: ["Грррх... свежая добыча...", "Из пещеры не уйти.", "Запах страха..."], attack: ["РРРАА!", "КОГТИ!", "СХВАТИТЬ!"], dodge: ["Хрр... мимо.", "Охотник быстр.", "Прыжок!"], hurt: ["ГРРР! БОЛЬНО!", "ТЫ ПОЖАЛЕЕШЬ!", "ШКУРА!"], death: ["В... тень... пещеры...", "Хорошая... охота..."] },
+    experiment: { spawn: ["Опять меня первого...", "Кто-нибудь видел план?", "Ладно, только без паники."], attack: ["Не двигайся!", "Попади хоть раз!", "Пиу-пиу!"], dodge: ["ОЙ, МИМО!", "Едва не задел!", "Не так быстро!"], hurt: ["Ай! Медик!", "Эй, больно же!", "Моя броня..."], death: ["Я... не готов...", "Кто закрыл выход..."], ally_death: ["ОЙ, ОН ВСЁ?!", "ЭТО НЕ ПО ПЛАНУ!"], hero_hurt: ["ОГО, ПОПАЛИ!", "Фух, ещё живой!"], hero_low: ["Мы правда побеждаем?!", "Держись, чуть-чуть!"] },
+    albino: { spawn: ["Дистанция проверена.", "Глаза открыты. Цель вижу.", "Ветер в норме."], attack: ["Вычислено.", "Упреждение взято.", "Замри."], dodge: ["Корректирую позицию.", "Предсказуемый бросок.", "Смещение."], hurt: ["Калибровка сбита.", "Хм. Быстрый.", "Трещина в оптике."], death: ["Сигнал потерян...", "Точный выстрел..."], ally_death: ["Минус один юнит.", "Повышаю приоритет цели."], hero_hurt: ["Чистое попадание.", "Броня пробита."], hero_low: ["Пульс цели падает.", "Финальный выстрел готов."] },
+    orange: { spawn: ["ПАРНИ, Я НА БАЗЕ!", "Держи мою пушку!", "Ща будет жарко!"], attack: ["ПОЛУЧАЙ ЗАЛП!", "БУМ, ПРИЯТЕЛЬ!", "НЕ ТВОЙ ДЕНЬ!"], dodge: ["ОГО, ШУСТРЫЙ!", "Мимо тяжёлого!", "Эй, полегче!"], hurt: ["ЩЕКОТНО!", "ХЕ, НЕПЛОХО!", "ОХ, В ЗУБЫ!"], death: ["ХОРОШИЙ... БОЙ...", "Апельсин... победил..."], ally_death: ["ЭЙ! ЗА БРАТАНА!", "ТЫ ЗА ЭТО ОТВЕТИШЬ!"], hero_hurt: ["ХА! НА ПОЛНОМ ХОДУ!", "ВОТ ЭТО БАБАХ!"], hero_low: ["ВСЁ, ПРИЯТЕЛЬ, КРЫШКА!", "ДОБИВАЙ, РЕБЯТА!"] },
+    milky: { spawn: ["Протокол 03 активен.", "Сканирование цели.", "Юнит готов к зачистке."], attack: ["Очередь: три.", "Траектория зафиксирована.", "Устранение."], dodge: ["Уклонение 94%.", "Прыжок зарегистрирован.", "Манёвр."], hurt: ["Урон зафиксирован.", "Система стабильна.", "Внимание: перегрев."], death: ["Отключение...", "Протокол провален..."], ally_death: ["Союзник деактивирован.", "Переход в режим мести."], hero_hurt: ["Цель повреждена.", "Подтверждено."], hero_low: ["HP ниже 25%. Финал.", "Завершение протокола."] },
+    leapy: { spawn: ["СВЕТ! КАМЕРА! МОТОР!", "Кто заказывал прыжок?", "Зал, аплодисменты!"], attack: ["СЮРПРИЗ СВЕРХУ!", "ЛОВИ КАДР!", "ДЛЯ ОБЛОЖКИ!"], dodge: ["ОП-ПА, НЕ ПОЙМАЛ!", "Прыг-скок!", "Мимо сцены!"], hurt: ["ВЫРЕЖЬТЕ ЭТО!", "АЙ, ГРИМ!", "Плохой дубль!"], death: ["Камеры... сняли?..", "Занавес..."], ally_death: ["ОПА, АКТЁР ВЫБЫЛ!", "ЗАМЕНЯЮ ЕГО В КАДРЕ!"], hero_hurt: ["ВОТ ЭТО МОМЕНТ!", "РЕЙТИНГИ РАСТУТ!"], hero_low: ["КУЛЬМИНАЦИЯ ШОУ!", "ФИНАЛЬНЫЙ КАДР!"] },
+    chompy: { spawn: ["КУСЬ-КУСЬ!", "Плюх! Я пришёл играть!", "Кто хочет обнимашек?"], attack: ["БУЛЬК!", "ВОЛНА НАКРЫВАЕТ!", "ЧАВ-ЧАВ!"], dodge: ["УПЛЫЛ!", "Почти поймал!", "Буль-буль, мимо!"], hurt: ["ОЙ, НЕ НАДО!", "Жжётся!", "Я же добрый!"], death: ["Невесело...", "Утонул..."], ally_death: ["ОЙ, ДРУГ УПАЛ!", "ЗЛЮСЬ! БУЛЬ-БУЛЬ!"], hero_hurt: ["АЙ-ЯЙ, ОБНЯЛИ!", "ОЙ, ПЛАВНИК!"], hero_low: ["ТЫ УСТАЛ? ПОСПЛЮ!", "ПОЧТИ ПОЙМАЛИ!"] },
+    roza: { spawn: ["Стало прохладнее.", "Лёд запомнит твои шаги.", "Не задерживай дыхание."], attack: ["Замёрзни.", "Ниже нуля.", "Холодный расчёт."], dodge: ["Слишком горячо.", "Пустое движение.", "Скольжение."], hurt: ["Иней треснул...", "Тёплый удар.", "Интересно."], death: ["Я... растаяла...", "Снег... укроет..."], ally_death: ["Холод заберёт и тебя.", "Ещё одна потеря..."], hero_hurt: ["Дрожишь?", "Зима уже близко."], hero_low: ["Дыхание замирает...", "Последний мороз."] },
+    voyager: { spawn: ["Я уже здесь... за спиной.", "Ты слышишь тени?", "Добыча вошла в туман."], attack: ["Из темноты.", "Обернись.", "Поздно."], dodge: ["Мимо пустоты.", "Ты бил в тень.", "Сквозь пальцы."], hurt: ["Кровь? Редкость...", "Резкий выпад.", "Неплохо, добыча."], death: ["Растворяюсь...", "Тьма... зовёт..."], ally_death: ["Тень поглотила его...", "Теперь твоя очередь."], hero_hurt: ["Слабость пахнет сладко.", "Я видел твою кровь."], hero_low: ["Темнота уже в глазах?", "Один шаг в бездну..."] },
+    baron: { spawn: ["Чти силу Разлома!", "Рыцарь-Капитан падёт следом!", "Встань перед Королём!"], attack: ["КОРОЛЕВСКИЙ ВЕЕР!", "ПОКАЖИ ЧЕСТЬ!", "Преклони колено!"], dodge: ["Тщетная дерзость.", "Смешной выпад!", "Шаг назад."], hurt: ["Достойный удар!", "Ты смеешь ранить меня?!", "Клянусь короной!"], death: ["Честь... твоя...", "Трон... свободен..."], ally_death: ["Пал верный боец!", "Я отомщу за него!"], hero_hurt: ["Честь не прощает ошибок!", "Слабый блок, герой!"], hero_low: ["Твой закат близок.", "Сложи оружие с честью!"] },
+    chik: { spawn: ["Опять сверхурочные!", "Так, где подписать акт?", "Осторожно, зона пикирования!"], attack: ["С ДОРОГИ!", "РЕЖУЩЕЕ ПИКЕ!", "НЕ ВСТУПАЙ В СПОР!"], dodge: ["Фух, мимо крыла!", "Отчёты целы!", "Не подрезай!"], hurt: ["Эй, мои перья!", "Штраф тебе!", "Инцидент!"], death: ["Увольняюсь...", "Пора в отпуск..."], ally_death: ["ОФОРМИТЕ ПОТЕРЮ!", "Это мне в отчёт?!"], hero_hurt: ["Нарушение ТБ!", "Записала штраф!"], hero_low: ["Скоро закрываем смену!", "Пора закругляться!"] },
+    crystal: { spawn: ["Привееет~ ща поболтаем :3", "Ух, какая игрушка!", "Кто хочет полетать?"], attack: ["ХВАТАЮ!", "ИДИ СЮДА!", "ШМЯК ЯЗЫКОМ!"], dodge: ["ХЕ-ХЕ, МИМО!", "Не поймал! :33", "Вуууш!"], hurt: ["АЙ, ПРИКУСИЛА!", "Фу, нечестно!", "Эй!"], death: ["Сложилась... сама...", "Ой-ёй..."], ally_death: ["ЭЙ, ТЫ СЛОМАЛ МОЕГО ДРУГА!", "ЩА КАК ШЛЁПНУ!"], hero_hurt: ["АЙ-ЯЙ, БОЛЬНО НАВЕРНО :3", "ЕЩЁ ХОЧЕШЬ?!"], hero_low: ["Уже почти сломался~!", "Складной стульчик! :33"] },
+    velvet: { spawn: ["Сладкий гость в паутине~", "Детишки, обед пришёл!", "Тише, не дёргайся~"], attack: ["В КОКОН!", "Шёлковая петля~", "Повиси немного."], dodge: ["Какой резкий мальчик~", "Не порвёшь нить!", "Хи-хи, мимо."], hurt: ["Не тронь шёлк!", "Ты грубый...", "Ух, цапнул!"], death: ["Нить... оборвалась...", "Детишки... простите..."], ally_death: ["Ах, порвали мою игрушку~", "Это было невежливо."], hero_hurt: ["Какая прелесть~", "Уже устаёшь?"], hero_low: ["Уже пахнет ужином~", "Детишки ждут тебя!"] },
+    icke: { spawn: ["ОТОЙДИТЕ, ОН МОЙ!", "Готовь ноги, герой!", "Я здесь самый быстрый!"], attack: ["БЫСТРЕЕ! СИЛЬНЕЕ!", "ПОЛУЧАЙ В КОЛЕНО!", "НЕ УЙДЁШЬ!"], dodge: ["СЛИШКОМ МЕДЛЕННО!", "ДАЖЕ НЕ РЯДОМ!", "ХА, ПРЫГАЙ ВЫШЕ!"], hurt: ["АРГХ! Я ТЕБЯ ПОРВУ!", "НЕ СМЕЙ!", "ТЕПЕРЬ Я ЗОЛ!"], death: ["Нет... я лучше...", "Как... так..."], ally_death: ["СЛАБАК! ЩА Я САМ!", "ОН ТЕБЕ НЕ РОВНЯ, А Я ДА!"], hero_hurt: ["ХА! ПОЧУВСТВОВАЛ?!", "НОГИ НЕ ДЕРЖАТ?!"], hero_low: ["ДОБИВАЮ! ЛУЧШИЙ!", "ВСЁ, ТЫ ГОТОВ!"] },
+    shelly: { spawn: ["*стрекот-стрекот*", "*клац-крр* ...кислая добыча", "*шипение*"], attack: ["*ПЛЕВОК!*", "*БУЛЬ-КРРК*", "КИСЛОТА!"], dodge: ["*скрр-прыг*", "*щёлк*", "Мимо панциря!"], hurt: ["*ТРЕСК!*", "Панцирь!", "*шипит злобно*"], death: ["*кррр... тишина*", "*лопнул*"], ally_death: ["*разъярённый стрекот*", "*клац-клац-крр!*"], hero_hurt: ["*кислое шипение*", "*щёлк! хорошо!*"], hero_low: ["*голодный стрекот*", "*крр... плавится!*"] },
+    dune: { spawn: ["Грррх... свежая добыча...", "Из пещеры не уйти.", "Запах страха..."], attack: ["РРРАА!", "КОГТИ!", "СХВАТИТЬ!"], dodge: ["Хрр... мимо.", "Охотник быстр.", "Прыжок!"], hurt: ["ГРРР! БОЛЬНО!", "ТЫ ПОЖАЛЕЕШЬ!", "ШКУРА!"], death: ["В... тень... пещеры...", "Хорошая... охота..."], ally_death: ["КРОВЬ СТАИ!", "Я ТЕБЯ РАЗОРВУ!"], hero_hurt: ["ЗАПАХ КРОВИ!", "ДОБЫЧА СЛАБЕЕТ!"], hero_low: ["ДОБИТЬ! СВЕЖАЯ КРОВЬ!", "ОХОТА ОКОНЧЕНА!"] },
   };
+  // Web Audio analyser for live music-reactive Rift visuals
+  const ggMediaSrcs = new WeakMap();
+  let ggAnalyser = null, ggFreqBuf = null;
+  function ensureGGAnalyser() {
+    if (!audioCtx || audioCtx.state !== "running" || !bgmEl || bgmEl.paused || muted) return null;
+    try {
+      if (!ggAnalyser) {
+        ggAnalyser = audioCtx.createAnalyser();
+        ggAnalyser.fftSize = 64;
+        ggFreqBuf = new Uint8Array(ggAnalyser.frequencyBinCount);
+        ggAnalyser.connect(audioCtx.destination);
+      }
+      if (!ggMediaSrcs.has(bgmEl)) {
+        const src = audioCtx.createMediaElementSource(bgmEl);
+        src.connect(ggAnalyser);
+        ggMediaSrcs.set(bgmEl, src);
+      }
+      return ggAnalyser;
+    } catch (_) { return null; }
+  }
+  function updateGGMusicFx(dt) {
+    if (!gg) return;
+    let rawB = 0, rawM = 0, rawH = 0, gotReal = false;
+    const an = ensureGGAnalyser();
+    if (an && ggFreqBuf) {
+      an.getByteFrequencyData(ggFreqBuf);
+      let tot = 0;
+      for (let i = 0; i < 16; i++) {
+        const v = (ggFreqBuf[i] || 0) / 255.0;
+        tot += v;
+        if (i < 4) rawB += v; else if (i < 10) rawM += v; else rawH += v;
+        gg.specBands[i] += (v - gg.specBands[i]) * Math.min(1, dt * 16);
+      }
+      gotReal = tot > 0.15;
+    }
+    if (gotReal) { rawB /= 4; rawM /= 6; rawH /= 6; }
+    else {
+      const bp = gg.t * (138 / 60) * Math.PI * 2;
+      rawB = 0.25 + 0.55 * Math.pow(Math.max(0, Math.sin(bp * 0.5)), 4);
+      rawM = 0.20 + 0.35 * (0.5 + 0.5 * Math.sin(bp * 0.75 + 0.6));
+      rawH = 0.14 + 0.28 * (0.5 + 0.5 * Math.sin(bp * 1.5 + 1.2));
+      for (let i = 0; i < 16; i++) {
+        const wv = Math.min(1, 0.18 + rawB * (1 - i / 16) * 0.72 + Math.abs(Math.sin(gg.t * 7.5 + i * 0.65)) * 0.30);
+        gg.specBands[i] += (wv - gg.specBands[i]) * Math.min(1, dt * 12);
+      }
+    }
+    gg.prevBass = gg.musicBass;
+    gg.musicBass += (rawB - gg.musicBass) * Math.min(1, dt * 14);
+    gg.musicMid += (rawM - gg.musicMid) * Math.min(1, dt * 12);
+    gg.musicHigh += (rawH - gg.musicHigh) * Math.min(1, dt * 14);
+    if (gg.musicBass - gg.prevBass > 0.095 && gg.musicBass > 0.32) {
+      gg.beatPulse = 1.0;
+      if (gg.phase === "fight" && Math.random() < 0.28) ggSpawnBolt();
+    } else {
+      gg.beatPulse = Math.max(0, gg.beatPulse - dt * 3.8);
+    }
+  }
   function ggEnemySay(e, kind, force = false) {
     if (!gg || (!force && ((e.sayCd || 0) > 0 || gg.speechBubbles.length >= 3))) return;
     const arr = GG_BATTLE_LINES[e.id]?.[kind];
@@ -7563,6 +7620,8 @@
       endless: false, bestWave: 1,
       enemies: [], projs: [], capsules: [], popups: [],
       particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers, speechBubbles: [],
+      specBands: new Array(16).fill(0), musicBass: 0, musicMid: 0, musicHigh: 0, beatPulse: 0, prevBass: 0,
+      lowHpWarned: false, lowHpSayCd: 0,
       boltCd: 1.2, afterCd: 0,
       gkSpecies: "baron", gkT: 0, gkSel: 0, gkFromMenu: false, gkPrevPhase: "fight", gkSfxStage: 0,
     };
@@ -7577,6 +7636,7 @@
     gg.invuln = 0; gg.dashT = 0; gg.dashCd = 0; gg.kickT = 0;
     gg.frostT = 0; gg.webT = 0; gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
+    gg.lowHpWarned = false; gg.lowHpSayCd = 0;
     gg.enemies = []; gg.projs = []; gg.capsules = []; gg.popups = [];
     gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = [];
     gg.flashA = 0.85; gg.flashCol = "#ff4059";
@@ -7678,6 +7738,10 @@
       ggSpawnRing(e.x, e.y, e.sp.color, 52, 260, 4);
       ggSpawnParticles(e.x, e.y, 24, e.sp.color, 70, 240, 210, 0.56, 3);
       ggEnemySay(e, "death", true);
+      if (Math.random() < 0.78) {
+        const ally = gg.enemies.find((a) => a !== e && !a.dead);
+        if (ally) ggEnemySay(ally, "ally_death", true);
+      }
       ggPopup(e.x, e.y - 24, `+${pts} ×${gg.combo}`, e.sp.color);
       playSfx("stomp", Math.min(1.55, 0.95 + gg.combo * 0.07));
       if (Math.random() < 0.72 || gg.hp <= 9) {
@@ -7702,6 +7766,10 @@
     gg.vy = -175;
     playSfx("hurt", 1.0);
     if (gg.hp <= 0) triggerGGGloryKill(srcId);
+    else {
+      const spk = gg.enemies.find((a) => !a.dead && a.id === srcId) || (Math.random() < 0.7 ? gg.enemies.find((a) => !a.dead) : null);
+      if (spk) ggEnemySay(spk, "hero_hurt", true);
+    }
   }
 
   function ggEnemyAttack(e) {
@@ -7818,6 +7886,7 @@
     gg.shake = Math.max(0, gg.shake - dt * 22);
     gg.hpDisp += (gg.hp - gg.hpDisp) * Math.min(1, dt * 9);
     if (gg.waveBannerT > 0) gg.waveBannerT -= dt;
+    updateGGMusicFx(dt);
     // Always tick ambient Rift VFX
     gg.boltCd -= dt;
     if (gg.boltCd <= 0) { gg.boltCd = 0.85 + Math.random() * 1.55; ggSpawnBolt(); }
@@ -7887,6 +7956,14 @@
     gg.webT = Math.max(0, gg.webT - dt);
     if (gg.comboT > 0) { gg.comboT -= dt; if (gg.comboT <= 0) gg.combo = 0; }
     if (gg.waveR >= 0) { gg.waveR += dt * 560; if (gg.waveR > 460) gg.waveR = -1; }
+    if (gg.hp > 0 && gg.hp <= Math.floor(GG_MAX_HP * 0.25)) {
+      gg.lowHpSayCd -= dt;
+      if (!gg.lowHpWarned || gg.lowHpSayCd <= 0) {
+        gg.lowHpWarned = true; gg.lowHpSayCd = 6.5 + Math.random() * 3.0;
+        const living = gg.enemies.filter((a) => !a.dead);
+        if (living.length) ggEnemySay(living[Math.floor(Math.random() * living.length)], "hero_low", true);
+      }
+    } else if (gg.hp > Math.floor(GG_MAX_HP * 0.25)) gg.lowHpWarned = false;
 
     const moveIn = (ggKeys.has("ArrowRight") || ggKeys.has("KeyD") ? 1 : 0) - (ggKeys.has("ArrowLeft") || ggKeys.has("KeyA") ? 1 : 0);
     const spMult = gg.frostT > 0 ? 0.68 : gg.webT > 0 ? 0.60 : 1.0;
@@ -8441,31 +8518,53 @@
     const sx = (Math.random() * 2 - 1) * gg.shake, sy = (Math.random() * 2 - 1) * gg.shake;
     ctx.translate(sx, sy);
 
-    // Overhauled Multi-Layer Rift Arena
+    // Overhauled Multi-Layer Rift Arena + Live Music-Reactive Visuals!
+    const hpRatio = Math.max(0, Math.min(1, gg.hpDisp / GG_MAX_HP));
+    const danger = gg.phase === "fight" ? Math.max(0, Math.min(1, (0.92 - hpRatio) / 0.92)) : 0;
+    if (danger > 0.02) ctx.filter = `saturate(${Math.round((1 - danger * 0.78) * 100)}%)`;
+    else ctx.filter = "none";
+
     ctx.fillStyle = "#0d051a"; ctx.fillRect(0, 0, CAM_W, CAM_H);
     ctx.fillStyle = "rgba(23,8,41,0.65)"; ctx.fillRect(0, 0, CAM_W, 195);
     ctx.fillStyle = "rgba(36,10,46,0.55)"; ctx.fillRect(0, 195, CAM_W, 80);
     const pulse = 0.5 + 0.5 * Math.sin(gg.t * 2.6);
-    ctx.fillStyle = "rgba(122,20,87,0.14)";
-    ctx.beginPath(); ctx.arc(288, 118, 148 + pulse * 18, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(224,41,92,0.18)";
-    ctx.beginPath(); ctx.arc(288, 118, 96 + pulse * 12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(255,107,71,0.16)";
-    ctx.beginPath(); ctx.arc(288, 118, 54 + pulse * 8, 0, Math.PI * 2); ctx.fill();
+    const bBoost = gg.musicBass * 36 + gg.beatPulse * 18;
+    ctx.fillStyle = `rgba(122,20,87,${0.12 + gg.musicBass * 0.12})`;
+    ctx.beginPath(); ctx.arc(288, 118, 148 + pulse * 14 + bBoost, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(224,41,92,${0.16 + gg.beatPulse * 0.14})`;
+    ctx.beginPath(); ctx.arc(288, 118, 96 + pulse * 10 + bBoost * 0.72, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(255,107,71,${0.14 + gg.musicMid * 0.18})`;
+    ctx.beginPath(); ctx.arc(288, 118, 54 + pulse * 6 + bBoost * 0.45, 0, Math.PI * 2); ctx.fill();
     // Vertical tear seam
-    ctx.strokeStyle = "rgba(255,140,217,0.48)"; ctx.lineWidth = 3;
+    ctx.strokeStyle = `rgba(255,140,217,${0.48 + gg.musicHigh * 0.4})`; ctx.lineWidth = 3 + gg.beatPulse * 2.5;
     ctx.beginPath(); ctx.moveTo(288, 22); ctx.lineTo(288 + Math.sin(gg.t * 4) * 6, 118); ctx.stroke();
-    ctx.strokeStyle = "rgba(255,140,217,0.35)"; ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(255,140,217,${0.35 + gg.musicMid * 0.35})`; ctx.lineWidth = 2 + gg.beatPulse * 1.5;
     ctx.beginPath(); ctx.moveTo(288 + Math.sin(gg.t * 4) * 6, 118); ctx.lineTo(288 - Math.sin(gg.t * 3.2) * 5, 214); ctx.stroke();
 
-    // Parallax broken obsidian pillars
+    // 16 Music-Reactive Neon Spectrum Equalizer Bars
+    const eqW = 18, eqGap = 6, eqStart = (CAM_W - (16 * (eqW + eqGap) - eqGap)) / 2;
+    for (let i = 0; i < 16; i++) {
+      const v = gg.specBands[i] || 0;
+      const bh = 6 + v * 92, bx = eqStart + i * (eqW + eqGap);
+      ctx.fillStyle = v > 0.55 ? `rgba(255,56,138,${0.26 + v * 0.28})` : `rgba(71,224,255,${0.18 + v * 0.22})`;
+      ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, bh);
+      ctx.fillStyle = `rgba(255,209,245,${0.32 + v * 0.5})`;
+      ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, 2.5);
+    }
+
+    // Parallax broken obsidian pillars (runes ripple with music mids!)
     const pillars = [[24, 52, 26, 222], [142, 92, 22, 182], [412, 86, 22, 188], [526, 48, 28, 226]];
     for (const [px0, py0, pw, ph] of pillars) {
       ctx.fillStyle = "rgba(20,15,36,0.92)"; ctx.fillRect(px0, py0, pw, ph);
-      ctx.fillStyle = "rgba(82,46,112,0.65)"; ctx.fillRect(px0 + 2, py0, 3, ph);
-      ctx.fillStyle = "rgba(242,64,122,0.32)"; ctx.fillRect(px0 + pw - 4, py0, 2, ph);
-      ctx.fillStyle = `rgba(255,82,148,${0.32 + pulse * 0.28})`;
-      for (let ry = py0 + 22; ry < GG_FLOOR_Y - 18; ry += 28) ctx.fillRect(px0 + 8, ry, 10, 2);
+      ctx.fillStyle = `rgba(82,46,112,${0.65 + gg.musicMid * 0.25})`; ctx.fillRect(px0 + 2, py0, 3, ph);
+      ctx.fillStyle = `rgba(242,64,122,${0.32 + gg.beatPulse * 0.45})`; ctx.fillRect(px0 + pw - 4, py0, 2, ph);
+      let ri = 0;
+      for (let ry = py0 + 22; ry < GG_FLOOR_Y - 18; ry += 28) {
+        const bv = gg.specBands[ri % 16] || 0.3;
+        ctx.fillStyle = `rgba(255,${Math.round(82 + bv * 100)},148,${0.28 + bv * 0.68})`;
+        ctx.fillRect(px0 + 8, ry, 10, 2.5);
+        ri++;
+      }
     }
 
     // Branching rift lightning
@@ -8477,24 +8576,26 @@
     }
     ctx.globalAlpha = 1;
 
-    // Rising embers
+    // Rising embers (brighter on beats!)
     for (const em of gg.embers) {
-      ctx.globalAlpha = em.a; ctx.fillStyle = em.col;
-      ctx.fillRect(em.x, em.y, em.s, em.s);
+      const es = em.s * (1 + gg.beatPulse * 0.45);
+      ctx.globalAlpha = Math.min(1, em.a + gg.beatPulse * 0.3); ctx.fillStyle = em.col;
+      ctx.fillRect(em.x, em.y, es, es);
     }
     ctx.globalAlpha = 1;
 
-    // Perspective cracked neon rift floor
+    // Perspective cracked neon rift floor (flashes with bass kicks!)
     ctx.fillStyle = "#170f26"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, CAM_H - GG_FLOOR_Y);
-    ctx.strokeStyle = "rgba(242,56,133,0.24)"; ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(242,56,133,${0.22 + gg.musicBass * 0.35})`; ctx.lineWidth = 1 + gg.beatPulse * 0.8;
     for (let gx = -120; gx < CAM_W + 160; gx += 48) {
       ctx.beginPath(); ctx.moveTo(288 + (gx - 288) * 0.65, GG_FLOOR_Y); ctx.lineTo(gx, CAM_H); ctx.stroke();
     }
+    ctx.strokeStyle = `rgba(242,56,133,${0.22 + gg.musicMid * 0.28})`; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, GG_FLOOR_Y + 14); ctx.lineTo(CAM_W, GG_FLOOR_Y + 14); ctx.stroke();
-    ctx.strokeStyle = "rgba(107,219,255,0.16)";
+    ctx.strokeStyle = `rgba(107,219,255,${0.16 + gg.musicHigh * 0.32})`;
     ctx.beginPath(); ctx.moveTo(0, GG_FLOOR_Y + 32); ctx.lineTo(CAM_W, GG_FLOOR_Y + 32); ctx.stroke();
-    ctx.fillStyle = "#ff478a"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, 4);
-    ctx.fillStyle = "rgba(115,235,255,0.55)"; ctx.fillRect(0, GG_FLOOR_Y + 4, CAM_W, 2);
+    ctx.fillStyle = `rgb(255,${Math.round(71 + gg.beatPulse * 89)},${Math.round(138 + gg.beatPulse * 50)})`; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, 4);
+    ctx.fillStyle = `rgba(115,235,255,${0.55 + gg.musicBass * 0.4})`; ctx.fillRect(0, GG_FLOOR_Y + 4, CAM_W, 2);
 
     // 4 Tactical glowing platforms
     for (const pl of GG_PLATS) {
@@ -8505,6 +8606,7 @@
     }
 
     if (gg.phase === "glory_kill") {
+      ctx.filter = "none";
       renderGGGloryKill();
       if (gg.flashA > 0.01) { ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1; }
       ctx.restore();
@@ -8604,6 +8706,23 @@
     }
 
     if (gg.phase === "fight") {
+      ctx.filter = "none";
+      // Dynamic low-HP grey wash + smooth radial crimson 4-corner vignette pulsing with heartbeat!
+      if (danger > 0.02) {
+        const isCrit = gg.hp <= Math.floor(GG_MAX_HP * 0.25);
+        const hb = Math.pow(Math.max(0, Math.sin(gg.t * 5.2)), 8) + 0.55 * Math.pow(Math.max(0, Math.sin(gg.t * 5.2 - 0.58)), 10);
+        const desatA = Math.min(0.42, danger * danger * 0.28 + (isCrit ? hb * 0.08 : 0));
+        ctx.fillStyle = `rgba(72,72,82,${desatA})`; ctx.fillRect(0, 0, CAM_W, CAM_H);
+        const vigA = Math.min(0.88, danger * 0.58 + (isCrit ? 0.18 + hb * 0.26 : hb * danger * 0.12));
+        const gr = ctx.createRadialGradient(CAM_W / 2, CAM_H / 2, 120 - danger * 55, CAM_W / 2, CAM_H / 2, 345);
+        gr.addColorStop(0, "rgba(180,0,16,0)");
+        gr.addColorStop(1, `rgba(210,8,20,${vigA})`);
+        ctx.fillStyle = gr; ctx.fillRect(0, 0, CAM_W, CAM_H);
+        if (isCrit) {
+          ctx.fillStyle = `rgba(255,71,87,${0.55 + hb * 0.45})`; ctx.font = "bold 7px monospace"; ctx.textAlign = "left";
+          ctx.fillText("КРИТ. HP!", 8, 212);
+        }
+      }
       drawMegaManBar(14, 72, gg.hpDisp, GG_MAX_HP, "#fff052", "#ff6b24", "HP");
       drawMegaManBar(32, 72, gg.energy, 100, "#66f5ff", "#337aff", "EN");
       const wLbl = gg.endless && gg.waveNum > GG_TOTAL_WAVES ? `БЕСКОНЕЧНО • ВОЛНА ${gg.waveNum}` : `ВОЛНА ${gg.waveNum} / ${GG_TOTAL_WAVES}`;
@@ -8685,6 +8804,7 @@
     if (gg.flashA > 0.01) {
       ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1;
     }
+    ctx.filter = "none";
     ctx.restore();
   }
 
