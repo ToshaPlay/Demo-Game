@@ -26,6 +26,8 @@ var god_mode: bool = false
 var arena_realm: String = "main" # main | void_ring
 var realm_timer: float = 0.0
 var god_beams: Array[Dictionary] = [] # p, ang, warn, life
+var god_mist: Array[Dictionary] = [] # p, v, sz, rot, rv, life, max_life, f
+var god_mist_cd: float = 0.0
 var god_fire_t: float = 0.0
 var god_wave_i: int = 0
 var heal_ring: Dictionary = {"active": false, "p": Vector2(288.0, 126.0), "bob": 0.0}
@@ -169,6 +171,7 @@ func _ready() -> void:
 		"exe_fx_beam_gold_0", "exe_fx_beam_gold_1",
 		"exe_fx_aura_laugh_0", "exe_fx_aura_laugh_1",
 		"exe_fx_crater", "exe_fx_heal_aura", "exe_fx_dawn_ring", "exe_fx_crack_overlay",
+		"exe_fx_mist_0", "exe_fx_mist_1", "exe_fx_mist_2",
 	]:
 		var p := "res://Assets/Sprites/%s.png" % n
 		if ResourceLoader.exists(p):
@@ -235,6 +238,8 @@ func _start_grab_sequence() -> void:
 	bolts.clear()
 	orbs.clear()
 	god_beams.clear()
+	god_mist.clear()
+	god_mist_cd = 0.0
 	afterimages.clear()
 	fake_lives.clear()
 	phantoms.clear()
@@ -467,6 +472,21 @@ func _process(delta: float) -> void:
 	if exe_state.begins_with("god_exec_"):
 		state_t -= delta
 		cinema_bar = minf(36.0, cinema_bar + delta * 110.0)
+		for i in range(god_mist.size() - 1, -1, -1):
+			var mp: Dictionary = god_mist[i]
+			var mp_pos: Vector2 = mp["p"]
+			var mp_vel: Vector2 = mp["v"]
+			mp_pos += mp_vel * delta
+			mp_pos.x += sin(t * 4.2 + float(mp["ph"])) * 16.0 * delta
+			mp_vel *= (1.0 - minf(1.0, delta * 1.15))
+			mp_vel.y -= 18.0 * delta
+			mp["p"] = mp_pos
+			mp["v"] = mp_vel
+			mp["rot"] = float(mp["rot"]) + float(mp["rv"]) * delta
+			mp["sz"] = float(mp["sz"]) + delta * 24.0
+			mp["life"] = float(mp["life"]) - delta
+			if float(mp["life"]) <= 0.0:
+				god_mist.remove_at(i)
 		var cam_g: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		if cam_g:
 			cam_g.global_position = Vector2(288.0, 166.0)
@@ -487,25 +507,59 @@ func _process(delta: float) -> void:
 				shake_amt = maxf(shake_amt, 4.5 + (1.55 - maxf(0.0, state_t)) * 3.5)
 				if state_t <= 0.0:
 					exe_state = "god_exec_smite"
-					state_t = 1.55
-					flash_a = 1.60
-					shake_amt = 16.0
-					cinema_sub = "КОНЕЦ СМЕРТНОГО."
-					god_exec_hero_pos = Vector2(288.0, 242.0)
-					blast_rings.append({"p": Vector2(288.0, 210.0), "r": 12.0, "max_r": 190.0, "life": 0.65, "max_life": 0.65, "col": Color(1.0, 1.0, 1.0, 0.98)})
-					blast_rings.append({"p": Vector2(288.0, 210.0), "r": 8.0, "max_r": 160.0, "life": 0.55, "max_life": 0.55, "col": Color(1.0, 0.82, 0.24, 0.98)})
-					blast_rings.append({"p": Vector2(288.0, 210.0), "r": 6.0, "max_r": 130.0, "life": 0.48, "max_life": 0.48, "col": Color(1.0, 0.16, 0.30, 0.98)})
-					for _gk in range(52):
+					state_t = 1.65
+					flash_a = 1.75
+					shake_amt = 17.0
+					cinema_sub = "ИСПЕПЕЛЁН. НИ ПРАХА, НИ СЛЕДА."
+					var vap_origin: Vector2 = god_exec_hero_pos
+					god_exec_hero_pos = Vector2(288.0, 210.0)
+					god_mist.clear()
+					god_mist_cd = 0.05
+					blast_rings.append({"p": vap_origin, "r": 12.0, "max_r": 200.0, "life": 0.65, "max_life": 0.65, "col": Color(1.0, 1.0, 1.0, 0.98)})
+					blast_rings.append({"p": vap_origin, "r": 8.0, "max_r": 170.0, "life": 0.58, "max_life": 0.58, "col": Color(1.0, 0.16, 0.28, 0.98)})
+					blast_rings.append({"p": vap_origin, "r": 6.0, "max_r": 140.0, "life": 0.52, "max_life": 0.52, "col": Color(1.0, 0.82, 0.24, 0.98)})
+					# Vaporize hero into swirling crimson mist clouds!
+					for _mk in range(38):
+						var ang_m: float = randf_range(0.0, TAU)
+						var spd_m: float = randf_range(18.0, 175.0)
+						var m_life: float = randf_range(1.15, 2.35)
+						god_mist.append({
+							"p": vap_origin + Vector2(randf_range(-16.0, 16.0), randf_range(-20.0, 16.0)),
+							"v": Vector2(cos(ang_m) * spd_m, sin(ang_m) * spd_m * 0.85 - randf_range(18.0, 68.0)),
+							"sz": randf_range(18.0, 38.0),
+							"rot": randf_range(0.0, TAU),
+							"rv": randf_range(-1.8, 1.8),
+							"ph": randf_range(0.0, TAU),
+							"life": m_life,
+							"max_life": m_life,
+							"f": randi() % 3,
+						})
+					for _gk in range(56):
 						impact_sparks.append({
-							"p": Vector2(288.0 + randf_range(-16.0, 16.0), 210.0 + randf_range(-20.0, 12.0)),
-							"v": Vector2(randf_range(-290.0, 290.0), randf_range(-320.0, 140.0)),
-							"life": randf_range(0.55, 1.25),
+							"p": vap_origin + Vector2(randf_range(-16.0, 16.0), randf_range(-20.0, 12.0)),
+							"v": Vector2(randf_range(-300.0, 300.0), randf_range(-320.0, 140.0)),
+							"life": randf_range(0.55, 1.35),
 						})
 					AudioManager.play_sfx("death_spikes")
 					AudioManager.play_sfx("boss_defeat")
 					AudioManager.play_sfx("exe_static")
 			"god_exec_smite":
 				cinema_zoom = maxf(1.14, cinema_zoom - delta * 0.20)
+				god_mist_cd -= delta
+				if god_mist_cd <= 0.0:
+					god_mist_cd = 0.08
+					var w_life: float = randf_range(0.95, 1.65)
+					god_mist.append({
+						"p": Vector2(288.0 + randf_range(-28.0, 28.0), 232.0 + randf_range(-14.0, 6.0)),
+						"v": Vector2(randf_range(-30.0, 30.0), randf_range(-58.0, -24.0)),
+						"sz": randf_range(18.0, 32.0),
+						"rot": randf_range(0.0, TAU),
+						"rv": randf_range(-1.4, 1.4),
+						"ph": randf_range(0.0, TAU),
+						"life": w_life,
+						"max_life": w_life,
+						"f": randi() % 3,
+					})
 				if state_t <= 0.0:
 					exe_state = "god_exec_fade"
 					state_t = 0.95
@@ -1597,13 +1651,29 @@ func _draw_last_life_layer() -> void:
 			var ew := float(em_t.get_width()) * 1.45
 			var eh := float(em_t.get_height()) * 1.45
 			dark_overlay.draw_texture_rect(em_t, Rect2(exe_pos.x - ew * 0.5, exe_pos.y - eh * 0.5, ew, eh), false)
-		# Hero sprite suspended/trembling then slammed down as KO
-		var hk_g: String = "hero_ko" if exe_state in ["god_exec_smite", "god_exec_fade"] else "hero_grabbed"
-		if tex.has(hk_g):
-			var hm_g: Texture2D = tex[hk_g]
-			var jx: float = sin(t * 42.0) * (4.0 if exe_state == "god_exec_sigil" else (1.5 if exe_state == "god_exec_rise" else 0.0))
-			var jy: float = cos(t * 36.0) * 2.0 if exe_state in ["god_exec_rise", "god_exec_sigil"] else 0.0
-			dark_overlay.draw_texture_rect(hm_g, Rect2(god_exec_hero_pos.x + jx - hm_g.get_width() * 0.5, god_exec_hero_pos.y + jy - hm_g.get_height() * 0.5, hm_g.get_width(), hm_g.get_height()), false)
+		# Hero suspended during rise/sigil, then INCINERATED into crimson mist during smite/fade!
+		if exe_state in ["god_exec_rise", "god_exec_sigil"]:
+			if tex.has("hero_grabbed"):
+				var hm_g: Texture2D = tex["hero_grabbed"]
+				var jx: float = sin(t * 42.0) * (4.0 if exe_state == "god_exec_sigil" else 1.5)
+				var jy: float = cos(t * 36.0) * 2.0
+				dark_overlay.draw_texture_rect(hm_g, Rect2(god_exec_hero_pos.x + jx - hm_g.get_width() * 0.5, god_exec_hero_pos.y + jy - hm_g.get_height() * 0.5, hm_g.get_width(), hm_g.get_height()), false)
+		elif exe_state == "god_exec_smite" and state_t > 1.48 and tex.has("hero_grabbed"):
+			# Blinding white-crimson vaporization flash silhouette for a split second!
+			var hms_v: Texture2D = tex["hero_grabbed"]
+			dark_overlay.draw_texture_rect(hms_v, Rect2(god_exec_hero_pos.x - hms_v.get_width() * 0.5, god_exec_hero_pos.y - hms_v.get_height() * 0.5, hms_v.get_width(), hms_v.get_height()), false, Color(3.0, 0.55, 0.65, clampf((state_t - 1.48) / 0.17, 0.0, 1.0)))
+		# Billowing 16-bit Sega crimson mist where the hero used to be!
+		if exe_state in ["god_exec_smite", "god_exec_fade"]:
+			dark_overlay.draw_circle(Vector2(288.0, 214.0), 64.0 + sin(t * 7.0) * 8.0, Color(0.72, 0.06, 0.14, 0.24))
+		for mp in god_mist:
+			var ma: float = clampf(float(mp["life"]) / maxf(0.01, float(mp["max_life"])), 0.0, 1.0)
+			var mkey: String = "exe_fx_mist_%d" % int(mp["f"])
+			if tex.has(mkey):
+				var mim: Texture2D = tex[mkey]
+				var msc: float = float(mp["sz"]) / float(mim.get_width())
+				_draw_fx_rot(dark_overlay, mkey, mp["p"], float(mp["rot"]), msc, shake, Color(1.0, 1.0, 1.0, ma * 0.92))
+			else:
+				dark_overlay.draw_circle(mp["p"], float(mp["sz"]) * 0.5, Color(0.85, 0.10, 0.20, ma * 0.72))
 		# Expanding Sega shockwave sprites & golden star sparks on top
 		for br in blast_rings:
 			_draw_fx_blast(dark_overlay, br, shake)

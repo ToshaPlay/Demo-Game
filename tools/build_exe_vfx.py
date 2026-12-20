@@ -424,11 +424,45 @@ def make_crack_overlay():
     save(img, "exe_fx_crack_overlay")
 
 
+def make_mist(frame):
+    """Billowing 16-bit Sega crimson vaporization mist cloud."""
+    S = 32
+    img = Canvas(S, S)
+    rng = random.Random(303 + frame * 59)
+    puffs = [
+        (16, 16, 9.5 - frame * 0.6),
+        (10, 18, 6.2 + frame * 0.4),
+        (22, 17, 6.0 + frame * 0.5),
+        (15, 10, 5.8 + frame * 0.3),
+        (18, 22, 5.0),
+    ]
+    for y in range(S):
+        for x in range(S):
+            best = 0.0
+            for px0, py0, rad in puffs:
+                d = math.hypot(x - px0, y - py0)
+                if d < rad:
+                    best = max(best, 1.0 - d / rad)
+            if best > 0.0:
+                t = best * (1.0 - frame * 0.14) + rng.uniform(-0.08, 0.06)
+                if t > 0.24 or bayer(x, y):
+                    if t > 0.72:
+                        img.set(x, y, (255, 108, 122, 235))
+                    elif t > 0.46:
+                        img.set(x, y, (224, 24, 48, 225))
+                    elif t > 0.24:
+                        img.set(x, y, (138, 10, 30, 195))
+                    else:
+                        img.set(x, y, (72, 4, 18, 150))
+    save(img, f"exe_fx_mist_{frame}")
+
+
 def main():
     count = 0
     for f in range(3):
         make_blast("red", ramp_red, f); count += 1
         make_blast("gold", ramp_gold, f); count += 1
+        make_mist(f); count += 1
     for f in range(2):
         make_spark("red", ramp_red, f); count += 1
         make_spark("gold", ramp_gold, f); count += 1

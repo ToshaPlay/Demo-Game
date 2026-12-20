@@ -12,6 +12,7 @@ const BGM_VOLUME_DB := {
 	"exe_chase": -20.5,     # MP3s are ~10 dB hotter than synthesized WAVs; leveled smoothly (~70% target)
 	"exe_choke": -20.5,
 	"exe_last_life": -21.0,
+	"gunsaw_boss": -20.5,
 }
 const DEFAULT_BGM_DB := -12.6 # ~70% linear amplitude of previous -9.5 dB
 

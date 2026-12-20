@@ -152,6 +152,7 @@ func _start_fight() -> void:
 	capsules.clear()
 	popups.clear()
 	flash_a = 0.85
+	AudioManager.play_bgm("gunsaw_boss")
 	flash_col = Color(1.0, 0.25, 0.35)
 	_spawn_wave(0)
 

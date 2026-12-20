@@ -230,14 +230,14 @@
     } catch (_) {}
   }
 
-  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life"]);
+  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss"]);
   const BGM_OFFSETS = { exe_last_life: 25 };
   const BGM_VOLUMES = {
     continue: 0.24,       // ~70% of prior 0.34
     exe_chase: 0.11,      // MP3s are mastered ~10 dB louder than WAVs -> leveled so no sudden jump
     exe_choke: 0.11,
     exe_last_life: 0.10,
-    gunsaw_boss: 0.22,
+    gunsaw_boss: 0.11,
   };
   let bgmFadeTimer = null;
 
@@ -454,7 +454,8 @@
     "exe_fx_reticle_0", "exe_fx_reticle_1",
     "exe_fx_beam_gold_0", "exe_fx_beam_gold_1",
     "exe_fx_aura_laugh_0", "exe_fx_aura_laugh_1",
-    "exe_fx_crater", "exe_fx_heal_aura", "exe_fx_dawn_ring", "exe_fx_crack_overlay",
+		"exe_fx_crater", "exe_fx_heal_aura", "exe_fx_dawn_ring", "exe_fx_crack_overlay",
+		"exe_fx_mist_0", "exe_fx_mist_1", "exe_fx_mist_2",
     "power_shield", "power_speed", "power_magnet", "power_feather", "power_1up",
     "knight_red_idle", "knight_red_run_0", "knight_red_run_1", "knight_red_run_2", "knight_red_run_3",
     "knight_red_dead_0", "knight_red_dead_1",
@@ -1989,6 +1990,18 @@
     if (a.bstate.startsWith("god_exec_")) {
       a.bt -= dt;
       a.cinemaBar = Math.min(36, a.cinemaBar + dt * 110);
+      if (!a.godMist) a.godMist = [];
+      for (let i = a.godMist.length - 1; i >= 0; i--) {
+        const mp = a.godMist[i];
+        mp.x += mp.vx * dt + Math.sin(animTime * 4.2 + mp.ph) * 16 * dt;
+        mp.y += mp.vy * dt;
+        mp.vx *= 1 - Math.min(1, dt * 1.15);
+        mp.vy -= 18 * dt;
+        mp.rot += mp.rv * dt;
+        mp.sz += dt * 24;
+        mp.life -= dt;
+        if (mp.life <= 0) a.godMist.splice(i, 1);
+      }
       if (a.bstate === "god_exec_rise") {
         a.cinemaZoom = Math.min(1.24, a.cinemaZoom + dt * 0.22);
         a.godExecHeroX += (288 - a.godExecHeroX) * Math.min(1, dt * 3.2);
@@ -2006,21 +2019,42 @@
         a.shake = Math.max(a.shake, 0.18 + (1.55 - Math.max(0, a.bt)) * 0.14);
         if (a.bt <= 0) {
           a.bstate = "god_exec_smite";
-          a.bt = 1.55;
-          a.flash = 1.6;
-          a.shake = 0.85;
-          a.cinemaSub = "КОНЕЦ СМЕРТНОГО.";
-          a.godExecHeroY = 242;
-          a.blastRings.push({ x: 288, y: 210, r: 12, maxR: 190, life: 0.65, maxLife: 0.65, col: "#ffffff" });
-          a.blastRings.push({ x: 288, y: 210, r: 8, maxR: 160, life: 0.55, maxLife: 0.55, col: "#ffd13d" });
-          a.blastRings.push({ x: 288, y: 210, r: 6, maxR: 130, life: 0.48, maxLife: 0.48, col: "#ff294c" });
-          for (let gk = 0; gk < 52; gk++) {
+          a.bt = 1.65;
+          a.flash = 1.75;
+          a.shake = 0.88;
+          a.cinemaSub = "ИСПЕПЕЛЁН. НИ ПРАХА, НИ СЛЕДА.";
+          const vx0 = a.godExecHeroX, vy0 = a.godExecHeroY;
+          a.godExecHeroY = 210;
+          a.godMist = [];
+          a.godMistCd = 0.05;
+          a.blastRings.push({ x: vx0, y: vy0, r: 12, maxR: 200, life: 0.65, maxLife: 0.65, col: "#ffffff" });
+          a.blastRings.push({ x: vx0, y: vy0, r: 8, maxR: 170, life: 0.58, maxLife: 0.58, col: "#ff294c" });
+          a.blastRings.push({ x: vx0, y: vy0, r: 6, maxR: 140, life: 0.52, maxLife: 0.52, col: "#ffd13d" });
+          for (let mk = 0; mk < 38; mk++) {
+            const angM = Math.random() * Math.PI * 2;
+            const spdM = 18 + Math.random() * 155;
+            const mLife = 1.15 + Math.random() * 1.2;
+            a.godMist.push({
+              x: vx0 + (Math.random() - 0.5) * 32,
+              y: vy0 + (Math.random() - 0.5) * 36,
+              vx: Math.cos(angM) * spdM,
+              vy: Math.sin(angM) * spdM * 0.85 - (18 + Math.random() * 50),
+              sz: 18 + Math.random() * 20,
+              rot: Math.random() * Math.PI * 2,
+              rv: (Math.random() - 0.5) * 3.6,
+              ph: Math.random() * Math.PI * 2,
+              life: mLife,
+              maxLife: mLife,
+              f: Math.floor(Math.random() * 3),
+            });
+          }
+          for (let gk = 0; gk < 56; gk++) {
             a.sparks.push({
-              x: 288 + (Math.random() - 0.5) * 32,
-              y: 210 + (Math.random() - 0.5) * 32,
+              x: vx0 + (Math.random() - 0.5) * 32,
+              y: vy0 + (Math.random() - 0.5) * 32,
               vx: (Math.random() - 0.5) * 580,
               vy: -320 + Math.random() * 460,
-              life: 0.55 + Math.random() * 0.70,
+              life: 0.55 + Math.random() * 0.75,
             });
           }
           playSfx("death_spikes");
@@ -2029,6 +2063,24 @@
         }
       } else if (a.bstate === "god_exec_smite") {
         a.cinemaZoom = Math.max(1.14, a.cinemaZoom - dt * 0.20);
+        a.godMistCd = (a.godMistCd || 0) - dt;
+        if (a.godMistCd <= 0) {
+          a.godMistCd = 0.08;
+          const wl = 0.95 + Math.random() * 0.7;
+          a.godMist.push({
+            x: 288 + (Math.random() - 0.5) * 56,
+            y: 232 + (Math.random() - 0.5) * 20,
+            vx: (Math.random() - 0.5) * 60,
+            vy: -(24 + Math.random() * 34),
+            sz: 18 + Math.random() * 14,
+            rot: Math.random() * Math.PI * 2,
+            rv: (Math.random() - 0.5) * 2.8,
+            ph: Math.random() * Math.PI * 2,
+            life: wl,
+            maxLife: wl,
+            f: Math.floor(Math.random() * 3),
+          });
+        }
         if (a.bt <= 0) {
           a.bstate = "god_exec_fade";
           a.bt = 0.95;
@@ -3328,10 +3380,38 @@
       }
       const ek = a.bstate === "god_exec_smite" ? imgs[`exe_twitch_${Math.floor(animTime * 14) % 3}`] : imgs[`exe_taunt_${Math.floor(animTime * 16) % 3}`];
       if (ek) ctx.drawImage(ek, a.bx - ek.width / 2, a.by - ek.height / 2);
-      const hk = (a.bstate === "god_exec_smite" || a.bstate === "god_exec_fade") ? imgs.hero_ko : imgs.hero_grabbed;
-      if (hk) {
-        const jx = Math.sin(animTime * 42) * (a.bstate === "god_exec_sigil" ? 4 : 1.5);
-        ctx.drawImage(skinImg(hk), a.godExecHeroX + jx - hk.width / 2, a.godExecHeroY - hk.height / 2);
+      if (a.bstate === "god_exec_rise" || a.bstate === "god_exec_sigil") {
+        if (imgs.hero_grabbed) {
+          const jx = Math.sin(animTime * 42) * (a.bstate === "god_exec_sigil" ? 4 : 1.5);
+          ctx.drawImage(skinImg(imgs.hero_grabbed), a.godExecHeroX + jx - imgs.hero_grabbed.width / 2, a.godExecHeroY - imgs.hero_grabbed.height / 2);
+        }
+      } else if (a.bstate === "god_exec_smite" && a.bt > 1.48 && imgs.hero_grabbed) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, (a.bt - 1.48) / 0.17));
+        ctx.filter = "brightness(3) sepia(1) hue-rotate(-50deg) saturate(5)";
+        ctx.drawImage(skinImg(imgs.hero_grabbed), a.godExecHeroX - imgs.hero_grabbed.width / 2, a.godExecHeroY - imgs.hero_grabbed.height / 2);
+        ctx.restore();
+      }
+      if (a.bstate === "god_exec_smite" || a.bstate === "god_exec_fade") {
+        ctx.fillStyle = "rgba(184, 14, 34, 0.24)";
+        ctx.beginPath(); ctx.arc(288, 214, 64 + Math.sin(animTime * 7) * 8, 0, Math.PI * 2); ctx.fill();
+      }
+      if (a.godMist) {
+        for (const mp of a.godMist) {
+          const ma = Math.max(0, Math.min(1, mp.life / Math.max(0.01, mp.maxLife)));
+          const mim = imgs[`exe_fx_mist_${mp.f}`];
+          if (mim) {
+            ctx.save();
+            ctx.globalAlpha = ma * 0.92;
+            ctx.translate(mp.x, mp.y);
+            ctx.rotate(mp.rot);
+            ctx.drawImage(mim, -mp.sz / 2, -mp.sz / 2, mp.sz, mp.sz);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = `rgba(216, 22, 46, ${ma * 0.72})`;
+            ctx.beginPath(); ctx.arc(mp.x, mp.y, mp.sz * 0.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
       }
       for (const br of a.blastRings) {
         const ka = Math.max(0, Math.min(1, br.life / Math.max(0.01, br.maxLife)));
