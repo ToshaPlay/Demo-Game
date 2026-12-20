@@ -67,9 +67,11 @@ var score: int = 0
 var jars_got: int = 0
 var defeated_count: int = 0
 var invuln_t: float = 0.0
+var post_hit_grace_t: float = 0.0
 var kick_t: float = 0.0
 var kick_cd: float = 0.0
 var kick_dir: float = 1.0
+var hitstop_t: float = 0.0
 var shake_t: float = 0.0
 var shake_mag: float = 0.0
 var queen_summoned: bool = false
@@ -193,8 +195,10 @@ func _start_intro() -> void:
 	jars_got = 0
 	defeated_count = 0
 	invuln_t = 0.0
+	post_hit_grace_t = 0.0
 	kick_t = 0.0
 	kick_cd = 0.0
+	hitstop_t = 0.0
 	queen_summoned = false
 	bees.clear()
 	projs.clear()
@@ -268,6 +272,8 @@ func _make_bee(kind: String, x: float, y: float) -> Dictionary:
 		"tele_t": 0.0,
 		"dizzy_t": 0.0,
 		"hurt_t": 0.0,
+		"spawn_grace": 0.65,
+		"dash_dir": -1.0,
 		"atk_idx": 0,
 		"quote": quote,
 		"quote_t": 2.4 if kind == "queen" else 1.8,
@@ -334,11 +340,34 @@ func _popup(x: float, y: float, txt: String, col: Color) -> void:
 	popups.append({"x": x, "y": y, "txt": txt, "col": col, "life": 0.9})
 
 
+func _bee_box(kind: String) -> Dictionary:
+	if kind == "queen":
+		return {"off_y": 4.0, "dmg_rx": 13.0, "dmg_ry": 10.0, "atk_rx": 19.5, "atk_ry": 15.0}
+	if kind == "guard":
+		return {"off_y": 2.0, "dmg_rx": 9.0, "dmg_ry": 6.5, "atk_rx": 13.5, "atk_ry": 10.5}
+	return {"off_y": 2.0, "dmg_rx": 7.0, "dmg_ry": 5.0, "atk_rx": 11.5, "atk_ry": 8.5}
+
+
+func _hero_kick_active() -> bool:
+	if kick_t > 0.0:
+		return true
+	if hero and float(hero.get("dropkick_timer")) > 0.0:
+		return true
+	return false
+
+
+func _hero_kick_dir() -> float:
+	if hero and float(hero.get("dropkick_timer")) > 0.0:
+		return float(hero.get("dropkick_dir"))
+	return kick_dir
+
+
 func _refresh_hud() -> void:
 	var hearts := ""
 	for i in range(MAX_HP):
 		hearts += "♥" if i < hp else "♡"
-	hp_label.text = "HP: %s" % hearts
+	var god_tag := " [GOD]" if GameManager.debug_bee_godmode else ""
+	hp_label.text = "HP: %s%s" % [hearts, god_tag]
 	if wave >= 4:
 		wave_label.text = "БОСС: МАТКА"
 	else:
@@ -374,20 +403,36 @@ func _input(event: InputEvent) -> void:
 func _trigger_kick() -> void:
 	if kick_cd > 0.0 or not hero:
 		return
-	kick_t = 0.24
+	kick_t = 0.28
 	kick_cd = 0.42
 	var hdir := Input.get_axis("move_left", "move_right")
 	if absf(hdir) > 0.1:
 		kick_dir = signf(hdir)
-	elif absf(hero.velocity.x) > 8.0:
-		kick_dir = signf(hero.velocity.x)
-	hero.velocity.x = kick_dir * 230.0
+	else:
+		var sp: AnimatedSprite2D = hero.get_node_or_null("Sprite")
+		if sp:
+			kick_dir = -1.0 if sp.flip_h else 1.0
+		elif absf(hero.velocity.x) > 8.0:
+			kick_dir = signf(hero.velocity.x)
+	# Drive the Hero's native dropkick so velocity & animation aren't overwritten by Hero._physics_process
+	hero.dropkick_dir = kick_dir
+	hero.dropkick_timer = 0.28
+	hero.dropkick_cd = 0.44
+	hero.dropkick_recoil_timer = 0.0
+	hero.velocity = Vector2(kick_dir * 320.0, minf(hero.velocity.y, -95.0))
 	AudioManager.play_sfx("dropkick", 1.15)
 	_burst(hero.global_position.x + kick_dir * 14.0, hero.global_position.y, Color(1.0, 0.88, 0.34, 1.0), 8)
 
 
 func _hurt_hero(msg: String) -> void:
-	if invuln_t > 0.0 or phase != "play":
+	if invuln_t > 0.0 or post_hit_grace_t > 0.0 or phase != "play":
+		return
+	if GameManager.debug_bee_godmode:
+		invuln_t = 0.42
+		AudioManager.play_sfx("parry", 1.1)
+		if hero:
+			_burst(hero.global_position.x, hero.global_position.y, Color(0.45, 1.0, 0.65, 1.0), 8)
+			_popup(hero.global_position.x, hero.global_position.y - 18.0, "НЕУЯЗВИМОСТЬ", Color(0.45, 1.0, 0.65, 1.0))
 		return
 	hp = maxi(0, hp - 1)
 	invuln_t = 1.25
@@ -435,10 +480,16 @@ func _process(delta: float) -> void:
 		shake_t = maxf(0.0, shake_t - delta)
 	if invuln_t > 0.0:
 		invuln_t = maxf(0.0, invuln_t - delta)
+	if post_hit_grace_t > 0.0:
+		post_hit_grace_t = maxf(0.0, post_hit_grace_t - delta)
 	if kick_t > 0.0:
 		kick_t = maxf(0.0, kick_t - delta)
 	if kick_cd > 0.0:
 		kick_cd = maxf(0.0, kick_cd - delta)
+	if hitstop_t > 0.0:
+		hitstop_t = maxf(0.0, hitstop_t - delta)
+		queue_redraw()
+		return
 	if wave_banner_t > 0.0:
 		wave_banner_t = maxf(0.0, wave_banner_t - delta)
 		banner_label.visible = true
@@ -446,12 +497,14 @@ func _process(delta: float) -> void:
 	else:
 		banner_label.visible = false
 
-	# Keep hero softly tinted during invulnerability or kick
+	# Keep hero softly tinted during invulnerability, godmode, or kick
 	if hero:
-		if invuln_t > 0.0 and int(t * 16.0) % 2 == 0:
+		if invuln_t > 0.0 and not GameManager.debug_bee_godmode and int(t * 16.0) % 2 == 0:
 			hero.modulate = Color(1.0, 0.65, 0.55, 0.55)
-		elif kick_t > 0.0:
+		elif _hero_kick_active():
 			hero.modulate = Color(1.0, 0.94, 0.58, 1.0)
+		elif GameManager.debug_bee_godmode:
+			hero.modulate = Color(0.84, 1.0, 0.88, 1.0)
 		else:
 			hero.modulate = Color(1, 1, 1, 1)
 
@@ -499,15 +552,20 @@ func _update_bees(delta: float) -> void:
 	var hx: float = hero.global_position.x
 	var hy: float = hero.global_position.y
 	var alive: Array = []
+	var kick_on := _hero_kick_active()
+	var kdir := _hero_kick_dir()
+	var kick_cx: float = hx + kdir * 10.0
 	for b in bees:
 		b["ph"] = float(b["ph"]) + delta * 3.6
 		b["hurt_t"] = maxf(0.0, float(b["hurt_t"]) - delta)
+		b["spawn_grace"] = maxf(0.0, float(b.get("spawn_grace", 0.0)) - delta)
 		b["quote_t"] = maxf(0.0, float(b["quote_t"]) - delta)
 		b["quote_cd"] = float(b["quote_cd"]) - delta
 		var kind: String = str(b["kind"])
 		var bx: float = float(b["x"])
 		var by: float = float(b["y"])
-		b["facing"] = -1.0 if hx < bx else 1.0
+		if float(b["dash_t"]) <= 0.0 and float(b["tele_t"]) <= 0.0:
+			b["facing"] = -1.0 if hx < bx else 1.0
 
 		if float(b["quote_cd"]) <= 0.0 and float(b["quote_t"]) <= 0.0:
 			if kind == "queen":
@@ -525,25 +583,31 @@ func _update_bees(delta: float) -> void:
 			var ty: float = clampf(float(b["by"]) + sin(float(b["ph"])) * 18.0, 62.0, 212.0)
 			bx = lerpf(bx, tx, delta * 1.4)
 			by = lerpf(by, ty, delta * 2.4)
-			b["cd"] = float(b["cd"]) - delta
-			if float(b["cd"]) <= 0.0:
-				b["cd"] = randf_range(2.2, 3.0)
-				_shoot_stinger(bx, by, hx, hy, 165.0)
+			if float(b["spawn_grace"]) <= 0.0:
+				b["cd"] = float(b["cd"]) - delta
+				if float(b["cd"]) <= 0.0:
+					b["cd"] = randf_range(2.2, 3.0)
+					_shoot_stinger(bx, by + 2.0, hx, hy, 165.0)
 		elif kind == "guard":
 			if float(b["tele_t"]) > 0.0:
 				b["tele_t"] = float(b["tele_t"]) - delta
-				by += sin(t * 48.0) * 1.2
+				by += sin(t * 48.0) * 1.0
 				if float(b["tele_t"]) <= 0.0:
 					b["dash_t"] = 0.65
-					b["vx"] = signf(hx - bx) * 235.0
-					b["vy"] = clampf((hy - by) * 1.8, -95.0, 95.0)
+					var dd := signf(hx - bx)
+					if dd == 0.0:
+						dd = -1.0
+					b["dash_dir"] = dd
+					b["facing"] = dd
+					b["vx"] = dd * 230.0
+					b["vy"] = clampf((hy - by) * 1.5, -88.0, 88.0)
 					AudioManager.play_sfx("bee_buzz", 1.25)
 			elif float(b["dash_t"]) > 0.0:
 				b["dash_t"] = float(b["dash_t"]) - delta
 				bx += float(b["vx"]) * delta
 				by += float(b["vy"]) * delta
-				bx = clampf(bx, 26.0, ARENA_W - 26.0)
-				by = clampf(by, 56.0, FLOOR_Y - 14.0)
+				bx = clampf(bx, 28.0, ARENA_W - 28.0)
+				by = clampf(by, 58.0, FLOOR_Y - 16.0)
 			else:
 				var gx: float = clampf(float(b["bx"]) + sin(float(b["ph"]) * 0.6) * 90.0, 42.0, ARENA_W - 42.0)
 				var gy: float = clampf(float(b["by"]) + cos(float(b["ph"])) * 16.0, 66.0, 216.0)
@@ -553,6 +617,8 @@ func _update_bees(delta: float) -> void:
 				if float(b["cd"]) <= 0.0:
 					b["cd"] = randf_range(2.4, 3.4)
 					b["tele_t"] = 0.55
+					b["dash_dir"] = -1.0 if hx < bx else 1.0
+					b["facing"] = float(b["dash_dir"])
 					b["quote"] = "Пчелок уважаешь?!"
 					b["quote_t"] = 1.6
 		elif kind == "queen":
@@ -562,35 +628,39 @@ func _update_bees(delta: float) -> void:
 				b["quote"] = "ВСЕМ УЛЬЕМ В АТАКУ!"
 				b["quote_t"] = 2.6
 				AudioManager.play_sfx("bee_honk")
-				alive.append(_make_bee("worker", 90.0, 108.0))
-				_spawn_jar(464.0, 166.0)
+				var sx_help: float = 500.0 if hx < ARENA_W * 0.5 else 76.0
+				alive.append(_make_bee("worker", sx_help, 92.0))
+				_spawn_jar(464.0 if hx < ARENA_W * 0.5 else 112.0, 166.0)
 			if float(b["dizzy_t"]) > 0.0:
 				b["dizzy_t"] = float(b["dizzy_t"]) - delta
-				by = lerpf(by, 214.0, delta * 2.8)
+				by = lerpf(by, 222.0, delta * 3.0)
 			elif float(b["tele_t"]) > 0.0:
 				b["tele_t"] = float(b["tele_t"]) - delta
-				by = lerpf(by, 218.0, delta * 4.0)
+				by = lerpf(by, 220.0, delta * 4.2)
 				if float(b["tele_t"]) <= 0.0:
-					b["dash_t"] = 0.92
-					b["vx"] = signf(hx - bx) * 260.0
+					b["dash_t"] = 0.96
+					var qd: float = float(b.get("dash_dir", -1.0))
+					b["facing"] = qd
+					b["vx"] = qd * 255.0
 					AudioManager.play_sfx("bee_honk")
 			elif float(b["dash_t"]) > 0.0:
 				b["dash_t"] = float(b["dash_t"]) - delta
 				bx += float(b["vx"]) * delta
-				if bx < 40.0 or bx > ARENA_W - 40.0:
-					bx = clampf(bx, 40.0, ARENA_W - 40.0)
+				by = clampf(by, 66.0, 222.0)
+				if bx < 44.0 or bx > ARENA_W - 44.0:
+					bx = clampf(bx, 44.0, ARENA_W - 44.0)
 					b["dash_t"] = 0.0
-					b["dizzy_t"] = 1.65
+					b["dizzy_t"] = 1.85
 					shake_t = 0.25
 					shake_mag = 5.0
 					_popup(bx, by - 26.0, "ОЙ!", Color(1.0, 0.92, 0.36, 1.0))
 				elif float(b["dash_t"]) <= 0.0:
-					b["dizzy_t"] = 1.5
+					b["dizzy_t"] = 1.65
 			else:
-				var qx: float = 288.0 + sin(float(b["ph"]) * 0.6) * 165.0
-				var qy: float = 104.0 + sin(float(b["ph"]) * 1.3) * 24.0
-				bx = lerpf(bx, qx, delta * 1.6)
-				by = lerpf(by, qy, delta * 2.0)
+				var qx: float = 288.0 + sin(float(b["ph"]) * 0.6) * 160.0
+				var qy: float = 104.0 + sin(float(b["ph"]) * 1.3) * 22.0
+				bx = clampf(lerpf(bx, qx, delta * 1.6), 44.0, ARENA_W - 44.0)
+				by = clampf(lerpf(by, qy, delta * 2.0), 66.0, 222.0)
 				b["cd"] = float(b["cd"]) - delta
 				if float(b["cd"]) <= 0.0:
 					var ai: int = int(b["atk_idx"]) % 3
@@ -599,14 +669,14 @@ func _update_bees(delta: float) -> void:
 					if ai == 0:
 						b["quote"] = "ПОЛУЧАЙ УВАЖЕНИЕ!"
 						b["quote_t"] = 2.0
-						var ang := atan2(hy - by, hx - bx)
+						var ang := atan2(hy - (by + 4.0), hx - bx)
 						for spread in [-0.26, 0.0, 0.26]:
 							projs.append({
 								"kind": "stinger",
 								"x": bx,
-								"y": by,
-								"vx": cos(ang + spread) * 182.0,
-								"vy": sin(ang + spread) * 182.0,
+								"y": by + 4.0,
+								"vx": cos(ang + spread) * 178.0,
+								"vy": sin(ang + spread) * 178.0,
 								"grav": 0.0,
 								"life": 3.4,
 							})
@@ -619,8 +689,8 @@ func _update_bees(delta: float) -> void:
 								"kind": "glob",
 								"x": clampf(hx + gx_off, 28.0, ARENA_W - 28.0),
 								"y": 54.0,
-								"vx": randf_range(-18.0, 18.0),
-								"vy": randf_range(24.0, 62.0),
+								"vx": randf_range(-16.0, 16.0),
+								"vy": randf_range(24.0, 58.0),
 								"grav": 210.0,
 								"life": 4.2,
 							})
@@ -628,39 +698,66 @@ func _update_bees(delta: float) -> void:
 					else:
 						b["quote"] = "ПЧЕЛОК УВАЖАЕШЬ?!"
 						b["quote_t"] = 2.2
-						b["tele_t"] = 0.72
+						b["tele_t"] = 0.78
+						var qdir := 1.0 if bx < 96.0 else (-1.0 if bx > ARENA_W - 96.0 else (-1.0 if hx < bx else 1.0))
+						b["dash_dir"] = qdir
+						b["facing"] = qdir
 						AudioManager.play_sfx("bee_buzz", 0.72)
 
+		bx = clampf(bx, 28.0 if kind != "queen" else 44.0, ARENA_W - (28.0 if kind != "queen" else 44.0))
+		by = clampf(by, 56.0, FLOOR_Y - (14.0 if kind != "queen" else 22.0))
 		b["x"] = bx
 		b["y"] = by
 
-		# Hero collision: stomp from above OR dropkick attack!
-		var dx: float = hx - bx
-		var dy: float = hy - by
-		var rad: float = float(b["rad"])
-		var hit_r := rad + 12.0
-		var damaged_bee := false
-		if absf(dx) < hit_r and absf(dy) < hit_r:
-			if kick_t > 0.0 and float(b["hurt_t"]) <= 0.0:
-				b["hp"] = int(b["hp"]) - 1
-				b["hurt_t"] = 0.45
-				b["dizzy_t"] = 0.0
-				damaged_bee = true
-				hero.velocity.x = -kick_dir * 110.0
-				hero.velocity.y = -135.0
-				AudioManager.play_sfx("stomp")
-				_burst(bx, by, Color(1.0, 0.86, 0.28, 1.0), 12)
-				_popup(bx, by - 16.0, "ШЛЁП!", Color(1.0, 0.96, 0.48, 1.0))
-			elif hero.velocity.y > 0.0 and hy < by - rad * 0.15 and float(b["hurt_t"]) <= 0.0:
-				b["hp"] = int(b["hp"]) - 1
-				b["hurt_t"] = 0.42
-				damaged_bee = true
-				hero.velocity.y = -255.0
-				AudioManager.play_sfx("stomp")
-				_burst(bx, by, Color(1.0, 0.86, 0.28, 1.0), 10)
-				_popup(bx, by - 16.0, "БОНК!", Color(1.0, 0.96, 0.48, 1.0))
-			elif float(b["hurt_t"]) <= 0.0 and not damaged_bee:
-				_hurt_hero("ПЧЕЛОК УВАЖАЙ!")
+		# Tight body hurtbox vs generous attack hitbox (aligned to sprite body ellipse!)
+		var box := _bee_box(kind)
+		var b_cy: float = by + float(box["off_y"])
+		var atk_rx: float = float(box["atk_rx"])
+		var atk_ry: float = float(box["atk_ry"])
+		var dmg_rx: float = float(box["dmg_rx"])
+		var dmg_ry: float = float(box["dmg_ry"])
+		var can_hit_bee := float(b["hurt_t"]) <= 0.0
+		var kick_overlap := kick_on and absf(kick_cx - bx) < (atk_rx + 16.5) and absf(hy - b_cy) < (atk_ry + 15.0)
+		var stomp_overlap := hero.velocity.y >= -10.0 and absf(hx - bx) < (atk_rx + 8.5) and absf(hy - b_cy) < (atk_ry + 13.0) and hy < b_cy + 2.0
+		var dmg_overlap := absf(hx - bx) < (dmg_rx + 6.5) and absf(hy - b_cy) < (dmg_ry + 10.5)
+
+		if kick_overlap and can_hit_bee:
+			b["hp"] = int(b["hp"]) - 1
+			b["hurt_t"] = 0.50
+			if kind == "queen" and float(b["dizzy_t"]) > 0.0:
+				b["dizzy_t"] = maxf(0.25, float(b["dizzy_t"]) - 0.20)
+			kick_t = 0.0
+			post_hit_grace_t = 0.24
+			hitstop_t = 0.045
+			if hero.has_method("trigger_dropkick_recoil"):
+				hero.dropkick_dir = kdir
+				hero.trigger_dropkick_recoil(true)
+			else:
+				hero.velocity.x = -kdir * 165.0
+				hero.velocity.y = -210.0
+			AudioManager.play_sfx("stomp", 1.08)
+			_burst(bx, b_cy, Color(1.0, 0.86, 0.28, 1.0), 14)
+			_popup(bx, b_cy - 18.0, "ШЛЁП!", Color(1.0, 0.96, 0.48, 1.0))
+			if kind == "queen":
+				boss_hp_bar.value = float(maxi(0, int(b["hp"])))
+		elif stomp_overlap and can_hit_bee:
+			b["hp"] = int(b["hp"]) - 1
+			b["hurt_t"] = 0.48
+			if kind == "queen" and float(b["dizzy_t"]) > 0.0:
+				b["dizzy_t"] = maxf(0.25, float(b["dizzy_t"]) - 0.20)
+			post_hit_grace_t = 0.22
+			hitstop_t = 0.035
+			if hero.has_method("bounce_from_stomp"):
+				hero.bounce_from_stomp()
+			else:
+				hero.velocity.y = -265.0
+			AudioManager.play_sfx("stomp")
+			_burst(bx, b_cy, Color(1.0, 0.86, 0.28, 1.0), 12)
+			_popup(bx, b_cy - 18.0, "БОНК!", Color(1.0, 0.96, 0.48, 1.0))
+			if kind == "queen":
+				boss_hp_bar.value = float(maxi(0, int(b["hp"])))
+		elif dmg_overlap and can_hit_bee and float(b["spawn_grace"]) <= 0.0 and not (kind == "queen" and float(b["dizzy_t"]) > 0.0):
+			_hurt_hero("ПЧЕЛОК УВАЖАЙ!")
 
 		if int(b["hp"]) > 0:
 			alive.append(b)
@@ -668,10 +765,13 @@ func _update_bees(delta: float) -> void:
 			defeated_count += 1
 			var pts := 1000 if kind == "queen" else (250 if kind == "guard" else 150)
 			score += pts
-			_burst(bx, by, Color(1.0, 0.78, 0.20, 1.0), 22 if kind == "queen" else 14)
-			_popup(bx, by - 18.0, "+%d" % pts, Color(1.0, 0.94, 0.42, 1.0))
+			_burst(bx, b_cy, Color(1.0, 0.78, 0.20, 1.0), 24 if kind == "queen" else 14)
+			_popup(bx, b_cy - 18.0, "+%d" % pts, Color(1.0, 0.94, 0.42, 1.0))
 			AudioManager.play_sfx("boss_defeat" if kind == "queen" else "coin")
-			if kind == "guard" and randf() < 0.45:
+			if kind == "queen":
+				boss_hp_bar.value = 0.0
+				projs.clear()
+			elif kind == "guard" and randf() < 0.45:
 				_spawn_jar(bx, minf(by, FLOOR_Y - 18.0))
 			_refresh_hud()
 	bees = alive
@@ -696,6 +796,9 @@ func _update_projs(delta: float) -> void:
 		return
 	var hx: float = hero.global_position.x
 	var hy: float = hero.global_position.y
+	var kick_on := _hero_kick_active()
+	var kdir := _hero_kick_dir()
+	var kick_cx: float = hx + kdir * 10.0
 	var keep: Array = []
 	for p in projs:
 		p["life"] = float(p["life"]) - delta
@@ -706,14 +809,14 @@ func _update_projs(delta: float) -> void:
 		var py: float = float(p["y"])
 		if float(p["life"]) <= 0.0 or px < -20.0 or px > ARENA_W + 20.0 or py > FLOOR_Y + 6.0:
 			continue
-		if absf(px - hx) < 12.0 and absf(py - hy) < 14.0:
-			if kick_t > 0.0:
-				_burst(px, py, Color(1.0, 0.90, 0.42, 1.0), 6)
-				_popup(px, py - 10.0, "ПАРИ!", Color(1.0, 0.96, 0.56, 1.0))
-				AudioManager.play_sfx("parry")
-				score += 25
-				_refresh_hud()
-				continue
+		if kick_on and absf(px - kick_cx) < 20.0 and absf(py - hy) < 18.0:
+			_burst(px, py, Color(1.0, 0.90, 0.42, 1.0), 6)
+			_popup(px, py - 10.0, "ПАРИ!", Color(1.0, 0.96, 0.56, 1.0))
+			AudioManager.play_sfx("parry")
+			score += 25
+			_refresh_hud()
+			continue
+		if absf(px - hx) < 9.5 and absf(py - hy) < 12.0:
 			_hurt_hero("ЖАЛО!")
 			continue
 		keep.append(p)
@@ -820,7 +923,14 @@ func _draw() -> void:
 		var by: float = float(b["y"])
 		var rad: float = float(b["rad"])
 		if float(b["tele_t"]) > 0.0:
-			draw_circle(Vector2(bx, by), rad + 6.0, Color(1.0, 0.28, 0.16, 0.35 + 0.25 * sin(t * 32.0)))
+			var qd_draw: float = float(b.get("dash_dir", -1.0))
+			var pulse_col := Color(1.0, 0.28, 0.16, 0.35 + 0.25 * sin(t * 32.0))
+			var box_d := _bee_box(kind)
+			draw_circle(Vector2(bx, by + float(box_d["off_y"])), float(box_d["atk_rx"]) + 4.0, pulse_col)
+			var line_end_x := clampf(bx + qd_draw * (160.0 if kind == "queen" else 90.0), 20.0, ARENA_W - 20.0)
+			draw_line(Vector2(bx, by + float(box_d["off_y"])), Vector2(line_end_x, by + float(box_d["off_y"])), Color(1.0, 0.38, 0.18, 0.85), 2.5)
+			draw_line(Vector2(line_end_x, by + float(box_d["off_y"])), Vector2(line_end_x - qd_draw * 9.0, by + float(box_d["off_y"]) - 6.0), Color(1.0, 0.88, 0.24, 0.95), 2.0)
+			draw_line(Vector2(line_end_x, by + float(box_d["off_y"])), Vector2(line_end_x - qd_draw * 9.0, by + float(box_d["off_y"]) + 6.0), Color(1.0, 0.88, 0.24, 0.95), 2.0)
 		if float(b["dizzy_t"]) > 0.0:
 			draw_circle(Vector2(bx + cos(t * 10.0) * 14.0, by - rad - 4.0), 3.0, Color(1.0, 0.96, 0.42, 0.9))
 			draw_circle(Vector2(bx - cos(t * 10.0) * 14.0, by - rad - 4.0), 3.0, Color(1.0, 0.96, 0.42, 0.9))
@@ -829,7 +939,7 @@ func _draw() -> void:
 			var bw := float(bt.get_width())
 			var bh := float(bt.get_height())
 			var flip_x := float(b["facing"]) > 0.0
-			var mod := Color(1.0, 0.45, 0.45, 1.0) if float(b["hurt_t"]) > 0.0 else Color(1, 1, 1, 1)
+			var mod := Color(1.0, 0.40, 0.36, 1.0) if float(b["hurt_t"]) > 0.0 else Color(1, 1, 1, 1)
 			var rect := Rect2(bx + bw * 0.5, by - bh * 0.5, -bw, bh) if flip_x else Rect2(bx - bw * 0.5, by - bh * 0.5, bw, bh)
 			draw_texture_rect(bt, rect, false, mod)
 
@@ -842,9 +952,9 @@ func _draw() -> void:
 			var ph := float(pt.get_height())
 			draw_texture_rect(pt, Rect2(float(p["x"]) - pw * 0.5, float(p["y"]) - ph * 0.5, pw, ph), false)
 
-	# Kick aura arc
-	if kick_t > 0.0 and hero:
-		draw_circle(Vector2(hero.global_position.x + kick_dir * 12.0, hero.global_position.y), 14.0, Color(1.0, 0.90, 0.34, 0.42))
+	# Kick aura arc (reflects native hero dropkick OR X/C/Shift kick!)
+	if _hero_kick_active() and hero:
+		draw_circle(Vector2(hero.global_position.x + _hero_kick_dir() * 14.0, hero.global_position.y), 15.0, Color(1.0, 0.90, 0.34, 0.44))
 
 	# Sparks
 	for s in sparks:

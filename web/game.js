@@ -847,6 +847,7 @@
   let returnToDev = false;
   let persistentLives = START_LIVES;
   let debugLivesOverride = 0; // 0 = off (auto 3), 1..99 = forced starting lives
+  let debugBeeGodmode = false; // Dev Room toggle: invincibility in Hive bonus level
 
   function getStartingLives() {
     return debugLivesOverride > 0 ? debugLivesOverride : START_LIVES;
@@ -1403,12 +1404,19 @@
   }
 
   function refreshDevStatus() {
-    const dbgStr = debugLivesOverride > 0 ? `  •  ДЕБАГ ЖИЗНИ: ${debugLivesOverride}` : "";
+    let dbgStr = debugLivesOverride > 0 ? `  •  ДЕБАГ ЖИЗНИ: ${debugLivesOverride}` : "";
+    if (debugBeeGodmode) dbgStr += "  •  ПЧЁЛКИ: GOD";
     $("devStatus").textContent =
       `DEV ROOM  •  Уровни: ${save.unlocked}/${levels.length}  •  Звёзды: ${totalStars()}/${levels.length * 3}  •  ` +
       `Апельсины: ${totalBestOranges()}/${TOTAL_GAME_ORANGES}  •  Концовки: ${totalEndingsUnlocked()}/3${dbgStr}`;
     const btn = $("btnDevDebug");
     if (btn) btn.textContent = debugLivesOverride > 0 ? `ДЕБАГ (${debugLivesOverride})` : "ДЕБАГ";
+    const bgBtn = $("btnDbgBeeGod");
+    if (bgBtn) {
+      bgBtn.textContent = debugBeeGodmode ? "Неуязвимость (Пчёлки): ВКЛ" : "Неуязвимость (Пчёлки): ВЫКЛ";
+      bgBtn.style.color = debugBeeGodmode ? "#6bff8e" : "#ffd85a";
+      bgBtn.style.borderColor = debugBeeGodmode ? "#3ad96a" : "#f5a623";
+    }
     const lvEl = $("devDebugLivesVal");
     if (lvEl) {
       if (debugLivesOverride > 0) {
@@ -6074,6 +6082,13 @@
   $("btnDbg9").onclick = () => { playSfx("click"); setDebugLives(9); };
   $("btnDbg99").onclick = () => { playSfx("click"); setDebugLives(99); };
   $("btnDbgAuto").onclick = () => { playSfx("click"); setDebugLives(0); };
+  if ($("btnDbgBeeGod")) {
+    $("btnDbgBeeGod").onclick = () => {
+      debugBeeGodmode = !debugBeeGodmode;
+      playSfx(debugBeeGodmode ? "powerup" : "click");
+      refreshDevStatus();
+    };
+  }
   $("btnDevUnlockAll").onclick = () => unlockAllProgress();
   $("btnDevNormal").onclick = () => triggerDevAction("normal");
   $("btnDevGood").onclick = () => triggerDevAction("good");
@@ -8945,6 +8960,12 @@
     "КЛОНИСЬ ПЕРЕД УЛЬЕМ!",
   ];
 
+  function beeBox(kind) {
+    if (kind === "queen") return { offY: 4, dmgRX: 13, dmgRY: 10, atkRX: 19.5, atkRY: 15 };
+    if (kind === "guard") return { offY: 2, dmgRX: 9, dmgRY: 6.5, atkRX: 13.5, atkRY: 10.5 };
+    return { offY: 2, dmgRX: 7, dmgRY: 5, atkRX: 11.5, atkRY: 8.5 };
+  }
+
   function makeBee(kind, x, y) {
     const maxHp = kind === "queen" ? BH_QUEEN_HP : (kind === "guard" ? 2 : 1);
     const rad = kind === "queen" ? 24 : (kind === "guard" ? 14 : 12);
@@ -8954,7 +8975,7 @@
       hp: maxHp, maxHp, rad,
       ph: Math.random() * Math.PI * 2,
       cd: 1.1 + Math.random() * 1.1,
-      dashT: 0, teleT: 0, dizzyT: 0, hurtT: 0, atkIdx: 0,
+      dashT: 0, teleT: 0, dizzyT: 0, hurtT: 0, spawnGrace: 0.65, dashDir: -1, atkIdx: 0,
       quote: kind === "queen" ? "Пчелок уважаешь?!" : pool[Math.floor(Math.random() * pool.length)],
       quoteT: kind === "queen" ? 2.4 : 1.8,
       quoteCd: 2.6 + Math.random() * 2.6,
@@ -9022,7 +9043,7 @@
       bannerTxt: "", bannerT: 0,
       hp: BH_MAX_HP, score: 0, jarsGot: 0, defeated: 0,
       px: 96, py: BH_FLOOR_Y - 16, vx: 0, vy: 0, facing: 1, onGround: true, jumpsLeft: 2,
-      invulnT: 0, kickT: 0, kickCd: 0, kickDir: 1,
+      invulnT: 0, postHitGrace: 0, hitstopT: 0, kickT: 0, kickCd: 0, kickDir: 1,
       shakeT: 0, shakeMag: 0, queenSummoned: false,
       bees: [makeBee("worker", 412, 128), makeBee("guard", 488, 152), makeBee("queen", 448, 88)],
       projs: [], jars: [], sparks: [], popups: [], pollen: [],
@@ -9042,18 +9063,26 @@
 
   function triggerBeeKick() {
     if (!bh || bh.phase !== "play" || bh.kickCd > 0) return;
-    bh.kickT = 0.24;
+    bh.kickT = 0.28;
     bh.kickCd = 0.42;
     const hdir = (bhKeys.has("ArrowRight") || bhKeys.has("KeyD") ? 1 : 0) - (bhKeys.has("ArrowLeft") || bhKeys.has("KeyA") ? 1 : 0);
     if (hdir !== 0) bh.kickDir = hdir;
     else bh.kickDir = bh.facing;
-    bh.vx = bh.kickDir * 230;
+    bh.vx = bh.kickDir * 315;
+    bh.vy = Math.min(bh.vy, -95);
     playSfx("dropkick", 1.15, 0.7);
     bhBurst(bh.px + bh.kickDir * 14, bh.py, "#ffe055", 8);
   }
 
   function bhHurtHero(msg) {
-    if (!bh || bh.invulnT > 0 || bh.phase !== "play") return;
+    if (!bh || bh.invulnT > 0 || bh.postHitGrace > 0 || bh.phase !== "play") return;
+    if (debugBeeGodmode) {
+      bh.invulnT = 0.42;
+      playSfx("parry", 1.1, 0.65);
+      bhBurst(bh.px, bh.py, "#73ffa6", 8);
+      bhPopup(bh.px, bh.py - 18, "НЕУЯЗВИМОСТЬ", "#73ffa6");
+      return;
+    }
     bh.hp = Math.max(0, bh.hp - 1);
     bh.invulnT = 1.25;
     bh.shakeT = 0.28;
@@ -9091,6 +9120,11 @@
       return;
     }
     if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
+      // Native dropkick input: Down/S + Jump!
+      if (bhKeys.has("ArrowDown") || bhKeys.has("KeyS")) {
+        triggerBeeKick();
+        return;
+      }
       if (bh.onGround || bh.jumpsLeft > 0) {
         const dbl = !bh.onGround;
         bh.vy = dbl ? -268 : -292;
@@ -9113,8 +9147,10 @@
     }
     if (bh.shakeT > 0) bh.shakeT = Math.max(0, bh.shakeT - dt);
     if (bh.invulnT > 0) bh.invulnT = Math.max(0, bh.invulnT - dt);
+    if (bh.postHitGrace > 0) bh.postHitGrace = Math.max(0, bh.postHitGrace - dt);
     if (bh.kickT > 0) bh.kickT = Math.max(0, bh.kickT - dt);
     if (bh.kickCd > 0) bh.kickCd = Math.max(0, bh.kickCd - dt);
+    if (bh.hitstopT > 0) { bh.hitstopT = Math.max(0, bh.hitstopT - dt); return; }
     if (bh.bannerT > 0) bh.bannerT = Math.max(0, bh.bannerT - dt);
 
     if (bh.phase === "intro") {
@@ -9154,14 +9190,17 @@
         bh.jumpsLeft = 2;
       }
 
-      // Bees AI & collisions
+      // Bees AI & collisions (tight body hurtboxes vs generous attack hitboxes)
       const alive = [];
+      const kickOn = bh.kickT > 0;
+      const kickCx = bh.px + bh.kickDir * 10;
       for (const b of bh.bees) {
         b.ph += dt * 3.6;
         b.hurtT = Math.max(0, b.hurtT - dt);
+        b.spawnGrace = Math.max(0, (b.spawnGrace || 0) - dt);
         b.quoteT = Math.max(0, b.quoteT - dt);
         b.quoteCd -= dt;
-        b.facing = bh.px < b.x ? -1 : 1;
+        if (b.dashT <= 0 && b.teleT <= 0) b.facing = bh.px < b.x ? -1 : 1;
         if (b.quoteCd <= 0 && b.quoteT <= 0) {
           const pool = b.kind === "queen" ? BH_QUEEN_QUOTES : (b.kind === "guard" ? BH_GUARD_QUOTES : BH_QUOTES);
           b.quote = pool[Math.floor(Math.random() * pool.length)];
@@ -9173,27 +9212,31 @@
           const ty = Math.max(62, Math.min(212, b.by + Math.sin(b.ph) * 18));
           b.x += (tx - b.x) * Math.min(1, dt * 1.4);
           b.y += (ty - b.y) * Math.min(1, dt * 2.4);
-          b.cd -= dt;
-          if (b.cd <= 0) {
-            b.cd = 2.2 + Math.random() * 0.8;
-            const ang = Math.atan2(bh.py - b.y, bh.px - b.x);
-            bh.projs.push({ kind: "stinger", x: b.x, y: b.y, vx: Math.cos(ang) * 165, vy: Math.sin(ang) * 165, grav: 0, life: 3.4 });
-            playSfx("bee_sting", 0.92 + Math.random() * 0.2, 0.55);
+          if (b.spawnGrace <= 0) {
+            b.cd -= dt;
+            if (b.cd <= 0) {
+              b.cd = 2.2 + Math.random() * 0.8;
+              const ang = Math.atan2(bh.py - (b.y + 2), bh.px - b.x);
+              bh.projs.push({ kind: "stinger", x: b.x, y: b.y + 2, vx: Math.cos(ang) * 165, vy: Math.sin(ang) * 165, grav: 0, life: 3.4 });
+              playSfx("bee_sting", 0.92 + Math.random() * 0.2, 0.55);
+            }
           }
         } else if (b.kind === "guard") {
           if (b.teleT > 0) {
             b.teleT -= dt;
-            b.y += Math.sin(bh.t * 48) * 1.2;
+            b.y += Math.sin(bh.t * 48) * 1.0;
             if (b.teleT <= 0) {
               b.dashT = 0.65;
-              b.vx = Math.sign(bh.px - b.x || 1) * 235;
-              b.vy = Math.max(-95, Math.min(95, (bh.py - b.y) * 1.8));
+              const dd = Math.sign(bh.px - b.x || -1);
+              b.dashDir = dd; b.facing = dd;
+              b.vx = dd * 230;
+              b.vy = Math.max(-88, Math.min(88, (bh.py - b.y) * 1.5));
               playSfx("bee_buzz", 1.25, 0.6);
             }
           } else if (b.dashT > 0) {
             b.dashT -= dt;
-            b.x = Math.max(26, Math.min(CAM_W - 26, b.x + b.vx * dt));
-            b.y = Math.max(56, Math.min(BH_FLOOR_Y - 14, b.y + b.vy * dt));
+            b.x = Math.max(28, Math.min(CAM_W - 28, b.x + b.vx * dt));
+            b.y = Math.max(58, Math.min(BH_FLOOR_Y - 16, b.y + b.vy * dt));
           } else {
             const gx = Math.max(42, Math.min(CAM_W - 42, b.bx + Math.sin(b.ph * 0.6) * 90));
             const gy = Math.max(66, Math.min(216, b.by + Math.cos(b.ph) * 16));
@@ -9203,6 +9246,8 @@
             if (b.cd <= 0) {
               b.cd = 2.4 + Math.random() * 1.0;
               b.teleT = 0.55;
+              b.dashDir = bh.px < b.x ? -1 : 1;
+              b.facing = b.dashDir;
               b.quote = "Пчелок уважаешь?!";
               b.quoteT = 1.6;
             }
@@ -9213,36 +9258,39 @@
             b.quote = "ВСЕМ УЛЬЕМ В АТАКУ!";
             b.quoteT = 2.6;
             playSfx("bee_honk", 1.0, 0.78);
-            alive.push(makeBee("worker", 90, 108));
-            bh.jars.push({ x: 464, y: 166, ph: Math.random() * Math.PI * 2 });
+            alive.push(makeBee("worker", bh.px < CAM_W * 0.5 ? 500 : 76, 92));
+            bh.jars.push({ x: bh.px < CAM_W * 0.5 ? 464 : 112, y: 166, ph: Math.random() * Math.PI * 2 });
           }
           if (b.dizzyT > 0) {
             b.dizzyT -= dt;
-            b.y += (214 - b.y) * Math.min(1, dt * 2.8);
+            b.y += (222 - b.y) * Math.min(1, dt * 3.0);
           } else if (b.teleT > 0) {
             b.teleT -= dt;
-            b.y += (218 - b.y) * Math.min(1, dt * 4.0);
+            b.y += (220 - b.y) * Math.min(1, dt * 4.2);
             if (b.teleT <= 0) {
-              b.dashT = 0.92;
-              b.vx = Math.sign(bh.px - b.x || 1) * 260;
+              b.dashT = 0.96;
+              const qd = b.dashDir || -1;
+              b.facing = qd;
+              b.vx = qd * 255;
               playSfx("bee_honk", 1.0, 0.72);
             }
           } else if (b.dashT > 0) {
             b.dashT -= dt;
             b.x += b.vx * dt;
-            if (b.x < 40 || b.x > CAM_W - 40) {
-              b.x = Math.max(40, Math.min(CAM_W - 40, b.x));
-              b.dashT = 0; b.dizzyT = 1.65;
+            b.y = Math.max(66, Math.min(222, b.y));
+            if (b.x < 44 || b.x > CAM_W - 44) {
+              b.x = Math.max(44, Math.min(CAM_W - 44, b.x));
+              b.dashT = 0; b.dizzyT = 1.85;
               bh.shakeT = 0.25; bh.shakeMag = 5;
               bhPopup(b.x, b.y - 26, "ОЙ!", "#ffeb5c");
             } else if (b.dashT <= 0) {
-              b.dizzyT = 1.5;
+              b.dizzyT = 1.65;
             }
           } else {
-            const qx = 288 + Math.sin(b.ph * 0.6) * 165;
-            const qy = 104 + Math.sin(b.ph * 1.3) * 24;
-            b.x += (qx - b.x) * Math.min(1, dt * 1.6);
-            b.y += (qy - b.y) * Math.min(1, dt * 2.0);
+            const qx = 288 + Math.sin(b.ph * 0.6) * 160;
+            const qy = 104 + Math.sin(b.ph * 1.3) * 22;
+            b.x = Math.max(44, Math.min(CAM_W - 44, b.x + (qx - b.x) * Math.min(1, dt * 1.6)));
+            b.y = Math.max(66, Math.min(222, b.y + (qy - b.y) * Math.min(1, dt * 2.0)));
             b.cd -= dt;
             if (b.cd <= 0) {
               const ai = b.atkIdx % 3;
@@ -9250,68 +9298,84 @@
               b.cd = 2.65;
               if (ai === 0) {
                 b.quote = "ПОЛУЧАЙ УВАЖЕНИЕ!"; b.quoteT = 2.0;
-                const ang = Math.atan2(bh.py - b.y, bh.px - b.x);
+                const ang = Math.atan2(bh.py - (b.y + 4), bh.px - b.x);
                 for (const sp of [-0.26, 0, 0.26]) {
-                  bh.projs.push({ kind: "stinger", x: b.x, y: b.y, vx: Math.cos(ang + sp) * 182, vy: Math.sin(ang + sp) * 182, grav: 0, life: 3.4 });
+                  bh.projs.push({ kind: "stinger", x: b.x, y: b.y + 4, vx: Math.cos(ang + sp) * 178, vy: Math.sin(ang + sp) * 178, grav: 0, life: 3.4 });
                 }
                 playSfx("bee_sting", 1.0, 0.65);
               } else if (ai === 1) {
                 b.quote = "СЛАДКАЯ МЕСТЬ!"; b.quoteT = 2.0;
                 for (const off of [-120, -40, 40, 120]) {
-                  bh.projs.push({ kind: "glob", x: Math.max(28, Math.min(CAM_W - 28, bh.px + off)), y: 54, vx: -18 + Math.random() * 36, vy: 24 + Math.random() * 38, grav: 210, life: 4.2 });
+                  bh.projs.push({ kind: "glob", x: Math.max(28, Math.min(CAM_W - 28, bh.px + off)), y: 54, vx: -16 + Math.random() * 32, vy: 24 + Math.random() * 34, grav: 210, life: 4.2 });
                 }
                 playSfx("bee_buzz", 0.85, 0.6);
               } else {
-                b.quote = "ПЧЕЛОК УВАЖАЕШЬ?!"; b.quoteT = 2.2; b.teleT = 0.72;
+                b.quote = "ПЧЕЛОК УВАЖАЕШЬ?!"; b.quoteT = 2.2; b.teleT = 0.78;
+                const qd = b.x < 96 ? 1 : (b.x > CAM_W - 96 ? -1 : (bh.px < b.x ? -1 : 1));
+                b.dashDir = qd; b.facing = qd;
                 playSfx("bee_buzz", 0.72, 0.68);
               }
             }
           }
         }
-        const hitR = b.rad + 12;
-        if (Math.abs(bh.px - b.x) < hitR && Math.abs(bh.py - b.y) < hitR) {
-          if (bh.kickT > 0 && b.hurtT <= 0) {
-            b.hp--; b.hurtT = 0.45; b.dizzyT = 0;
-            bh.vx = -bh.kickDir * 110; bh.vy = -135;
-            playSfx("stomp");
-            bhBurst(b.x, b.y, "#ffdc47", 12);
-            bhPopup(b.x, b.y - 16, "ШЛЁП!", "#fff57a");
-          } else if (bh.vy > 0 && bh.py < b.y - b.rad * 0.15 && b.hurtT <= 0) {
-            b.hp--; b.hurtT = 0.42;
-            bh.vy = -255; bh.jumpsLeft = 1;
-            playSfx("stomp");
-            bhBurst(b.x, b.y, "#ffdc47", 10);
-            bhPopup(b.x, b.y - 16, "БОНК!", "#fff57a");
-          } else if (b.hurtT <= 0) {
-            bhHurtHero("ПЧЕЛОК УВАЖАЙ!");
-          }
+        const padX = b.kind === "queen" ? 44 : 28;
+        const maxY = b.kind === "queen" ? 222 : BH_FLOOR_Y - 14;
+        b.x = Math.max(padX, Math.min(CAM_W - padX, b.x));
+        b.y = Math.max(56, Math.min(maxY, b.y));
+
+        const box = beeBox(b.kind);
+        const bCy = b.y + box.offY;
+        const canHit = b.hurtT <= 0;
+        const kickHit = kickOn && Math.abs(kickCx - b.x) < (box.atkRX + 16.5) && Math.abs(bh.py - bCy) < (box.atkRY + 15);
+        const stompHit = bh.vy >= -10 && Math.abs(bh.px - b.x) < (box.atkRX + 8.5) && Math.abs(bh.py - bCy) < (box.atkRY + 13) && bh.py < bCy + 2;
+        const dmgHit = Math.abs(bh.px - b.x) < (box.dmgRX + 6.5) && Math.abs(bh.py - bCy) < (box.dmgRY + 10.5);
+
+        if (kickHit && canHit) {
+          b.hp--; b.hurtT = 0.50;
+          if (b.kind === "queen" && b.dizzyT > 0) b.dizzyT = Math.max(0.25, b.dizzyT - 0.20);
+          bh.kickT = 0; bh.postHitGrace = 0.24; bh.hitstopT = 0.045;
+          bh.vx = -bh.kickDir * 170; bh.vy = -210; bh.jumpsLeft = 1;
+          playSfx("stomp", 1.08);
+          bhBurst(b.x, bCy, "#ffdc47", 14);
+          bhPopup(b.x, bCy - 18, "ШЛЁП!", "#fff57a");
+        } else if (stompHit && canHit) {
+          b.hp--; b.hurtT = 0.48;
+          if (b.kind === "queen" && b.dizzyT > 0) b.dizzyT = Math.max(0.25, b.dizzyT - 0.20);
+          bh.postHitGrace = 0.22; bh.hitstopT = 0.035;
+          bh.vy = -265; bh.jumpsLeft = 1;
+          playSfx("stomp");
+          bhBurst(b.x, bCy, "#ffdc47", 12);
+          bhPopup(b.x, bCy - 18, "БОНК!", "#fff57a");
+        } else if (dmgHit && canHit && b.spawnGrace <= 0 && !(b.kind === "queen" && b.dizzyT > 0)) {
+          bhHurtHero("ПЧЕЛОК УВАЖАЙ!");
         }
         if (b.hp > 0) alive.push(b);
         else {
           bh.defeated++;
           const pts = b.kind === "queen" ? 1000 : (b.kind === "guard" ? 250 : 150);
           bh.score += pts;
-          bhBurst(b.x, b.y, "#ffc733", b.kind === "queen" ? 22 : 14);
-          bhPopup(b.x, b.y - 18, `+${pts}`, "#fff06b");
+          bhBurst(b.x, bCy, "#ffc733", b.kind === "queen" ? 24 : 14);
+          bhPopup(b.x, bCy - 18, `+${pts}`, "#fff06b");
           playSfx(b.kind === "queen" ? "boss_defeat" : "coin");
-          if (b.kind === "guard" && Math.random() < 0.45) bh.jars.push({ x: b.x, y: Math.min(b.y, BH_FLOOR_Y - 18), ph: Math.random() * Math.PI * 2 });
+          if (b.kind === "queen") bh.projs = [];
+          else if (b.kind === "guard" && Math.random() < 0.45) bh.jars.push({ x: b.x, y: Math.min(b.y, BH_FLOOR_Y - 18), ph: Math.random() * Math.PI * 2 });
         }
       }
       bh.bees = alive;
 
-      // Projectiles
+      // Projectiles (tight damage box, generous dropkick parry box)
       bh.projs = bh.projs.filter((p) => {
         p.life -= dt; p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.life <= 0 || p.x < -20 || p.x > CAM_W + 20 || p.y > BH_FLOOR_Y + 6) return false;
-        if (Math.abs(p.x - bh.px) < 12 && Math.abs(p.y - bh.py) < 14) {
-          if (bh.kickT > 0) {
-            bhBurst(p.x, p.y, "#ffe66b", 6);
-            bhPopup(p.x, p.y - 10, "ПАРИ!", "#fff58f");
-            playSfx("parry");
-            bh.score += 25;
-          } else {
-            bhHurtHero("ЖАЛО!");
-          }
+        if (kickOn && Math.abs(p.x - kickCx) < 20 && Math.abs(p.y - bh.py) < 18) {
+          bhBurst(p.x, p.y, "#ffe66b", 6);
+          bhPopup(p.x, p.y - 10, "ПАРИ!", "#fff58f");
+          playSfx("parry");
+          bh.score += 25;
+          return false;
+        }
+        if (Math.abs(p.x - bh.px) < 9.5 && Math.abs(p.y - bh.py) < 12) {
+          bhHurtHero("ЖАЛО!");
           return false;
         }
         return true;
@@ -9406,7 +9470,11 @@
       ctx.fillStyle = "rgba(255,230,87,0.42)";
       ctx.beginPath(); ctx.arc(bh.px + bh.kickDir * 12, bh.py, 14, 0, Math.PI * 2); ctx.fill();
     }
-    if (hImg && hImg.complete && !(bh.invulnT > 0 && Math.floor(bh.t * 16) % 2 === 0)) {
+    if (debugBeeGodmode) {
+      ctx.fillStyle = "rgba(105,255,150,0.22)";
+      ctx.beginPath(); ctx.arc(bh.px, bh.py, 17, 0, Math.PI * 2); ctx.fill();
+    }
+    if (hImg && hImg.complete && !(bh.invulnT > 0 && !debugBeeGodmode && Math.floor(bh.t * 16) % 2 === 0)) {
       const sh = skinImg(hImg);
       ctx.save();
       ctx.translate(Math.round(bh.px), Math.round(bh.py));
@@ -9421,8 +9489,16 @@
     for (const b of bh.bees) {
       if (b.kind === "queen") queenRef = b;
       if (b.teleT > 0) {
+        const bxD = beeBox(b.kind);
+        const cyD = b.y + bxD.offY;
+        const qdD = b.dashDir || -1;
         ctx.fillStyle = `rgba(255,72,40,${0.35 + 0.25 * Math.sin(bh.t * 32)})`;
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.rad + 6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(b.x, cyD, bxD.atkRX + 4, 0, Math.PI * 2); ctx.fill();
+        const lx = Math.max(20, Math.min(CAM_W - 20, b.x + qdD * (b.kind === "queen" ? 160 : 90)));
+        ctx.strokeStyle = "rgba(255,98,46,0.88)"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(b.x, cyD); ctx.lineTo(lx, cyD); ctx.stroke();
+        ctx.strokeStyle = "rgba(255,224,64,0.95)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(lx, cyD); ctx.lineTo(lx - qdD * 9, cyD - 6); ctx.moveTo(lx, cyD); ctx.lineTo(lx - qdD * 9, cyD + 6); ctx.stroke();
       }
       if (b.dizzyT > 0) {
         ctx.fillStyle = "#fff56b";
@@ -9485,13 +9561,13 @@
     ctx.fillStyle = "#ffdc47";
     let hearts = "";
     for (let i = 0; i < BH_MAX_HP; i++) hearts += i < bh.hp ? "♥" : "♡";
-    ctx.fillText(`HP: ${hearts}  Волна ${bh.wave >= 4 ? "БОСС" : `${Math.max(1, bh.wave)}/3`}`, 12, 21);
+    ctx.fillText(`HP: ${hearts}${debugBeeGodmode ? " [GOD]" : ""}  Волна ${bh.wave >= 4 ? "БОСС" : `${Math.max(1, bh.wave)}/3`}`, 12, 21);
     ctx.textAlign = "center";
     ctx.fillStyle = "#ffd138";
     ctx.fillText("ПЧЕЛКИ: УЛЕЙ", CAM_W * 0.5, 21);
     ctx.textAlign = "right";
     ctx.fillStyle = "#ffe68c";
-    ctx.fillText(`Очки: ${bh.score}  [X: удар  ESC: выход]`, CAM_W - 12, 21);
+    ctx.fillText(`Очки: ${bh.score}  [↓+Space/X: дропкик]`, CAM_W - 12, 21);
 
     // Floating wave banner
     if (bh.bannerT > 0) {

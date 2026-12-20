@@ -17,6 +17,7 @@ const PEDESTALS := [
 @onready var debug_panel: CenterContainer = $UI/DebugOverlay
 @onready var debug_lives_lbl: Label = $UI/DebugOverlay/Panel/VBox/LivesValue
 @onready var debug_skin_lbl: Label = $UI/DebugOverlay/Panel/VBox/SkinTitle
+@onready var btn_bee_god: Button = $UI/DebugOverlay/Panel/VBox/BtnBeeGod
 @onready var btn_debug: Button = $UI/TopBar/HBox/BtnDebug
 
 var textures: Dictionary = {}
@@ -145,6 +146,8 @@ func _trigger(pid: String) -> void:
 
 func _refresh_status() -> void:
 	var dbg_str := ("  •  Жизни: %d" % GameManager.debug_lives_override) if GameManager.debug_lives_override > 0 else ""
+	if GameManager.debug_bee_godmode:
+		dbg_str += "  •  Пчёлки: GOD"
 	status_label.text = "DEV ROOM  •  Ур: %d/7  •  Звёзды: %d/21  •  Ап: %d/210  •  Конц: %d/3%s" % [
 		GameManager.unlocked_level,
 		GameManager.total_stars_earned(),
@@ -163,6 +166,13 @@ func _refresh_status() -> void:
 			debug_lives_lbl.add_theme_color_override("font_color", Color(0.76, 0.94, 1.0, 1.0))
 	if debug_skin_lbl:
 		debug_skin_lbl.text = "Скин: %s" % GameManager.get_hero_skin_label()
+	if btn_bee_god:
+		if GameManager.debug_bee_godmode:
+			btn_bee_god.text = "Неуязвимость (Пчёлки): ВКЛ"
+			btn_bee_god.add_theme_color_override("font_color", Color(0.42, 1.0, 0.56, 1.0))
+		else:
+			btn_bee_god.text = "Неуязвимость (Пчёлки): ВЫКЛ"
+			btn_bee_god.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36, 1.0))
 
 
 func _set_debug_lives(val: int) -> void:
@@ -210,6 +220,10 @@ func _on_skin_mono() -> void:
 func _on_skin_orange() -> void:
 	AudioManager.play_sfx("click")
 	GameManager.set_hero_skin("orange")
+	_refresh_status()
+func _on_debug_bee_god() -> void:
+	AudioManager.play_sfx("powerup" if not GameManager.debug_bee_godmode else "click")
+	GameManager.set_debug_bee_godmode(not GameManager.debug_bee_godmode)
 	_refresh_status()
 
 

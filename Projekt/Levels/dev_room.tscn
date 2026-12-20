@@ -366,6 +366,11 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.66, 0.22, 1)
 text = "Апельсин"
 
+[node name="BtnBeeGod" type="Button" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.36, 1)
+text = "Неуязвимость (Пчёлки): ВЫКЛ"
+
 [node name="Actions" type="HBoxContainer" parent="UI/DebugOverlay/Panel/VBox"]
 layout_mode = 2
 alignment = 1
@@ -394,6 +399,7 @@ text = "ЗАКРЫТЬ"
 [connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/SkinRow/BtnSkinDefault" to="." method="_on_skin_default"]
 [connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/SkinRow/BtnSkinMono" to="." method="_on_skin_mono"]
 [connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/SkinRow/BtnSkinOrange" to="." method="_on_skin_orange"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/BtnBeeGod" to="." method="_on_debug_bee_god"]
 [connection signal="pressed" from="UI/TopBar/HBox/BtnMenu" to="." method="_on_menu_pressed"]
 [connection signal="pressed" from="UI/BottomBar/BtnNormal" to="." method="_on_btn_normal"]
 [connection signal="pressed" from="UI/BottomBar/BtnGood" to="." method="_on_btn_good"]

@@ -134,6 +134,7 @@ var exe_hardmode: bool = false
 var exe_god_death: bool = false
 var hero_skin: String = "default"
 var debug_lives_override: int = 0 # 0 = off (default 3), 1..99 = forced starting lives
+var debug_bee_godmode: bool = false # Dev Room toggle: invincibility in Hive bonus level
 
 # Power-up states
 var has_shield: bool = false
@@ -215,6 +216,10 @@ func set_debug_lives(val: int) -> void:
 	debug_lives_override = 0 if val <= 0 else clampi(val, 1, 99)
 	if debug_lives_override > 0:
 		lives = debug_lives_override
+
+
+func set_debug_bee_godmode(enabled: bool) -> void:
+	debug_bee_godmode = enabled
 	else:
 		lives = START_LIVES
 	hud_updated.emit()
