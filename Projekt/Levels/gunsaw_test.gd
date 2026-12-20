@@ -16,11 +16,11 @@ func _ready() -> void:
 	GameManager.level_finished = false
 	GameManager.is_game_over = false
 	GameManager.health = GameManager.MAX_HEALTH
-	GameManager.shield_charges = 2
-	GameManager.invuln_timer = 0.0
-	if hero and hero.has_method("configure_camera"):
-		hero.configure_camera(ARENA_W, 324)
+	GameManager.has_shield = true
 	if hero:
+		hero.invuln_timer = 0.0
+		if hero.has_method("configure_camera"):
+			hero.configure_camera(ARENA_W, 324)
 		hero.global_position = Vector2(46, FLOOR_Y - 20)
 	AudioManager.play_bgm("level3")
 	_spawn_all_species()
