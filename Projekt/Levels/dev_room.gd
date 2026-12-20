@@ -230,6 +230,9 @@ func _on_btn_exe() -> void:
 func _on_btn_exe2() -> void:
 	AudioManager.play_sfx("exe_static")
 	GameManager.go_to_exe_arena(true)
+func _on_btn_tails_exe() -> void:
+	AudioManager.play_sfx("tx_screech", 1.0, -8.0)
+	GameManager.go_to_tails_exe_arena(true)
 func _on_btn_exe_ut() -> void:
 	AudioManager.play_sfx("exe_teleport")
 	GameManager.go_to_exe_ut(true)

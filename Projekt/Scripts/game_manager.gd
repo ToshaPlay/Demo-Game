@@ -508,6 +508,21 @@ func go_to_exe_ut(from_dev: bool = true) -> void:
 	get_tree().change_scene_to_file("res://Levels/exe_ut.tscn")
 
 
+func go_to_tails_exe_arena(from_dev: bool = true) -> void:
+	return_to_dev = from_dev
+	exe_arena_active = true
+	exe_defeat_grab_pending = false
+	is_playing = true
+	is_paused = false
+	is_intro = false
+	is_dying = false
+	is_game_over = false
+	level_finished = false
+	boss_active = false
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://Levels/tails_exe_arena.tscn")
+
+
 func unlock_all_progress() -> void:
 	unlocked_level = LEVELS.size()
 	for lv in LEVELS:

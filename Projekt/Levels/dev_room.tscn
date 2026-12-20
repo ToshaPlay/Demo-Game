@@ -126,7 +126,7 @@ offset_right = -18.0
 offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
-columns = 6
+columns = 7
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 6
 
@@ -173,6 +173,13 @@ size_flags_horizontal = 3
 theme_override_colors/font_color = Color(1, 0.76, 0.24, 1)
 theme_override_font_sizes/font_size = 13
 text = "SONIC.EXE 2"
+
+[node name="BtnTailsExe" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.56, 0.16, 1)
+theme_override_font_sizes/font_size = 13
+text = "TAILS.EXE"
 
 [node name="BtnExeUT" type="Button" parent="UI/BottomBar"]
 layout_mode = 2
@@ -323,7 +330,7 @@ text = "+"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.84, 0.92, 0.9)
 theme_override_font_sizes/font_size = 13
-text = "Применяется к уровням, SONIC.EXE и SONIC.EXE 2."
+text = "Применяется к уровням, SONIC.EXE, SONIC.EXE 2 и TAILS.EXE."
 horizontal_alignment = 1
 
 [node name="SkinTitle" type="Label" parent="UI/DebugOverlay/Panel/VBox"]
@@ -388,6 +395,7 @@ text = "ЗАКРЫТЬ"
 [connection signal="pressed" from="UI/BottomBar/BtnBoss" to="." method="_on_btn_boss"]
 [connection signal="pressed" from="UI/BottomBar/BtnExe" to="." method="_on_btn_exe"]
 [connection signal="pressed" from="UI/BottomBar/BtnExe2" to="." method="_on_btn_exe2"]
+[connection signal="pressed" from="UI/BottomBar/BtnTailsExe" to="." method="_on_btn_tails_exe"]
 [connection signal="pressed" from="UI/BottomBar/BtnExeUT" to="." method="_on_btn_exe_ut"]
 [connection signal="pressed" from="UI/BottomBar/BtnGunsawTest" to="." method="_on_btn_gunsaw_test"]
 [connection signal="pressed" from="UI/BottomBar/BtnGauntlet" to="." method="_on_btn_gauntlet"]

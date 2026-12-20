@@ -24,7 +24,7 @@ const SFX_NAMES := [
 	"continue_yes", "death_fall", "death_spikes", "death_enemy", "life_lost",
 	"text_blip", "lightning", "boss_laugh", "intro_sting",
 	"exe_teleport", "exe_deflect", "exe_hit", "exe_static", "dropkick", "orange_drop", "taunt",
-	"parry", "shockwave", "glory_kill",
+	"parry", "shockwave", "glory_kill", "neck_snap", "tx_screech",
 ]
 
 const SFX_MP3_NAMES := ["exe_laugh"]
