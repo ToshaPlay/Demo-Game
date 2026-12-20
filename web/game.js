@@ -428,7 +428,7 @@
     "gunsaw_chompy", "gunsaw_roza", "gunsaw_voyager", "gunsaw_baron", "gunsaw_chik",
     "gunsaw_crystal", "gunsaw_velvet", "gunsaw_icke", "gunsaw_shelly", "gunsaw_dune",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
-      .flatMap((id) => ["idle","alert","move","attack","death"].map((st) => `gunsaw_${id}_${st}`)),
+      .flatMap((id) => ["idle","alert","move","attack","death","panic_0","panic_1"].map((st) => `gunsaw_${id}_${st}`)),
     ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","ko","victory_0","victory_1"]
       .flatMap((k) => [`gg_hero_${k}`, `gg_hero_low_${k}`, `gg_hero_ls_${k}`, `gg_hero_ls_low_${k}`]),
     "gg_hero_ls_aura_0", "gg_hero_ls_aura_1",
@@ -6159,22 +6159,22 @@
       { label: "zeike_drop (2)", fps: 2, frames: ["zeike_hold", "zeike_drop"] },
       { label: "giant_orange", fps: 1, frames: ["giant_orange"] },
     ]},
-    { name: "Gunsaw (15 × 5)", clips: [
-      { label: "01 Experiment", fps: 1.6, frames: ["gunsaw_experiment_idle","gunsaw_experiment_alert","gunsaw_experiment_move","gunsaw_experiment_attack","gunsaw_experiment_death"] },
-      { label: "02 Albino", fps: 1.6, frames: ["gunsaw_albino_idle","gunsaw_albino_alert","gunsaw_albino_move","gunsaw_albino_attack","gunsaw_albino_death"] },
-      { label: "03 Orange", fps: 1.6, frames: ["gunsaw_orange_idle","gunsaw_orange_alert","gunsaw_orange_move","gunsaw_orange_attack","gunsaw_orange_death"] },
-      { label: "04 Milky", fps: 1.6, frames: ["gunsaw_milky_idle","gunsaw_milky_alert","gunsaw_milky_move","gunsaw_milky_attack","gunsaw_milky_death"] },
-      { label: "05 Leapy", fps: 1.6, frames: ["gunsaw_leapy_idle","gunsaw_leapy_alert","gunsaw_leapy_move","gunsaw_leapy_attack","gunsaw_leapy_death"] },
-      { label: "06 Chompy", fps: 1.6, frames: ["gunsaw_chompy_idle","gunsaw_chompy_alert","gunsaw_chompy_move","gunsaw_chompy_attack","gunsaw_chompy_death"] },
-      { label: "07 Roza", fps: 1.6, frames: ["gunsaw_roza_idle","gunsaw_roza_alert","gunsaw_roza_move","gunsaw_roza_attack","gunsaw_roza_death"] },
-      { label: "08 Voyager", fps: 1.6, frames: ["gunsaw_voyager_idle","gunsaw_voyager_alert","gunsaw_voyager_move","gunsaw_voyager_attack","gunsaw_voyager_death"] },
-      { label: "09 Baron", fps: 1.6, frames: ["gunsaw_baron_idle","gunsaw_baron_alert","gunsaw_baron_move","gunsaw_baron_attack","gunsaw_baron_death"] },
-      { label: "10 Chik", fps: 1.6, frames: ["gunsaw_chik_idle","gunsaw_chik_alert","gunsaw_chik_move","gunsaw_chik_attack","gunsaw_chik_death"] },
-      { label: "11 Crystal", fps: 1.6, frames: ["gunsaw_crystal_idle","gunsaw_crystal_alert","gunsaw_crystal_move","gunsaw_crystal_attack","gunsaw_crystal_death"] },
-      { label: "12 Velvet", fps: 1.6, frames: ["gunsaw_velvet_idle","gunsaw_velvet_alert","gunsaw_velvet_move","gunsaw_velvet_attack","gunsaw_velvet_death"] },
-      { label: "13 Icke", fps: 1.6, frames: ["gunsaw_icke_idle","gunsaw_icke_alert","gunsaw_icke_move","gunsaw_icke_attack","gunsaw_icke_death"] },
-      { label: "14 Shelly", fps: 1.6, frames: ["gunsaw_shelly_idle","gunsaw_shelly_alert","gunsaw_shelly_move","gunsaw_shelly_attack","gunsaw_shelly_death"] },
-      { label: "15 Dune", fps: 1.6, frames: ["gunsaw_dune_idle","gunsaw_dune_alert","gunsaw_dune_move","gunsaw_dune_attack","gunsaw_dune_death"] },
+    { name: "Gunsaw (15 × 7)", clips: [
+      { label: "01 Experiment", fps: 1.8, frames: ["gunsaw_experiment_idle","gunsaw_experiment_alert","gunsaw_experiment_move","gunsaw_experiment_attack","gunsaw_experiment_death","gunsaw_experiment_panic_0","gunsaw_experiment_panic_1"] },
+      { label: "02 Albino", fps: 1.8, frames: ["gunsaw_albino_idle","gunsaw_albino_alert","gunsaw_albino_move","gunsaw_albino_attack","gunsaw_albino_death","gunsaw_albino_panic_0","gunsaw_albino_panic_1"] },
+      { label: "03 Orange", fps: 1.8, frames: ["gunsaw_orange_idle","gunsaw_orange_alert","gunsaw_orange_move","gunsaw_orange_attack","gunsaw_orange_death","gunsaw_orange_panic_0","gunsaw_orange_panic_1"] },
+      { label: "04 Milky", fps: 1.8, frames: ["gunsaw_milky_idle","gunsaw_milky_alert","gunsaw_milky_move","gunsaw_milky_attack","gunsaw_milky_death","gunsaw_milky_panic_0","gunsaw_milky_panic_1"] },
+      { label: "05 Leapy", fps: 1.8, frames: ["gunsaw_leapy_idle","gunsaw_leapy_alert","gunsaw_leapy_move","gunsaw_leapy_attack","gunsaw_leapy_death","gunsaw_leapy_panic_0","gunsaw_leapy_panic_1"] },
+      { label: "06 Chompy", fps: 1.8, frames: ["gunsaw_chompy_idle","gunsaw_chompy_alert","gunsaw_chompy_move","gunsaw_chompy_attack","gunsaw_chompy_death","gunsaw_chompy_panic_0","gunsaw_chompy_panic_1"] },
+      { label: "07 Roza", fps: 1.8, frames: ["gunsaw_roza_idle","gunsaw_roza_alert","gunsaw_roza_move","gunsaw_roza_attack","gunsaw_roza_death","gunsaw_roza_panic_0","gunsaw_roza_panic_1"] },
+      { label: "08 Voyager", fps: 1.8, frames: ["gunsaw_voyager_idle","gunsaw_voyager_alert","gunsaw_voyager_move","gunsaw_voyager_attack","gunsaw_voyager_death","gunsaw_voyager_panic_0","gunsaw_voyager_panic_1"] },
+      { label: "09 Baron", fps: 1.8, frames: ["gunsaw_baron_idle","gunsaw_baron_alert","gunsaw_baron_move","gunsaw_baron_attack","gunsaw_baron_death","gunsaw_baron_panic_0","gunsaw_baron_panic_1"] },
+      { label: "10 Chik", fps: 1.8, frames: ["gunsaw_chik_idle","gunsaw_chik_alert","gunsaw_chik_move","gunsaw_chik_attack","gunsaw_chik_death","gunsaw_chik_panic_0","gunsaw_chik_panic_1"] },
+      { label: "11 Crystal", fps: 1.8, frames: ["gunsaw_crystal_idle","gunsaw_crystal_alert","gunsaw_crystal_move","gunsaw_crystal_attack","gunsaw_crystal_death","gunsaw_crystal_panic_0","gunsaw_crystal_panic_1"] },
+      { label: "12 Velvet", fps: 1.8, frames: ["gunsaw_velvet_idle","gunsaw_velvet_alert","gunsaw_velvet_move","gunsaw_velvet_attack","gunsaw_velvet_death","gunsaw_velvet_panic_0","gunsaw_velvet_panic_1"] },
+      { label: "13 Icke", fps: 1.8, frames: ["gunsaw_icke_idle","gunsaw_icke_alert","gunsaw_icke_move","gunsaw_icke_attack","gunsaw_icke_death","gunsaw_icke_panic_0","gunsaw_icke_panic_1"] },
+      { label: "14 Shelly", fps: 1.8, frames: ["gunsaw_shelly_idle","gunsaw_shelly_alert","gunsaw_shelly_move","gunsaw_shelly_attack","gunsaw_shelly_death","gunsaw_shelly_panic_0","gunsaw_shelly_panic_1"] },
+      { label: "15 Dune", fps: 1.8, frames: ["gunsaw_dune_idle","gunsaw_dune_alert","gunsaw_dune_move","gunsaw_dune_attack","gunsaw_dune_death","gunsaw_dune_panic_0","gunsaw_dune_panic_1"] },
     ]},
     { name: "Герой (Разлом Гансо)", clips: [
       { label: "gg_idle (2)", fps: 5, frames: ["gg_hero_idle_0","gg_hero_idle_1"] },
@@ -7615,6 +7615,19 @@
     const maxL = ["death", "overkill", "last_one", "last_stand"].includes(kind) ? 2.15 : 1.80;
     gg.speechBubbles.push({ x: e.x, y: e.y - 30, txt, col: e.sp.color, life: maxL, max: maxL });
   }
+  function ggSpawnBubbleAt(x, y, sid, col, kind) {
+    if (!gg) return;
+    const arr = GG_BATTLE_LINES[sid]?.[kind];
+    if (!arr || !arr.length) return;
+    const txt = arr[Math.floor(Math.random() * arr.length)];
+    if (gg.speechBubbles.length >= 3) gg.speechBubbles.shift();
+    const maxL = ["death", "overkill", "last_one", "last_stand"].includes(kind) ? 2.15 : 1.80;
+    gg.speechBubbles.push({ x, y, txt, col, life: maxL, max: maxL });
+  }
+  function ggQueueDelayedSay(delay, x, y, sid, col, kind, targetE = null) {
+    if (!gg) return;
+    gg.delayedSays.push({ delay, x, y, sid, col, kind, enemy: targetE });
+  }
   function ggLeadDir(e, projSpd) {
     const dist = Math.hypot(gg.px - e.x, gg.py - e.y);
     let lk = 0.48;
@@ -7699,7 +7712,7 @@
       winDlgIdx: 0, winDlgChars: 0, winWalking: false, winWalkT: 0,
       endless: false, bestWave: 1,
       enemies: [], projs: [], capsules: [], popups: [],
-      particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers, speechBubbles: [],
+      particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers, speechBubbles: [], delayedSays: [],
       gibs: [], yellowStains: [],
       specBands: new Array(16).fill(0), musicBass: 0, musicMid: 0, musicHigh: 0, beatPulse: 0, prevBass: 0,
       lowHpWarned: false, lowHpSayCd: 0,
@@ -7722,7 +7735,7 @@
     gg.toughMusicStarted = false; gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
     gg.lowHpWarned = false; gg.lowHpSayCd = 0;
     gg.enemies = []; gg.projs = []; gg.capsules = []; gg.popups = [];
-    gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = [];
+    gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = []; gg.delayedSays = [];
     gg.gibs = []; gg.yellowStains = [];
     resetGGMusicFx();
     playBgm("gunsaw_boss");
@@ -7801,7 +7814,7 @@
         burst: 0, burstT: 0, flash: 0, dead: false, deadT: 0,
         tongueT: 0, tongueLen: 0, rage: false,
         jumpCd: 0.6 + Math.random() * 1.2, dodgeCd: 0.8 + Math.random() * 1.4, dropT: 0, sayCd: 1.2 + Math.random() * 1.8,
-        aliveT: 0, longAliveSaid: false, lastOneSaid: false, waveMulti: n >= 2,
+        aliveT: 0, longAliveSaid: false, lastOneSaid: false, waveMulti: n >= 2, panicT: 0,
       });
       if (i === 0 || (n >= 4 && i === n - 1)) ggEnemySay(gg.enemies[gg.enemies.length - 1], "spawn", true);
       ggSpawnRing(sx, sy, sp.color, 36, 175, 2.5);
@@ -7982,6 +7995,7 @@
     e.flash = 0.22;
     if (e.sp.trait === "rage" && e.hp > 0) e.rage = true;
     if (!isWave) gg.energy = Math.min(100, gg.energy + 14);
+    else if (e.hp > 0) e.panicT = Math.max(e.panicT || 0, 1.6);
     gg.hitStop = 0.032;
     gg.shake = Math.max(gg.shake, 3.5);
     if (e.hp <= 0) {
@@ -7994,10 +8008,14 @@
       if (isOverkill) {
         spawnGGYellowGibs(e.x, e.y);
         gg.shake = Math.max(gg.shake, 6.5);
-        ggEnemySay(e, "overkill", true);
+        // Delay overkill bubbles so they appear cleanly AFTER hit-stop/shake settles
+        ggQueueDelayedSay(0.34, e.x, e.y - 30, e.id, e.sp.color, "overkill", null);
+        gg.enemies.forEach((we) => {
+          if (we !== e && !we.dead) we.panicT = Math.max(we.panicT || 0, 2.8);
+        });
         if (Math.random() < 0.85) {
           const ally = gg.enemies.find((a) => a !== e && !a.dead);
-          if (ally) ggEnemySay(ally, "overkill", true);
+          if (ally) ggQueueDelayedSay(0.56, ally.x, ally.y - 30, ally.id, ally.sp.color, "overkill", ally);
         }
       } else {
         ggSpawnParticles(e.x, e.y, 24, e.sp.color, 70, 240, 210, 0.56, 3);
@@ -8051,28 +8069,98 @@
     const ld = ggLeadDir(e, (sid === "albino" ? 255 : sid === "orange" ? 138 : sid === "velvet" ? 150 : 185) * ps);
     const addP = (vx, vy, r, col, kind, grav, dmg, life = 2.6) =>
       gg.projs.push({ x: px, y: py, vx: vx * ps, vy: vy * ps, r, col, kind, grav, src: sid, dmg, ref: false, life });
-    if (sid === "experiment") addP(ld.x * 185, ld.y * 185, 3.5, sp.color, "bullet", 0, 2);
-    else if (sid === "albino") addP(ld.x * 265, ld.y * 265, 3.5, "#fff5d9", "bullet", 0, 3);
-    else if (sid === "orange") { addP(d * 138, -30, 5, "#ffb85c", "heavy", 0, 3); addP(d * 138, 22, 5, "#ffb85c", "heavy", 0, 3); }
-    else if (sid === "milky") { e.burst = 3; e.burstT = 0; }
-    else if (sid === "leapy") { e.vy = -265; addP(d * 185, 48, 3.5, sp.color, "bullet", 0, 2); }
-    else if (sid === "chompy") { addP(d * 132, -155, 5, "#8cc7ff", "bubble", 360, 3); e.vx = d * 125; }
-    else if (sid === "roza") addP(d * 175, 0, 4.4, "#94f5ff", "frost", 0, 2);
-    else if (sid === "voyager") {
-      e.x = Math.min(CAM_W - 36, Math.max(36, gg.px + (gg.px > 288 ? -1 : 1) * 68));
-      const vd = gg.px >= e.x ? 1 : -1;
-      gg.projs.push({ x: e.x, y: e.y - 4, vx: vd * 215, vy: 0, r: 4.4, col: "#eb5ce6", kind: "shadow", grav: 0, src: sid, dmg: 3, ref: false, life: 2.0 });
-    } else if (sid === "baron") {
-      [-52, 0, 52].forEach((vy0) => addP(d * 165, vy0, 4.6, vy0 ? "#ffcc47" : "#ff4d3d", "heavy", 0, 3));
-    } else if (sid === "chik") {
-      e.vy = -235;
-      addP(d * 175, 14, 3.5, sp.color, "bullet", 0, 2);
-      addP(d * 175, 58, 3.5, sp.color, "bullet", 0, 2);
-    } else if (sid === "crystal") e.tongueT = 0.48;
-    else if (sid === "velvet") addP(d * 150, -70, 6, "#f2f7ff", "web", 220, 2, 2.8);
-    else if (sid === "icke") { e.vy = -260; e.vx = d * (e.rage ? 185 : 135); addP(d * 215, 0, 5, "#ff7357", "heavy", 0, 3, 1.9); }
-    else if (sid === "shelly") addP(d * 125, -180, 5.6, "#bdff00", "acid", 420, 3, 1.35);
-    else if (sid === "dune") { e.vy = -225; e.burst = 2; e.burstT = 0; }
+    const rotVec = (v, a) => ({ x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) });
+    const atkMode = Math.floor(Math.random() * 3);
+    if (atkMode === 0) {
+      if (sid === "experiment") addP(ld.x * 185, ld.y * 185, 3.5, sp.color, "bullet", 0, 2);
+      else if (sid === "albino") addP(ld.x * 265, ld.y * 265, 3.5, "#fff5d9", "bullet", 0, 3);
+      else if (sid === "orange") { addP(d * 138, -30, 5, "#ffb85c", "heavy", 0, 3); addP(d * 138, 22, 5, "#ffb85c", "heavy", 0, 3); }
+      else if (sid === "milky") { e.burst = 3; e.burstT = 0; }
+      else if (sid === "leapy") { e.vy = -265; addP(d * 185, 48, 3.5, sp.color, "bullet", 0, 2); }
+      else if (sid === "chompy") { addP(d * 132, -155, 5, "#8cc7ff", "bubble", 360, 3); e.vx = d * 125; }
+      else if (sid === "roza") addP(d * 175, 0, 4.4, "#94f5ff", "frost", 0, 2);
+      else if (sid === "voyager") {
+        e.x = Math.min(CAM_W - 36, Math.max(36, gg.px + (gg.px > 288 ? -1 : 1) * 68));
+        const vd = gg.px >= e.x ? 1 : -1;
+        gg.projs.push({ x: e.x, y: e.y - 4, vx: vd * 215, vy: 0, r: 4.4, col: "#eb5ce6", kind: "shadow", grav: 0, src: sid, dmg: 3, ref: false, life: 2.0 });
+      } else if (sid === "baron") {
+        [-52, 0, 52].forEach((vy0) => addP(d * 165, vy0, 4.6, vy0 ? "#ffcc47" : "#ff4d3d", "heavy", 0, 3));
+      } else if (sid === "chik") {
+        e.vy = -235;
+        addP(d * 175, 14, 3.5, sp.color, "bullet", 0, 2);
+        addP(d * 175, 58, 3.5, sp.color, "bullet", 0, 2);
+      } else if (sid === "crystal") e.tongueT = 0.48;
+      else if (sid === "velvet") addP(d * 150, -70, 6, "#f2f7ff", "web", 220, 2, 2.8);
+      else if (sid === "icke") { e.vy = -260; e.vx = d * (e.rage ? 185 : 135); addP(d * 215, 0, 5, "#ff7357", "heavy", 0, 3, 1.9); }
+      else if (sid === "shelly") addP(d * 125, -180, 5.6, "#bdff00", "acid", 420, 3, 1.35);
+      else if (sid === "dune") { e.vy = -225; e.burst = 2; e.burstT = 0; }
+    } else {
+      playSfx("tick", ["orange", "baron", "shelly"].includes(sid) ? 0.78 : 1.18);
+      if (sid === "experiment") {
+        if (atkMode === 1) {
+          e.vy = -165; e.vx = -d * 95;
+          [-0.26, 0, 0.26].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 165, v.y * 165, 3.6, sp.color, "bullet", 0, 2, 2.4); });
+        } else {
+          e.vx = d * 145; e.vy = -140;
+          addP(ld.x * 210, ld.y * 210, 3.8, sp.color, "bullet", 0, 2, 2.4);
+          e.burst = 1; e.burstT = 0.14;
+        }
+      } else if (sid === "albino") {
+        if (atkMode === 1) { addP(ld.x * 255, ld.y * 255, 3.5, "#fff5d9", "bullet", 0, 3); e.burst = 1; e.burstT = 0.12; }
+        else { e.vy = -180; e.vx = -d * 120; addP(ld.x * 245, ld.y * 245 - 60, 4.2, "#fff5d9", "heavy", 140, 3, 2.8); }
+      } else if (sid === "orange") {
+        if (atkMode === 1) [-0.30, -0.10, 0.10, 0.30].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 135, v.y * 135, 4.8, "#ffb85c", "heavy", 0, 3, 2.4); });
+        else {
+          e.vx = d * 140; ggSpawnRing(e.x, e.y + 12, "#ffb85c", 44, 220, 3);
+          [-1, 1].forEach((s) => gg.projs.push({ x: e.x, y: e.y + 8, vx: s * 168 * ps, vy: 0, r: 5.8, col: "#ffa640", kind: "heavy", grav: 0, src: sid, dmg: 3, ref: false, life: 2.3 }));
+        }
+      } else if (sid === "milky") {
+        if (atkMode === 1) [-0.22, 0, 0.22].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 205, v.y * 205, 3.6, "#dcf5ff", "bullet", 0, 2, 2.5); });
+        else { e.vy = -155; e.vx = -d * 110; addP(ld.x * 165, -115, 4.5, "#bff2ff", "bubble", 260, 2, 2.6); e.burst = 1; e.burstT = 0.16; }
+      } else if (sid === "leapy") {
+        if (atkMode === 1) { e.vy = -345; [0.18, 0.55, 0.92].forEach((a) => addP(d * Math.cos(a) * 165, Math.sin(a) * 175, 3.8, sp.color, "bullet", 0, 2, 2.4)); }
+        else { e.vx = d * 210; e.vy = -205; [-32, 32].forEach((vy0) => addP(d * 215, vy0, 3.8, sp.color, "bullet", 0, 2, 2.4)); }
+      } else if (sid === "chompy") {
+        if (atkMode === 1) [-45, -105, -165].forEach((vy0) => addP(d * 145, vy0, 4.8, "#8cc7ff", "bubble", 310, 2, 2.8));
+        else { e.vx = d * 175; [-1, 1].forEach((s) => gg.projs.push({ x: e.x, y: e.y + 8, vx: s * 155 * ps, vy: -15, r: 5.2, col: "#85c7ff", kind: "heavy", grav: 0, src: sid, dmg: 2, ref: false, life: 2.3 })); }
+      } else if (sid === "roza") {
+        if (atkMode === 1) [-0.20, 0, 0.20].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 175, v.y * 175, 4.2, "#94f5ff", "frost", 0, 2, 2.6); });
+        else [-24, 24].forEach((ox) => gg.projs.push({ x: Math.min(CAM_W - 20, Math.max(20, gg.px + ox)), y: 42, vx: 0, vy: 135 * ps, r: 5.0, col: "#b8faff", kind: "frost", grav: 0, src: sid, dmg: 2, ref: false, life: 2.6 }));
+      } else if (sid === "voyager") {
+        if (atkMode === 1) { e.vx = d * 220; [-8, 6].forEach((oy) => gg.projs.push({ x: px, y: py + oy, vx: d * 245 * ps, vy: 0, r: 4.0, col: "#eb5ce6", kind: "shadow", grav: 0, src: sid, dmg: 2, ref: false, life: 2.2 })); }
+        else {
+          e.x = Math.min(CAM_W - 36, Math.max(36, gg.px + (gg.px > e.x ? 1 : -1) * 66));
+          e.dir = gg.px >= e.x ? 1 : -1;
+          const vd = ggLeadDir(e, 235 * ps);
+          [-0.14, 0.14].forEach((a) => { const v = rotVec(vd, a); gg.projs.push({ x: e.x, y: e.y - 4, vx: v.x * 225 * ps, vy: v.y * 225 * ps, r: 4.2, col: "#e057c7", kind: "shadow", grav: 0, src: sid, dmg: 2, ref: false, life: 2.2 }); });
+        }
+      } else if (sid === "baron") {
+        if (atkMode === 1) {
+          ggSpawnRing(e.x, e.y + 12, "#f2473d", 56, 260, 4);
+          [-1, 1].forEach((s) => gg.projs.push({ x: e.x, y: e.y + 6, vx: s * 185 * ps, vy: 0, r: 6.2, col: "#ff5242", kind: "heavy", grav: 0, src: sid, dmg: 3, ref: false, life: 2.6 }));
+        } else [-0.28, -0.10, 0.10, 0.28].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 195, v.y * 195 - 20, 4.6, "#ffc747", "heavy", 0, 3, 2.8); });
+      } else if (sid === "chik") {
+        if (atkMode === 1) { e.vy = -275; e.vx = d * 145; [-0.18, 0.12, 0.42].forEach((a) => addP(d * Math.cos(a) * 195, Math.sin(a) * 195, 3.6, sp.color, "bullet", 0, 2, 2.4)); }
+        else { e.vy = -195; e.vx = -d * 130; addP(ld.x * 185, ld.y * 185, 3.4, sp.color, "bullet", 0, 2); e.burst = 2; e.burstT = 0.11; }
+      } else if (sid === "crystal") {
+        if (atkMode === 1) [-0.22, 0, 0.22].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 195, v.y * 195, 4.4, "#73ff9e", "bullet", 0, 2, 2.6); });
+        else { e.vx = -d * 115; addP(ld.x * 155, ld.y * 155, 6.8, "#8cffb8", "heavy", 0, 3, 2.8); }
+      } else if (sid === "velvet") {
+        if (atkMode === 1) [-0.28, 0, 0.28].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 152, v.y * 152, 4.8, "#f2f7ff", "web", 140, 2, 2.8); });
+        else { e.vy = -235; e.vx = d * 165; gg.projs.push({ x: e.x, y: e.y, vx: 0, vy: 65, r: 6.4, col: "#f5ebff", kind: "web", grav: 180, src: sid, dmg: 2, ref: false, life: 2.6 }); }
+      } else if (sid === "icke") {
+        if (atkMode === 1) { e.vy = -215; e.vx = d * (e.rage ? 255 : 205); addP(d * 240, 0, 5.4, "#ff7357", "heavy", 0, 3, 1.9); }
+        else { e.vy = -255; [-8, 6].forEach((oy) => gg.projs.push({ x: px, y: py + oy, vx: ld.x * 215 * ps, vy: ld.y * 215 * ps, r: 4.2, col: "#ff8f6b", kind: "bullet", grav: 0, src: sid, dmg: 2, ref: false, life: 2.2 })); }
+      } else if (sid === "shelly") {
+        if (atkMode === 1) {
+          ggSpawnRing(e.x, e.y, "#bdff00", 50, 220, 3.5);
+          [[-1,0],[1,0],[-0.7,-0.7],[0.7,-0.7]].forEach(([vx,vy]) => gg.projs.push({ x: e.x, y: e.y, vx: vx * 165 * ps, vy: vy * 165 * ps, r: 5.0, col: "#bdff00", kind: "heavy", grav: 0, src: sid, dmg: 3, ref: false, life: 2.4 }));
+        } else [0.75, 1.0, 1.25].forEach((sm0) => addP(d * 125 * sm0, -145, 5.0, "#bdff00", "acid", 360, 2, 2.8));
+      } else if (sid === "dune") {
+        if (atkMode === 1) { e.vx = d * 235; [-4, 5].forEach((oy) => gg.projs.push({ x: px, y: py + oy, vx: d * 205 * ps, vy: oy * 4, r: 4.2, col: sp.color, kind: "bullet", grav: 0, src: sid, dmg: 2, ref: false, life: 2.3 })); }
+        else { e.vy = -235; e.vx = d * 145; [-0.25, 0, 0.25].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 175, v.y * 175, 4.0, sp.color, "bullet", 0, 2, 2.2); }); }
+      }
+    }
   }
 
   function handleGunsawGauntletKey(code) {
@@ -8208,6 +8296,17 @@
       gg.speechBubbles[i].life -= dt; gg.speechBubbles[i].y -= 8 * dt;
       if (gg.speechBubbles[i].life <= 0) gg.speechBubbles.splice(i, 1);
     }
+    if (gg.delayedSays && gg.delayedSays.length) {
+      for (let i = gg.delayedSays.length - 1; i >= 0; i--) {
+        const ds = gg.delayedSays[i];
+        ds.delay -= dt;
+        if (ds.delay <= 0) {
+          gg.delayedSays.splice(i, 1);
+          if (ds.enemy && !ds.enemy.dead) ggEnemySay(ds.enemy, ds.kind, true);
+          else ggSpawnBubbleAt(ds.x, ds.y, ds.sid, ds.col, ds.kind);
+        }
+      }
+    }
 
     if (gg.phase === "cutscene") {
       const txt = GG_DIALOGUE[gg.dlgIdx].txt;
@@ -8282,7 +8381,7 @@
         ggSpawnParticles(gg.px, gg.py, 24, "#ffffe6", 40, 220, 60, 0.80, 2.4);
         const lsSpeakers = [];
         gg.enemies.forEach((ae) => {
-          if (!ae.dead) { ae.vx = (ae.x >= gg.px ? 1 : -1) * 240; ae.vy = -140; lsSpeakers.push(ae); }
+          if (!ae.dead) { ae.vx = (ae.x >= gg.px ? 1 : -1) * 240; ae.vy = -140; ae.panicT = Math.max(ae.panicT || 0, 4.2); lsSpeakers.push(ae); }
         });
         for (let k = lsSpeakers.length - 1; k > 0; k--) {
           const j = Math.floor(Math.random() * (k + 1));
@@ -8347,15 +8446,22 @@
     const livingCount = gg.enemies.reduce((s, le) => s + (le.dead ? 0 : 1), 0);
     for (const e of gg.enemies) {
       if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+      e.panicT = Math.max(0, (e.panicT || 0) - dt);
       if (e.dead) { e.deadT += dt; e.vy += GG_GRAV * dt; e.y = Math.min(GG_FLOOR_Y - 12, e.y + e.vy * dt); continue; }
       alive++;
       e.aliveT = (e.aliveT || 0) + dt;
-      if (livingCount === 1 && gg.pendingSpawns.length === 0 && e.waveMulti && !e.lastOneSaid) {
-        e.lastOneSaid = true;
-        ggEnemySay(e, "last_one", true);
+      if (livingCount === 1 && gg.pendingSpawns.length === 0 && e.waveMulti) {
+        e.panicT = Math.max(e.panicT, 0.9);
+        if (!e.lastOneSaid) {
+          e.lastOneSaid = true;
+          ggEnemySay(e, "last_one", true);
+        }
       } else if (e.aliveT >= 15.0 && !e.longAliveSaid) {
         e.longAliveSaid = true;
         ggEnemySay(e, "long_alive", true);
+      }
+      if (gg.kickT > 0 && Math.abs(gg.px - e.x) < 105 && Math.abs(gg.py - e.y) < 60) {
+        e.panicT = Math.max(e.panicT, 1.2);
       }
       e.dir = gg.px >= e.x ? 1 : -1;
       if (e.burst > 0) {
@@ -9142,10 +9248,18 @@
 
     for (const e of gg.enemies) {
       if (e.gibsBurst) continue;
-      const st = e.dead ? "death" : e.state;
-      const im = imgs[`gunsaw_${e.id}_${st}`] || imgs[`gunsaw_${e.id}`];
+      const isStoic = e.id === "baron" || e.id === "shelly";
+      const isPanicking = !e.dead && ((e.panicT || 0) > 0 || (e.hp === 1 && e.maxHp >= 2 && !isStoic));
+      const st = e.dead ? "death" : (isPanicking ? `panic_${Math.floor(gg.t * 10) % 2}` : e.state);
+      const im = imgs[`gunsaw_${e.id}_${st}`] || imgs[`gunsaw_${e.id}_idle`] || imgs[`gunsaw_${e.id}`];
       const al = e.sp.trait === "cloak" ? 0.52 + 0.36 * Math.sin(gg.t * 4.5) : 1.0;
-      drawGGSpr(im, e.x, e.y, e.dir < 0, 1.0, al);
+      const jx = (isPanicking && !isStoic) ? Math.sin(gg.t * 58 + e.x * 0.13) * 1.15 : 0;
+      drawGGSpr(im, e.x + jx, e.y, e.dir < 0, 1.0, al);
+      if (isPanicking) {
+        const swY = e.y - 12 + ((gg.t * 24 + e.x * 0.17) % 10);
+        ctx.fillStyle = "rgba(140,235,255,0.88)";
+        ctx.fillRect(Math.round(e.x + (e.dir >= 0 ? 10 : -12)), Math.round(swY), 2, 3);
+      }
       if (e.tongueLen > 2) {
         ctx.strokeStyle = "#ff6bb8"; ctx.lineWidth = 4.5;
         ctx.beginPath(); ctx.moveTo(e.x, e.y - 4); ctx.lineTo(e.x + e.dir * e.tongueLen, e.y - 4); ctx.stroke();

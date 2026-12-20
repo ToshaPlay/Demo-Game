@@ -147,6 +147,7 @@ var flashes: Array = []
 var bolts: Array = []
 var embers: Array = []
 var speech_bubbles: Array = []
+var delayed_says: Array = []
 var gibs: Array = []
 var yellow_stains: Array = []
 var bolt_cd := 1.2
@@ -285,6 +286,10 @@ func _load_textures() -> void:
 			var sp_path: String = GunsawData.get_state_sprite_path(sid, st)
 			if ResourceLoader.exists(sp_path):
 				d[st] = load(sp_path)
+		for pst in ["panic_0", "panic_1"]:
+			var pp: String = "res://Assets/Sprites/gunsaw_%s_%s.png" % [sid, pst]
+			if ResourceLoader.exists(pp):
+				d[pst] = load(pp)
 		gs_tex[sid] = d
 		var gkp := "res://Assets/Sprites/gk_scene_%s.png" % sid
 		if ResourceLoader.exists(gkp):
@@ -657,6 +662,7 @@ func _start_fight() -> void:
 	flashes.clear()
 	bolts.clear()
 	speech_bubbles.clear()
+	delayed_says.clear()
 	gibs.clear()
 	yellow_stains.clear()
 	AudioManager.reset_bgm_fx()
@@ -802,6 +808,7 @@ func _materialize_wave() -> void:
 			"long_alive_said": false,
 			"last_one_said": false,
 			"wave_multi": n >= 2,
+			"panic_t": 0.0,
 		})
 		if i == 0 or (n >= 4 and i == n - 1):
 			_enemy_say(enemies[enemies.size() - 1], "spawn", true)
@@ -952,6 +959,7 @@ func _process(delta: float) -> void:
 					var away_d: float = 1.0 if float(ae["x"]) >= px else -1.0
 					ae["vx"] = away_d * 240.0
 					ae["vy"] = -140.0
+					ae["panic_t"] = maxf(float(ae.get("panic_t", 0.0)), 4.2)
 					ls_speakers.append(ae)
 			# Up to 2 living enemies react to Last Stand resurrection!
 			if not ls_speakers.is_empty():
@@ -1177,6 +1185,19 @@ func _update_vfx(dt: float) -> void:
 			alive_sb.append(sb)
 	speech_bubbles = alive_sb
 
+	var pending_ds: Array = []
+	for ds in delayed_says:
+		ds["delay"] = float(ds["delay"]) - dt
+		if float(ds["delay"]) <= 0.0:
+			var te = ds.get("enemy", null)
+			if te != null and not bool(te.get("dead", true)):
+				_enemy_say(te, String(ds["kind"]), true)
+			else:
+				_spawn_bubble_at(ds["x"], ds["y"], String(ds["sid"]), ds["col"], String(ds["kind"]))
+		else:
+			pending_ds.append(ds)
+	delayed_says = pending_ds
+
 
 func _update_hero(dt: float) -> void:
 	var spd := 228.0
@@ -1286,6 +1307,38 @@ func _enemy_say(e: Dictionary, kind: String, force: bool = false) -> void:
 	})
 
 
+func _spawn_bubble_at(x: float, y: float, sid: String, col: Color, kind: String) -> void:
+	var pack: Dictionary = GunsawRiftLines.LINES.get(sid, {})
+	var arr: Array = pack.get(kind, [])
+	if arr.is_empty():
+		return
+	var txt: String = String(arr[rng.randi() % arr.size()])
+	if speech_bubbles.size() >= 3:
+		speech_bubbles.pop_front()
+	var dur: float = 2.15 if kind in ["death", "overkill", "last_one", "last_stand"] else 1.80
+	speech_bubbles.append({
+		"x": x,
+		"y": y,
+		"txt": txt,
+		"col": col,
+		"life": dur,
+		"max": dur,
+		"id": sid,
+	})
+
+
+func _queue_delayed_say(delay: float, x: float, y: float, sid: String, col: Color, kind: String, target_e = null) -> void:
+	delayed_says.append({
+		"delay": delay,
+		"x": x,
+		"y": y,
+		"sid": sid,
+		"col": col,
+		"kind": kind,
+		"enemy": target_e,
+	})
+
+
 func _lead_target(e: Dictionary, proj_spd: float) -> Vector2:
 	var sid: String = e["id"]
 	var epos := Vector2(float(e["x"]), float(e["y"]))
@@ -1318,6 +1371,7 @@ func _update_enemies(dt: float) -> void:
 		e["dodge_cd"] = maxf(0.0, float(e.get("dodge_cd", 0.0)) - dt)
 		e["drop_t"] = maxf(0.0, float(e.get("drop_t", 0.0)) - dt)
 		e["say_cd"] = maxf(0.0, float(e.get("say_cd", 0.0)) - dt)
+		e["panic_t"] = maxf(0.0, float(e.get("panic_t", 0.0)) - dt)
 		if e["dead"]:
 			e["dead_t"] += dt
 			e["vy"] += GRAVITY * dt
@@ -1326,12 +1380,16 @@ func _update_enemies(dt: float) -> void:
 				alive_list.append(e)
 			continue
 		e["alive_t"] = float(e.get("alive_t", 0.0)) + dt
-		if living_count == 1 and pending_spawns.is_empty() and bool(e.get("wave_multi", false)) and not bool(e.get("last_one_said", false)):
-			e["last_one_said"] = true
-			_enemy_say(e, "last_one", true)
+		if living_count == 1 and pending_spawns.is_empty() and bool(e.get("wave_multi", false)):
+			e["panic_t"] = maxf(float(e["panic_t"]), 0.9)
+			if not bool(e.get("last_one_said", false)):
+				e["last_one_said"] = true
+				_enemy_say(e, "last_one", true)
 		elif float(e["alive_t"]) >= 15.0 and not bool(e.get("long_alive_said", false)):
 			e["long_alive_said"] = true
 			_enemy_say(e, "long_alive", true)
+		if kick_t > 0.0 and absf(px - float(e["x"])) < 105.0 and absf(py - float(e["y"])) < 60.0:
+			e["panic_t"] = maxf(float(e["panic_t"]), 1.2)
 
 		var sid: String = e["id"]
 		var sp: Dictionary = e["sp"]
@@ -1451,33 +1509,190 @@ func _update_enemies(dt: float) -> void:
 				e["state"] = "attack"
 				e["st_t"] = 0.34
 				e["atk_cd"] = float(sp["atk_cd"]) * rng.randf_range(0.85, 1.2) / (1.35 if e["rage"] else sm)
-				if sid == "leapy" and grounded:
-					e["vy"] = -295.0
-					_fire_enemy(e)
-				elif sid == "chik" and grounded:
-					e["vy"] = -255.0
-					e["vx"] = float(e["dir"]) * 185.0
-					_fire_enemy(e)
-				elif sid == "crystal":
-					e["tongue_t"] = 0.48
-					AudioManager.play_sfx("click", 0.55)
-				elif sid == "milky":
-					_fire_enemy(e)
-					e["burst"] = 2
-					e["burst_t"] = 0.14
-				elif sid == "dune":
-					if grounded:
-						e["vy"] = -225.0
-					_fire_enemy(e)
-					e["burst"] = 1
-					e["burst_t"] = 0.16
-				elif sid == "voyager":
-					var side: float = -1.0 if px > W * 0.5 else 1.0
-					e["x"] = clampf(px + side * 72.0, 36.0, W - 36.0)
-					e["dir"] = 1.0 if px >= float(e["x"]) else -1.0
-					_fire_enemy(e)
+				var atk_mode := rng.randi() % 3
+				var pmult_m: float = 1.0 + minf(0.45, float(wave_num - 1) * 0.02)
+				var mpos_m := Vector2(float(e["x"]) + float(e["dir"]) * 12.0, float(e["y"]) - 4.0)
+				var d_m := _lead_target(e, 190.0 * pmult_m)
+				if atk_mode == 0:
+					if sid == "leapy" and grounded:
+						e["vy"] = -295.0
+						_fire_enemy(e)
+					elif sid == "chik" and grounded:
+						e["vy"] = -255.0
+						e["vx"] = float(e["dir"]) * 185.0
+						_fire_enemy(e)
+					elif sid == "crystal":
+						e["tongue_t"] = 0.48
+						AudioManager.play_sfx("click", 0.55)
+					elif sid == "milky":
+						_fire_enemy(e)
+						e["burst"] = 2
+						e["burst_t"] = 0.14
+					elif sid == "dune":
+						if grounded:
+							e["vy"] = -225.0
+						_fire_enemy(e)
+						e["burst"] = 1
+						e["burst_t"] = 0.16
+					elif sid == "voyager":
+						var side: float = -1.0 if px > W * 0.5 else 1.0
+						e["x"] = clampf(px + side * 72.0, 36.0, W - 36.0)
+						e["dir"] = 1.0 if px >= float(e["x"]) else -1.0
+						_fire_enemy(e)
+					else:
+						_fire_enemy(e)
 				else:
-					_fire_enemy(e)
+					# 2 brand-new randomized attacks per species!
+					_spawn_muzzle(mpos_m, sp["color"], 14.0)
+					if rng.randf() < 0.28:
+						_enemy_say(e, "attack")
+					AudioManager.play_sfx("tick", 0.78 if sid in ["orange", "baron", "shelly"] else 1.18)
+					if sid == "experiment":
+						if atk_mode == 1:
+							if grounded:
+								e["vy"] = -165.0
+								e["vx"] = -float(e["dir"]) * 95.0
+							for a in [-0.26, 0.0, 0.26]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 165.0 * pmult_m, "vy": d_m.rotated(a).y * 165.0 * pmult_m, "col": sp["color"], "r": 4.2, "src": sid, "fx": "none", "life": 2.6, "parried": false})
+						else:
+							e["vx"] = float(e["dir"]) * 145.0
+							if grounded:
+								e["vy"] = -140.0
+							projs.append({"x": mpos_m.x, "y": mpos_m.y + 4.0, "vx": d_m.x * 210.0 * pmult_m, "vy": d_m.y * 210.0 * pmult_m, "col": sp["color"], "r": 4.5, "src": sid, "fx": "none", "life": 2.5, "parried": false})
+							e["burst"] = 1
+							e["burst_t"] = 0.14
+					elif sid == "albino":
+						if atk_mode == 1:
+							_fire_enemy(e)
+							e["burst"] = 1
+							e["burst_t"] = 0.12
+						else:
+							if grounded:
+								e["vy"] = -180.0
+								e["vx"] = -float(e["dir"]) * 120.0
+							projs.append({"x": mpos_m.x, "y": mpos_m.y - 4.0, "vx": d_m.x * 245.0 * pmult_m, "vy": d_m.y * 245.0 * pmult_m - 60.0, "col": Color(1.0, 0.96, 0.85), "r": 4.8, "src": sid, "fx": "heavy", "life": 2.9, "parried": false})
+					elif sid == "orange":
+						if atk_mode == 1:
+							for a in [-0.30, -0.10, 0.10, 0.30]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 135.0 * pmult_m, "vy": d_m.rotated(a).y * 135.0 * pmult_m, "col": Color(1.0, 0.72, 0.36), "r": 5.8, "src": sid, "fx": "heavy", "life": 2.5, "parried": false})
+						else:
+							e["vx"] = float(e["dir"]) * 140.0
+							_spawn_ring(Vector2(e["x"], e["y"] + 12.0), Color(1.0, 0.72, 0.36), 44.0, 220.0, 3.0)
+							for sdir in [-1.0, 1.0]:
+								projs.append({"x": float(e["x"]), "y": float(e["y"]) + 8.0, "vx": sdir * 168.0 * pmult_m, "vy": 0.0, "col": Color(1.0, 0.65, 0.25), "r": 6.4, "src": sid, "fx": "heavy", "life": 2.4, "parried": false})
+					elif sid == "milky":
+						if atk_mode == 1:
+							for a in [-0.22, 0.0, 0.22]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 205.0 * pmult_m, "vy": d_m.rotated(a).y * 205.0 * pmult_m, "col": Color(0.86, 0.96, 1.0), "r": 4.4, "src": sid, "fx": "none", "life": 2.8, "parried": false})
+						else:
+							if grounded:
+								e["vy"] = -155.0
+								e["vx"] = -float(e["dir"]) * 110.0
+							projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.x * 165.0 * pmult_m, "vy": -115.0, "col": Color(0.75, 0.95, 1.0), "r": 5.0, "src": sid, "fx": "acid", "life": 2.8, "parried": false})
+							e["burst"] = 1
+							e["burst_t"] = 0.16
+					elif sid == "leapy":
+						if atk_mode == 1:
+							e["vy"] = -345.0
+							for a in [0.18, 0.55, 0.92]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": float(e["dir"]) * cos(a) * 165.0 * pmult_m, "vy": sin(a) * 175.0 * pmult_m, "col": sp["color"], "r": 4.6, "src": sid, "fx": "none", "life": 2.4, "parried": false})
+						else:
+							e["vx"] = float(e["dir"]) * 210.0
+							if grounded:
+								e["vy"] = -205.0
+							for vy0 in [-32.0, 32.0]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": float(e["dir"]) * 215.0 * pmult_m, "vy": vy0, "col": sp["color"], "r": 4.6, "src": sid, "fx": "none", "life": 2.5, "parried": false})
+					elif sid == "chompy":
+						if atk_mode == 1:
+							for vy0 in [-45.0, -105.0, -165.0]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": float(e["dir"]) * 145.0 * pmult_m, "vy": vy0, "col": Color(0.55, 0.80, 1.0), "r": 5.4, "src": sid, "fx": "acid", "life": 3.0, "parried": false})
+						else:
+							e["vx"] = float(e["dir"]) * 175.0
+							for sdir in [-1.0, 1.0]:
+								projs.append({"x": float(e["x"]), "y": float(e["y"]) + 8.0, "vx": sdir * 155.0 * pmult_m, "vy": -15.0, "col": Color(0.52, 0.78, 1.0), "r": 5.8, "src": sid, "fx": "none", "life": 2.4, "parried": false})
+					elif sid == "roza":
+						if atk_mode == 1:
+							for a in [-0.20, 0.0, 0.20]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 175.0 * pmult_m, "vy": d_m.rotated(a).y * 175.0 * pmult_m, "col": Color(0.58, 0.96, 1.0), "r": 4.8, "src": sid, "fx": "frost", "life": 2.8, "parried": false})
+						else:
+							for offx in [-24.0, 24.0]:
+								projs.append({"x": clampf(px + offx, 20.0, W - 20.0), "y": 42.0, "vx": 0.0, "vy": 135.0 * pmult_m, "col": Color(0.72, 0.98, 1.0), "r": 5.5, "src": sid, "fx": "frost", "life": 2.8, "parried": false})
+					elif sid == "voyager":
+						if atk_mode == 1:
+							e["vx"] = float(e["dir"]) * 220.0
+							for oy in [-8.0, 6.0]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y + oy, "vx": float(e["dir"]) * 245.0 * pmult_m, "vy": 0.0, "col": Color(0.92, 0.36, 0.90), "r": 4.4, "src": sid, "fx": "heavy", "life": 2.4, "parried": false})
+						else:
+							var vside: float = 1.0 if px > float(e["x"]) else -1.0
+							e["x"] = clampf(px + vside * 66.0, 36.0, W - 36.0)
+							e["dir"] = 1.0 if px >= float(e["x"]) else -1.0
+							var vd_m := _lead_target(e, 235.0 * pmult_m)
+							for a in [-0.14, 0.14]:
+								projs.append({"x": float(e["x"]), "y": float(e["y"]) - 4.0, "vx": vd_m.rotated(a).x * 225.0 * pmult_m, "vy": vd_m.rotated(a).y * 225.0 * pmult_m, "col": Color(0.88, 0.34, 0.78), "r": 4.8, "src": sid, "fx": "none", "life": 2.4, "parried": false})
+					elif sid == "baron":
+						if atk_mode == 1:
+							_spawn_ring(Vector2(e["x"], e["y"] + 12.0), Color(0.95, 0.28, 0.24), 56.0, 260.0, 4.0)
+							for sdir in [-1.0, 1.0]:
+								projs.append({"x": float(e["x"]), "y": float(e["y"]) + 6.0, "vx": sdir * 185.0 * pmult_m, "vy": 0.0, "col": Color(1.0, 0.32, 0.26), "r": 7.0, "src": sid, "fx": "heavy", "life": 2.8, "parried": false})
+						else:
+							for a in [-0.28, -0.10, 0.10, 0.28]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y - 4.0, "vx": d_m.rotated(a).x * 195.0 * pmult_m, "vy": d_m.rotated(a).y * 195.0 * pmult_m - 20.0, "col": Color(1.0, 0.78, 0.28), "r": 5.2, "src": sid, "fx": "heavy", "life": 3.0, "parried": false})
+					elif sid == "chik":
+						if atk_mode == 1:
+							e["vy"] = -275.0
+							e["vx"] = float(e["dir"]) * 145.0
+							for a in [-0.18, 0.12, 0.42]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": float(e["dir"]) * cos(a) * 195.0 * pmult_m, "vy": sin(a) * 195.0 * pmult_m, "col": sp["color"], "r": 4.2, "src": sid, "fx": "none", "life": 2.6, "parried": false})
+						else:
+							e["vy"] = -195.0
+							e["vx"] = -float(e["dir"]) * 130.0
+							_fire_enemy(e)
+							e["burst"] = 2
+							e["burst_t"] = 0.11
+					elif sid == "crystal":
+						if atk_mode == 1:
+							for a in [-0.22, 0.0, 0.22]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 195.0 * pmult_m, "vy": d_m.rotated(a).y * 195.0 * pmult_m, "col": Color(0.45, 1.0, 0.62), "r": 5.0, "src": sid, "fx": "none", "life": 2.8, "parried": false})
+						else:
+							e["vx"] = -float(e["dir"]) * 115.0
+							projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.x * 155.0 * pmult_m, "vy": d_m.y * 155.0 * pmult_m, "col": Color(0.55, 1.0, 0.72), "r": 7.6, "src": sid, "fx": "heavy", "life": 3.0, "parried": false})
+					elif sid == "velvet":
+						if atk_mode == 1:
+							for a in [-0.28, 0.0, 0.28]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 152.0 * pmult_m, "vy": d_m.rotated(a).y * 152.0 * pmult_m, "col": Color(0.95, 0.97, 1.0), "r": 5.2, "src": sid, "fx": "web", "life": 2.9, "parried": false})
+						else:
+							e["vy"] = -235.0
+							e["vx"] = float(e["dir"]) * 165.0
+							projs.append({"x": float(e["x"]), "y": float(e["y"]), "vx": 0.0, "vy": 65.0, "col": Color(0.96, 0.92, 1.0), "r": 7.2, "src": sid, "fx": "web", "life": 2.8, "parried": false})
+					elif sid == "icke":
+						if atk_mode == 1:
+							e["vy"] = -215.0
+							e["vx"] = float(e["dir"]) * (255.0 if e["rage"] else 205.0)
+							projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": float(e["dir"]) * 240.0 * pmult_m, "vy": 0.0, "col": Color(1.0, 0.45, 0.34), "r": 6.0, "src": sid, "fx": "heavy", "life": 2.0, "parried": false})
+						else:
+							if grounded:
+								e["vy"] = -255.0
+							for oy in [-8.0, 6.0]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y + oy, "vx": d_m.x * 215.0 * pmult_m, "vy": d_m.y * 215.0 * pmult_m, "col": Color(1.0, 0.56, 0.42), "r": 5.0, "src": sid, "fx": "none", "life": 2.3, "parried": false})
+					elif sid == "shelly":
+						if atk_mode == 1:
+							_spawn_ring(Vector2(e["x"], e["y"]), Color(0.74, 1.0, 0.0), 50.0, 220.0, 3.5)
+							for vec in [Vector2(-1, 0), Vector2(1, 0), Vector2(-0.7, -0.7), Vector2(0.7, -0.7)]:
+								projs.append({"x": float(e["x"]), "y": float(e["y"]), "vx": vec.x * 165.0 * pmult_m, "vy": vec.y * 165.0 * pmult_m, "col": Color(0.74, 1.0, 0.0), "r": 5.6, "src": sid, "fx": "heavy", "life": 2.6, "parried": false})
+						else:
+							for spd_off in [0.75, 1.0, 1.25]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": float(e["dir"]) * 125.0 * spd_off * pmult_m, "vy": -145.0, "col": Color(0.74, 1.0, 0.0), "r": 5.4, "src": sid, "fx": "acid", "life": 3.0, "parried": false})
+					elif sid == "dune":
+						if atk_mode == 1:
+							e["vx"] = float(e["dir"]) * 235.0
+							for oy in [-4.0, 5.0]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y + oy, "vx": float(e["dir"]) * 205.0 * pmult_m, "vy": oy * 4.0, "col": sp["color"], "r": 4.8, "src": sid, "fx": "none", "life": 2.4, "parried": false})
+						else:
+							if grounded:
+								e["vy"] = -235.0
+							e["vx"] = float(e["dir"]) * 145.0
+							for a in [-0.25, 0.0, 0.25]:
+								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 175.0 * pmult_m, "vy": d_m.rotated(a).y * 175.0 * pmult_m, "col": sp["color"], "r": 4.6, "src": sid, "fx": "none", "life": 2.3, "parried": false})
 
 		if Vector2(px - float(e["x"]), py - float(e["y"])).length() < 20.0 and dash_t <= 0.0 and kick_t <= 0.0 and vy <= 40.0:
 			_damage_hero(sid, 2 if sp["trait"] == "rage" else 1, e["x"])
@@ -1740,6 +1955,8 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		e["rage"] = true
 	if not is_wave:
 		energy = minf(100.0, energy + 15.0)
+	elif int(e["hp"]) > 0:
+		e["panic_t"] = maxf(float(e.get("panic_t", 0.0)), 1.6)
 	hit_stop = 0.032
 	shake = maxf(shake, 4.0)
 	var epos := Vector2(e["x"], e["y"])
@@ -1759,11 +1976,15 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		if is_overkill:
 			_spawn_yellow_gibs(epos)
 			shake = maxf(shake, 6.5)
-			_enemy_say(e, "overkill", true)
+			# Delay overkill bubbles so they pop up cleanly AFTER hit_stop/shake settles!
+			_queue_delayed_say(0.34, epos.x, epos.y - 30.0, String(e["id"]), e["sp"]["color"], "overkill")
+			for we in enemies:
+				if we != e and not we["dead"]:
+					we["panic_t"] = maxf(float(we.get("panic_t", 0.0)), 2.8)
 			if rng.randf() < 0.85:
 				for ally in enemies:
 					if ally != e and not ally["dead"]:
-						_enemy_say(ally, "overkill", true)
+						_queue_delayed_say(0.56, float(ally["x"]), float(ally["y"]) - 30.0, String(ally["id"]), ally["sp"]["color"], "overkill", ally)
 						break
 		else:
 			_spawn_particles(epos, 24, e["sp"]["color"], 70.0, 240.0, 210.0, 0.56, 3.0)
@@ -1929,7 +2150,8 @@ func _draw() -> void:
 		if e.get("gibs_burst", false):
 			continue
 		var sid: String = e["id"]
-		var st: String = "death" if e["dead"] else e["state"]
+		var is_panicking: bool = (not e["dead"]) and (float(e.get("panic_t", 0.0)) > 0.0 or (int(e["hp"]) == 1 and int(e["max_hp"]) >= 2 and sid not in ["baron", "shelly"]))
+		var st: String = "death" if e["dead"] else (("panic_%d" % (int(t * 10.0) % 2)) if is_panicking else e["state"])
 		var tex_dict: Dictionary = gs_tex.get(sid, {})
 		var tex: Texture2D = tex_dict.get(st, tex_dict.get("idle", null))
 		if tex != null:
@@ -1940,7 +2162,11 @@ func _draw() -> void:
 				col.a = 0.52 + 0.36 * sin(t * 4.5)
 			if e["rage"]:
 				col = Color(1.45, 0.65, 0.65, 1.0)
-			_draw_spr(tex, Vector2(e["x"], e["y"]), e["dir"] < 0.0, 1.0, col)
+			var jx: float = (sin(t * 58.0 + float(e["x"]) * 0.13) * 1.15) if (is_panicking and sid not in ["baron", "shelly"]) else 0.0
+			_draw_spr(tex, Vector2(float(e["x"]) + jx, e["y"]), e["dir"] < 0.0, 1.0, col)
+			if is_panicking:
+				var sw_y: float = float(e["y"]) - 12.0 + fmod(t * 24.0 + float(e["x"]) * 0.17, 10.0)
+				draw_rect(Rect2(float(e["x"]) + (10.0 if e["dir"] >= 0.0 else -12.0), sw_y, 2.0, 3.0), Color(0.55, 0.92, 1.0, 0.85))
 		if e["tongue_len"] > 2.0:
 			var p0 := Vector2(e["x"], e["y"] - 4.0)
 			var p1 := Vector2(e["x"] + e["dir"] * e["tongue_len"], e["y"] - 4.0)
