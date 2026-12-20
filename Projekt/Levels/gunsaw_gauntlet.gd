@@ -1883,9 +1883,9 @@ func _draw_rift_arena() -> void:
 		var gap_eq := 6.0
 		var start_x := (W - (float(eq_count) * (bw_eq + gap_eq) - gap_eq)) * 0.5
 		for i in range(eq_count):
-			var v := spec_bands[i]
-			var bh_eq := 6.0 + v * 116.0
-			var bx_eq := start_x + float(i) * (bw_eq + gap_eq)
+			var v: float = spec_bands[i]
+			var bh_eq: float = 6.0 + v * 116.0
+			var bx_eq: float = start_x + float(i) * (bw_eq + gap_eq)
 			var bar_col := Color(0.28, 0.88, 1.0, 0.22 + v * 0.30).lerp(Color(1.0, 0.22, 0.54, 0.36 + v * 0.34), v)
 			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, bh_eq), bar_col)
 			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, 3.0), Color(1.0, 0.86, 0.98, 0.42 + v * 0.55))
@@ -1902,7 +1902,7 @@ func _draw_rift_arena() -> void:
 		draw_rect(Rect2(pr.end.x - 4, pr.position.y, 2, pr.size.y), Color(0.95, 0.25, 0.48, 0.32 + beat_pulse * 0.48))
 		var r_idx := 0
 		for ry in range(int(pr.position.y) + 22, int(FLOOR_Y) - 18, 28):
-			var band_v := spec_bands[r_idx % 16] if spec_bands.size() == 16 else 0.3
+			var band_v: float = spec_bands[r_idx % 16] if spec_bands.size() == 16 else 0.3
 			draw_rect(Rect2(pr.position.x + 8, ry, 10, 2.5), Color(1.0, 0.32 + band_v * 0.42, 0.58, 0.28 + band_v * 0.70))
 			r_idx += 1
 
@@ -1937,18 +1937,18 @@ func _draw_rift_arena() -> void:
 		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.04, 0.03, 0.09, 0.68))
 		if env_tex.has("gg_tile_plat_top"):
 			var ptex: Texture2D = env_tex["gg_tile_plat_top"]
-			var ppx := pl.position.x
+			var ppx: float = pl.position.x
 			while ppx < pl.end.x:
-				var pw := minf(20.0, pl.end.x - ppx)
+				var pw: float = minf(20.0, pl.end.x - ppx)
 				draw_texture_rect_region(ptex, Rect2(ppx, pl.position.y, pw, pl.size.y), Rect2(0, 0, pw * 1.5, 16), Color(0.96, 0.92, 1.0))
 				ppx += pw
 		else:
 			draw_rect(pl, Color(0.18, 0.19, 0.34))
 		if env_tex.has("gg_tile_rail"):
 			var rtex: Texture2D = env_tex["gg_tile_rail"]
-			var rrx := pl.position.x
+			var rrx: float = pl.position.x
 			while rrx < pl.end.x:
-				var rw := minf(32.0, pl.end.x - rrx)
+				var rw: float = minf(32.0, pl.end.x - rrx)
 				draw_texture_rect_region(rtex, Rect2(rrx, pl.position.y, rw, 3.0), Rect2(0, 0, rw, 4), Color.WHITE)
 				rrx += rw
 		draw_rect(Rect2(pl.position.x + 2, pl.end.y - 1.5, pl.size.x - 4, 1.5), Color(1.0, 0.30, 0.58, 0.68))
