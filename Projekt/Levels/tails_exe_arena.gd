@@ -89,6 +89,8 @@ var afterimages: Array[Dictionary] = []  # p, dir, sname, a, grey
 var blast_rings: Array[Dictionary] = []  # p, r, max_r, life, max_life, col
 var sparks: Array[Dictionary] = []       # p, v, life, col
 var mist: Array[Dictionary] = []         # p, v, sz, rot, rv, life, max_life, f
+var bursts: Array[Dictionary] = []       # p, life, max_life, sc
+var slashes: Array[Dictionary] = []      # p, rot, flip, life, max_life, sc
 var ash: Array[Dictionary] = []          # p, v, sz, a
 
 # Cutscene / Death / Win state
@@ -104,6 +106,15 @@ var exec_tails_pos: Vector2 = Vector2(240.0, HERO_Y)
 var exec_tails_a: float = 0.0
 var exec_snap_done: bool = false
 var exec_snap_flash: float = 0.0
+var exec_rip_done: bool = false
+var exec_head_pos: Vector2 = Vector2(288.0, HERO_Y - 10.0)
+var exec_head_vel: Vector2 = Vector2.ZERO
+var exec_head_rot: float = 0.0
+var exec_head_bounces: int = 0
+var exec_body_pos: Vector2 = Vector2(288.0, HERO_Y + 6.0)
+var exec_body_vel: Vector2 = Vector2.ZERO
+var exec_body_rot: float = 0.0
+var exec_puddle_a: float = 0.0
 var exec_laugh_played: bool = false
 var end_screen: String = "" # "" | "win" | "gameover"
 
@@ -170,11 +181,27 @@ func _preload_textures() -> void:
 		"tx_tail_proj", "tx_phantom_grey", "tx_phantom_fade",
 		"hp_ring_0", "hp_ring_1", "hp_ring_2", "hp_ring_3", "hp_ring_exe",
 		"hero_sad_sit_0", "hero_sad_sit_1", "hero_hurt", "hero_ko", "hero_victory_0", "hero_victory_1",
+		"hero_dec_head", "hero_dec_body",
 		"exe_fx_blast_red_0", "exe_fx_blast_red_1", "exe_fx_blast_red_2",
 		"exe_fx_mist_0", "exe_fx_mist_1", "exe_fx_mist_2",
 		"exe_fx_spark_red_0", "exe_fx_spark_red_1",
 		"exe_fx_reticle_0", "exe_fx_reticle_1",
 		"exe_fx_beam_gold_0", "exe_fx_beam_gold_1",
+		"tx_fx_blood_puddle",
+		"tx_fx_orb_0", "tx_fx_orb_1", "tx_fx_orb_2",
+		"tx_fx_blood_drop_0", "tx_fx_blood_drop_1",
+		"tx_fx_seed_0", "tx_fx_seed_1", "tx_fx_seed_2",
+		"tx_fx_shockwave_0", "tx_fx_shockwave_1", "tx_fx_shockwave_2",
+		"tx_fx_geyser_col_0", "tx_fx_geyser_col_1", "tx_fx_geyser_col_2",
+		"tx_fx_geyser_base_0", "tx_fx_geyser_base_1",
+		"tx_fx_beam_red_0", "tx_fx_beam_red_1",
+		"tx_fx_slash_0", "tx_fx_slash_1", "tx_fx_slash_2",
+		"tx_fx_vortex_0", "tx_fx_vortex_1",
+		"tx_fx_warn_col_0", "tx_fx_warn_col_1",
+		"tx_fx_blood_burst_0", "tx_fx_blood_burst_1", "tx_fx_blood_burst_2",
+		"tx_fx_bone_crack_0", "tx_fx_bone_crack_1",
+		"tx_fx_eye_flash_0", "tx_fx_eye_flash_1",
+		"tx_fx_ring_blast_0", "tx_fx_ring_blast_1", "tx_fx_ring_blast_2",
 	]
 	for i in range(3):
 		names.append("tx_idle_%d" % i)
@@ -458,6 +485,8 @@ func _enter_phase(new_phase: int) -> void:
 		_show_popup("ФАЗА 3: СЛОМАННЫЙ МИР", Color(1.0, 0.18, 0.26, 1.0), 2.5)
 		flower_glow = 1.0
 	_update_music()
+	_spawn_burst(tx_pos, 1.85, 0.40)
+	_spawn_slash(tx_pos, 0.0, false, 1.9, 0.30)
 	blast_rings.append({"p": tx_pos, "r": 12.0, "max_r": 190.0, "life": 0.65, "max_life": 0.65, "col": Color(1.0, 0.28, 0.30, 0.95)})
 	for _k in range(28):
 		sparks.append({
@@ -486,6 +515,14 @@ func _spawn_mist(pos: Vector2, count: int, spread: float = 130.0) -> void:
 			"max_life": 1.25,
 			"f": randi() % 3,
 		})
+
+
+func _spawn_burst(pos: Vector2, sc: float = 1.0, dur: float = 0.28) -> void:
+	bursts.append({"p": pos, "life": dur, "max_life": dur, "sc": sc})
+
+
+func _spawn_slash(pos: Vector2, rot: float = 0.0, flip: bool = false, sc: float = 1.15, dur: float = 0.22) -> void:
+	slashes.append({"p": pos, "rot": rot, "flip": flip, "life": dur, "max_life": dur, "sc": sc})
 
 
 func _process(delta: float) -> void:
@@ -589,6 +626,14 @@ func _update_fx_particles(delta: float) -> void:
 		m["rot"] = float(m["rot"]) + float(m["rv"]) * delta
 		if float(m["life"]) <= 0.0:
 			mist.remove_at(i)
+	for i in range(bursts.size() - 1, -1, -1):
+		bursts[i]["life"] = float(bursts[i]["life"]) - delta
+		if float(bursts[i]["life"]) <= 0.0:
+			bursts.remove_at(i)
+	for i in range(slashes.size() - 1, -1, -1):
+		slashes[i]["life"] = float(slashes[i]["life"]) - delta
+		if float(slashes[i]["life"]) <= 0.0:
+			slashes.remove_at(i)
 
 
 func _process_exec(delta: float) -> void:
@@ -599,51 +644,54 @@ func _process_exec(delta: float) -> void:
 		"exec_fade":
 			var p: float = 1.0 - clampf(state_t / 1.45, 0.0, 1.0)
 			exec_tails_a = maxf(0.0, 1.0 - p * 1.25)
-			if randf() < 0.28 and exec_tails_a > 0.05:
-				_spawn_mist(exec_tails_pos, 1, 55.0)
+			if randf() < 0.34 and exec_tails_a > 0.05:
+				_spawn_mist(exec_tails_pos, 1, 58.0)
 			cinema_zoom = lerpf(1.0, 1.15, p)
 			cinema_focus = exec_hero_pos
 			if state_t <= 0.0:
 				tx_state = "exec_sit"
-				state_t = 1.75
+				state_t = 1.65
 				exec_tails_a = 0.0
+				exec_puddle_a = 0.0
 				cinema_sub = "Тишина... Неужели всё кончилось?"
 		"exec_sit":
-			var p2: float = 1.0 - clampf(state_t / 1.75, 0.0, 1.0)
+			var p2: float = 1.0 - clampf(state_t / 1.65, 0.0, 1.0)
 			cinema_zoom = lerpf(1.15, 1.48, p2)
 			cinema_focus = exec_hero_pos + Vector2(0.0, -8.0)
 			if state_t <= 0.0:
 				tx_state = "exec_creep"
-				state_t = 1.55
-				# Position Tails right BEHIND the seated hero!
-				exec_tails_pos = Vector2(exec_hero_pos.x - exec_hero_facing * 26.0, HERO_Y - 2.0)
+				state_t = 1.45
+				exec_tails_pos = Vector2(exec_hero_pos.x - exec_hero_facing * 42.0, HERO_Y - 2.0)
 				tx_dir = exec_hero_facing
 				exec_tails_a = 0.0
 				AudioManager.play_sfx("exe_static", 0.45, -10.0)
 				cinema_sub = "...НЕ ОБОРАЧИВАЙСЯ."
 		"exec_creep":
-			var p3: float = 1.0 - clampf(state_t / 1.55, 0.0, 1.0)
+			var p3: float = 1.0 - clampf(state_t / 1.45, 0.0, 1.0)
 			exec_tails_a = clampf(p3 * 1.35, 0.0, 1.0)
 			exec_tails_pos.x = lerpf(exec_hero_pos.x - exec_hero_facing * 42.0, exec_hero_pos.x - exec_hero_facing * 14.0, p3)
 			cinema_zoom = lerpf(1.48, 1.62, p3)
 			if state_t <= 0.0:
 				tx_state = "exec_snap"
-				state_t = 1.35
+				state_t = 1.15
 				exec_snap_done = false
+				exec_rip_done = false
 				exec_tails_pos = Vector2(exec_hero_pos.x - exec_hero_facing * 8.0, HERO_Y - 4.0)
 				cinema_sub = ""
 		"exec_snap":
-			# 0.22s silent grab tension before the loud snap!
-			if not exec_snap_done and state_t <= 1.13:
+			if not exec_snap_done and state_t <= 0.94:
 				exec_snap_done = true
 				exec_snap_flash = 1.0
+				exec_puddle_a = 0.65
 				shake_amt = 18.0
 				hit_stop_t = 0.14
 				exec_hero_rot = exec_hero_facing * 1.18
 				AudioManager.play_sfx("neck_snap", 1.0, 0.0)
 				cinema_sub = "ХРУСТЬ."
 				_spawn_mist(exec_hero_pos + Vector2(0.0, -8.0), 22, 165.0)
-				blast_rings.append({"p": exec_hero_pos + Vector2(0.0, -10.0), "r": 6.0, "max_r": 120.0, "life": 0.45, "max_life": 0.45, "col": Color(1.0, 0.14, 0.20, 0.98)})
+				_spawn_burst(exec_hero_pos + Vector2(0.0, -9.0), 1.35, 0.34)
+				_spawn_slash(exec_hero_pos + Vector2(0.0, -8.0), 0.15, exec_hero_facing < 0.0, 1.35, 0.24)
+				blast_rings.append({"p": exec_hero_pos + Vector2(0.0, -10.0), "r": 10.0, "max_r": 130.0, "life": 0.45, "max_life": 0.45, "col": Color(1.0, 0.14, 0.20, 0.98)})
 				for _k in range(28):
 					sparks.append({
 						"p": exec_hero_pos + Vector2(0.0, -10.0),
@@ -652,21 +700,78 @@ func _process_exec(delta: float) -> void:
 						"col": Color(1.0, 0.18, 0.22, 1.0) if _k % 2 == 0 else Color.WHITE,
 					})
 			if state_t <= 0.0:
+				tx_state = "exec_rip_toss"
+				state_t = 1.95
+				exec_rip_done = true
+				exec_puddle_a = 1.0
+				shake_amt = 14.0
+				flash_a = 0.52
+				flash_col = Color(0.95, 0.08, 0.14, 1.0)
+				cinema_sub = "...И ГОЛОВА С ПЛЕЧ."
+				AudioManager.play_sfx("exe_hit", 0.78, -2.0)
+				AudioManager.play_sfx("dropkick", 1.15, -3.0)
+				exec_head_pos = exec_hero_pos + Vector2(0.0, -10.0)
+				exec_head_vel = Vector2(exec_hero_facing * 275.0, -245.0)
+				exec_head_rot = 0.0
+				exec_head_bounces = 0
+				exec_body_pos = exec_hero_pos + Vector2(0.0, 6.0)
+				exec_body_vel = Vector2(-exec_hero_facing * 42.0, -95.0)
+				exec_body_rot = 0.0
+				_spawn_mist(exec_hero_pos + Vector2(0.0, -6.0), 26, 175.0)
+				_spawn_burst(exec_hero_pos + Vector2(0.0, -8.0), 1.65, 0.36)
+				_spawn_slash(exec_hero_pos + Vector2(exec_hero_facing * 8.0, -10.0), -0.35 * exec_hero_facing, exec_hero_facing < 0.0, 1.65, 0.28)
+		"exec_rip_toss":
+			var pr: float = 1.0 - clampf(state_t / 1.95, 0.0, 1.0)
+			cinema_zoom = lerpf(1.62, 1.06, clampf(pr * 1.35, 0.0, 1.0))
+			cinema_focus = exec_focus_blend(pr)
+			# Detached head flies in a spinning arc across the screen and off the edge!
+			exec_head_vel.y += 520.0 * delta
+			exec_head_pos += exec_head_vel * delta
+			exec_head_rot += exec_hero_facing * 14.5 * delta
+			if exec_head_pos.y >= FLOOR_Y - 10.0 and exec_head_vel.y > 0.0 and exec_head_bounces < 1:
+				exec_head_pos.y = FLOOR_Y - 10.0
+				exec_head_vel.y = -175.0
+				exec_head_vel.x *= 1.12
+				exec_head_bounces += 1
+				_spawn_burst(exec_head_pos, 1.05, 0.26)
+				shake_amt = maxf(shake_amt, 6.0)
+				AudioManager.play_sfx("stomp", 1.25, -5.0)
+			if randf() < 0.55:
+				_spawn_mist(exec_head_pos, 1, 48.0)
+			if randf() < 0.35:
+				sparks.append({
+					"p": exec_head_pos,
+					"v": Vector2(-exec_head_vel.x * 0.15 + randf_range(-35.0, 35.0), randf_range(-50.0, 20.0)),
+					"life": randf_range(0.24, 0.52),
+					"col": Color(0.92, 0.10, 0.16, 1.0),
+				})
+			# Headless body pops briefly and falls completely off the bottom of the screen!
+			exec_body_vel.y += 540.0 * delta
+			exec_body_pos += exec_body_vel * delta
+			exec_body_rot -= exec_hero_facing * 4.8 * delta
+			if exec_body_pos.y < FLOOR_Y + 60.0 and randf() < 0.45:
+				_spawn_mist(exec_body_pos + Vector2(0.0, -8.0), 1, 40.0)
+			if state_t <= 0.0:
 				tx_state = "exec_collapse"
-				state_t = 2.05
-				exec_tails_pos = Vector2(exec_hero_pos.x - exec_hero_facing * 24.0, HERO_Y)
-				cinema_sub = "СЛОМАНА. ТЫ — СЛЕДУЮЩИЙ."
+				state_t = 1.95
+				exec_tails_pos = Vector2(exec_hero_pos.x - exec_hero_facing * 18.0, HERO_Y)
+				cinema_sub = "ГОЛОВА В ТЕМНОТЕ. ТЫ — СЛЕДУЮЩИЙ."
 				if not exec_laugh_played:
 					exec_laugh_played = true
 					AudioManager.play_sfx("exe_laugh", 0.88, -10.0)
 		"exec_collapse":
-			var p4: float = 1.0 - clampf(state_t / 2.05, 0.0, 1.0)
-			cinema_fade = clampf((p4 - 0.55) / 0.45, 0.0, 1.0)
+			var p4: float = 1.0 - clampf(state_t / 1.95, 0.0, 1.0)
+			cinema_zoom = lerpf(1.06, 1.0, p4)
+			cinema_fade = clampf((p4 - 0.52) / 0.48, 0.0, 1.0)
 			if state_t <= 0.0:
 				end_screen = "gameover"
 				cinema_fade = 0.0
 				GameManager.is_dying = false
 				GameManager.is_game_over = true
+
+
+func exec_focus_blend(pr: float) -> Vector2:
+	return Vector2(lerpf(exec_hero_pos.x, 288.0, clampf(pr * 1.4, 0.0, 1.0)), lerpf(exec_hero_pos.y - 8.0, 162.0, clampf(pr * 1.4, 0.0, 1.0)))
 
 
 func _process_win(delta: float) -> void:
@@ -804,6 +909,9 @@ func _process_battle(delta: float) -> void:
 					shake_amt = 8.5
 					flash_a = 0.28
 					AudioManager.play_sfx("stomp", 0.72)
+					_spawn_burst(Vector2(tx_pos.x, FLOOR_Y - 8.0), 1.4, 0.30)
+					_spawn_slash(Vector2(tx_pos.x, FLOOR_Y - 14.0), -PI * 0.5, false, 1.3, 0.22)
+					blast_rings.append({"p": Vector2(tx_pos.x, FLOOR_Y - 6.0), "r": 10.0, "max_r": 120.0, "life": 0.42, "max_life": 0.42, "col": Color(1.0, 0.45, 0.20, 0.95)})
 					shockwaves.append(Vector2(tx_pos.x, 195.0))
 					shockwaves.append(Vector2(tx_pos.x, -195.0))
 			else:
@@ -1068,7 +1176,11 @@ func _process_battle(delta: float) -> void:
 		var pp: Vector2 = pr["p"]
 		if float(pr["life"]) <= 0.0 or pp.x < -30.0 or pp.x > W + 30.0 or pp.y > H + 30.0:
 			projs.remove_at(i)
+		elif str(pr["kind"]) == "drop" and pp.y >= FLOOR_Y - 2.0:
+			_spawn_burst(Vector2(pp.x, FLOOR_Y - 6.0), 0.72, 0.22)
+			projs.remove_at(i)
 		elif hero and not hero_is_dying and hero.global_position.distance_to(pp) < float(pr["r"]) + 8.0:
+			_spawn_burst(pp, 0.9, 0.24)
 			hero.apply_damage(pp.x, -210.0, "enemy")
 			hero_is_dying = bool(hero.get("dying")) or GameManager.is_dying
 			projs.remove_at(i)
@@ -1077,6 +1189,9 @@ func _process_battle(delta: float) -> void:
 		var spk: Dictionary = spikes[i]
 		if float(spk["warn"]) > 0.0:
 			spk["warn"] = float(spk["warn"]) - delta
+			if float(spk["warn"]) <= 0.0:
+				_spawn_burst(Vector2(float(spk["x"]), FLOOR_Y - 8.0), 0.95, 0.26)
+				shake_amt = maxf(shake_amt, 3.2)
 		else:
 			spk["life"] = float(spk["life"]) - delta
 			spk["h"] = minf(float(spk["max_h"]), float(spk["h"]) + 380.0 * delta)
@@ -1090,6 +1205,10 @@ func _process_battle(delta: float) -> void:
 		var gy: Dictionary = geysers[i]
 		if float(gy["warn"]) > 0.0:
 			gy["warn"] = float(gy["warn"]) - delta
+			if float(gy["warn"]) <= 0.0:
+				_spawn_burst(Vector2(float(gy["x"]), FLOOR_Y - 12.0), 1.35, 0.30)
+				_spawn_mist(Vector2(float(gy["x"]), FLOOR_Y - 10.0), 4, 95.0)
+				shake_amt = maxf(shake_amt, 5.2)
 		else:
 			gy["life"] = float(gy["life"]) - delta
 			if not hero_is_dying and hero and absf(hx - float(gy["x"])) < float(gy["w"]) * 0.52 and hy > 102.0:
@@ -1157,6 +1276,8 @@ func _process_battle(delta: float) -> void:
 			hit_stop_t = 0.07 if is_dropkick else 0.05
 			glitch_t = 0.25
 			AudioManager.play_sfx("exe_hit")
+			_spawn_burst(tx_pos, 1.35 if is_dropkick else 1.05, 0.28)
+			_spawn_slash(tx_pos, -0.45, false, 1.25 if is_dropkick else 0.95, 0.20)
 			blast_rings.append({"p": tx_pos, "r": 8.0, "max_r": 96.0, "life": 0.38, "max_life": 0.38, "col": Color(1.0, 0.76, 0.24, 0.95)})
 			for _k in range(16):
 				sparks.append({
@@ -1229,6 +1350,8 @@ func _get_tails_sprite() -> String:
 			return "tx_taunt_b_0"
 		"exec_snap":
 			return "tx_lunge_2" if not exec_snap_done else "tx_taunt_c_3"
+		"exec_rip_toss":
+			return "tx_lunge_3" if state_t > 1.45 else "tx_taunt_c_0"
 		"exec_collapse":
 			return "tx_taunt_c_%d" % (int(t * 10.0) % 8)
 		_:
@@ -1323,45 +1446,68 @@ func _draw() -> void:
 		draw_rect(pr, Color(0.18, 0.16, 0.20, 1.0))
 		draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.5), Color(0.82, 0.22, 0.26, 0.95))
 
-	# Blood geysers
+	# Blood geysers (Sega Genesis tiled boiling blood column + danger warning + splash crown)
 	for gy in geysers:
 		var gxx: float = float(gy["x"])
 		var gw: float = float(gy["w"])
 		if float(gy["warn"]) > 0.0:
-			var wp: float = 0.4 + 0.4 * sin(t * 28.0)
-			draw_rect(Rect2(gxx - gw * 0.5, 42.0, gw, FLOOR_Y - 42.0), Color(1.0, 0.12, 0.18, 0.14 * wp))
-			draw_line(Vector2(gxx, FLOOR_Y), Vector2(gxx, 42.0), Color(1.0, 0.25, 0.28, 0.72 * wp), 1.5)
+			var wf: String = "tx_fx_warn_col_%d" % (int(t * 14.0) % 2)
+			if tex.has(wf):
+				var wy: float = 42.0 + fmod(t * 95.0, 48.0) - 48.0
+				while wy < FLOOR_Y:
+					draw_texture_rect(tex[wf], Rect2(gxx - gw * 0.5, wy, gw, 48.0), false, Color(1.0, 1.0, 1.0, 0.75))
+					wy += 48.0
 		else:
-			draw_rect(Rect2(gxx - gw * 0.5, 42.0, gw, FLOOR_Y - 42.0), Color(0.75, 0.05, 0.10, 0.78))
-			draw_rect(Rect2(gxx - gw * 0.22, 42.0, gw * 0.44, FLOOR_Y - 42.0), Color(1.0, 0.52, 0.48, 0.88))
+			var gf: String = "tx_fx_geyser_col_%d" % (int(t * 18.0) % 3)
+			if tex.has(gf):
+				var gy_off: float = fmod(t * 210.0, 48.0)
+				var cy_g: float = FLOOR_Y - 48.0 + gy_off
+				while cy_g > 32.0:
+					var top_y: float = maxf(42.0, cy_g)
+					var bot_y: float = minf(FLOOR_Y, cy_g + 48.0)
+					if bot_y > top_y:
+						draw_texture_rect(tex[gf], Rect2(gxx - 18.0, top_y, 36.0, bot_y - top_y), false, Color.WHITE)
+					cy_g -= 48.0
+			var bf: String = "tx_fx_geyser_base_%d" % (int(t * 16.0) % 2)
+			if tex.has(bf):
+				draw_texture_rect(tex[bf], Rect2(gxx - 22.0, FLOOR_Y - 18.0, 44.0, 20.0), false, Color.WHITE)
 
-	# Void cross beams (Phase 3)
+	# Void cross beams (Phase 3 — Sega Genesis crackling beam strip)
 	for bm in beams:
 		var bp: Vector2 = bm["p"]
 		var ang: float = float(bm["ang"])
 		var p_a: Vector2 = bp - Vector2.from_angle(ang) * 420.0
 		var p_b: Vector2 = bp + Vector2.from_angle(ang) * 420.0
 		if float(bm["warn"]) > 0.0:
-			draw_line(p_a, p_b, Color(1.0, 0.24, 0.26, 0.45 + 0.4 * sin(t * 28.0)), 2.0)
+			draw_line(p_a, p_b, Color(1.0, 0.24, 0.26, 0.48 + 0.42 * sin(t * 30.0)), 2.5)
 		else:
-			draw_line(p_a, p_b, Color(1.0, 0.12, 0.16, 0.88), 14.0)
-			draw_line(p_a, p_b, Color(1.0, 0.92, 0.88, 0.95), 5.0)
+			var bmk: String = "tx_fx_beam_red_%d" % (int(t * 22.0) % 2)
+			if tex.has(bmk):
+				for seg in range(-8, 9):
+					var sc_pos: Vector2 = bp + Vector2.from_angle(ang) * (float(seg) * 46.0)
+					_draw_spr(bmk, sc_pos, false, 1.0, Color.WHITE, ang)
+			else:
+				draw_line(p_a, p_b, Color(1.0, 0.12, 0.16, 0.88), 14.0)
+				draw_line(p_a, p_b, Color(1.0, 0.92, 0.88, 0.95), 5.0)
 
-	# Grey spikes from sprite_randomness_1 sheet!
+	# Grey spikes from sprite_randomness_1 sheet + Genesis danger warning!
 	for spk in spikes:
 		var sx: float = float(spk["x"])
 		if float(spk["warn"]) > 0.0:
-			var sp_a: float = 0.5 + 0.5 * sin(t * 26.0)
-			draw_rect(Rect2(sx - 18.0, FLOOR_Y - 42.0, 36.0, 42.0), Color(1.0, 0.22, 0.25, 0.18 * sp_a))
-			draw_line(Vector2(sx, FLOOR_Y - 42.0), Vector2(sx, FLOOR_Y), Color(1.0, 0.35, 0.32, 0.85 * sp_a), 2.0)
+			var swf: String = "tx_fx_warn_col_%d" % (int(t * 14.0) % 2)
+			if tex.has(swf):
+				draw_texture_rect(tex[swf], Rect2(sx - 18.0, FLOOR_Y - 48.0, 36.0, 48.0), false, Color(1.0, 1.0, 1.0, 0.82))
 		elif tex.has("tx_spikes"):
 			var sh: float = float(spk["h"])
 			draw_texture_rect_region(tex["tx_spikes"], Rect2(sx - 18.0, FLOOR_Y - sh, 36.0, sh), Rect2(0, 0, 36, 36))
 
-	# Ground shockwaves
+	# Ground shockwaves (Sega Genesis flame-crest wave sprite!)
 	for sw in shockwaves:
-		draw_circle(Vector2(sw.x, FLOOR_Y - 8.0), 12.0, Color(1.0, 0.18, 0.22, 0.65))
-		draw_circle(Vector2(sw.x, FLOOR_Y - 8.0), 6.0, Color(1.0, 0.86, 0.42, 0.92))
+		var swk: String = "tx_fx_shockwave_%d" % (int(t * 18.0) % 3)
+		if tex.has(swk):
+			_draw_spr(swk, Vector2(sw.x, FLOOR_Y - 12.0), sw.y < 0.0, 1.15, Color.WHITE)
+		else:
+			draw_circle(Vector2(sw.x, FLOOR_Y - 8.0), 12.0, Color(1.0, 0.18, 0.22, 0.65))
 
 	# Phantoms & Afterimages
 	for af in afterimages:
@@ -1371,48 +1517,56 @@ func _draw() -> void:
 		var ph_a: float = clampf(float(ph["life"]) / float(ph["max_life"]), 0.0, 1.0) * float(ph["a"])
 		_draw_spr(str(ph["sname"]), ph["p"], float(ph["dir"]) > 0.0, 1.0, Color(1.0, 1.0, 1.0, ph_a))
 
-	# Projectiles
+	# Projectiles (all Genesis pixel sprites!)
 	for pr in projs:
 		var pp: Vector2 = pr["p"]
 		var pk: String = str(pr["kind"])
 		if pk == "tail" and tex.has("tx_tail_proj"):
 			_draw_spr("tx_tail_proj", pp, false, 1.25, Color.WHITE, float(pr["rot"]))
 		elif pk == "drop":
-			draw_line(pp - Vector2(0, 10), pp + Vector2(0, 4), Color(1.0, 0.14, 0.18, 0.95), 4.0)
-			draw_circle(pp + Vector2(0, 2), 3.0, Color(1.0, 0.68, 0.68, 0.95))
+			var dk: String = "tx_fx_blood_drop_%d" % (int(t * 14.0) % 2)
+			_draw_spr(dk, pp, false, 1.15, Color.WHITE)
+		elif pk == "seed":
+			var sdk: String = "tx_fx_seed_%d" % (int(t * 16.0) % 3)
+			_draw_spr(sdk, pp, false, 1.1, Color.WHITE, float(pr["rot"]) * 0.25)
 		else:
-			var r: float = float(pr["r"])
-			var col: Color = pr["col"]
-			draw_circle(pp, r + 2.5, Color(col.r, col.g, col.b, 0.36))
-			draw_circle(pp, r, col)
-			draw_circle(pp, r * 0.42, Color.WHITE)
+			var obk: String = "tx_fx_orb_%d" % (int(t * 16.0) % 3)
+			_draw_spr(obk, pp, false, 1.15, Color.WHITE)
 
 	# --- Cutscene vs Normal Boss & Hero Rendering ---
+	if exec_puddle_a > 0.02 and tx_state.begins_with("exec_"):
+		_draw_spr("tx_fx_blood_puddle", Vector2(exec_hero_pos.x, FLOOR_Y - 2.0), false, 1.15, Color(1.0, 1.0, 1.0, exec_puddle_a))
+
 	if tx_state.begins_with("exec_"):
-		# Seated / collapsed hero
-		var hk: String = "hero_sad_sit_%d" % (int(t * 2.5) % 2)
-		var hy_off: float = 0.0
-		if tx_state == "exec_snap" and exec_snap_done:
-			hk = "hero_hurt"
-			hy_off = -3.0
-		elif tx_state == "exec_collapse":
-			hk = "hero_ko"
-			hy_off = 5.0
-		_draw_spr(hk, exec_hero_pos + Vector2(0.0, hy_off), exec_hero_facing < 0.0, 1.0, Color.WHITE, exec_hero_rot if tx_state == "exec_snap" else 0.0)
-		# Creeping / snapping Tails.exe behind the hero!
+		if tx_state == "exec_rip_toss" or tx_state == "exec_collapse":
+			# Headless body tumbles and falls completely off the bottom of the screen!
+			if exec_body_pos.y < H + 64.0:
+				_draw_spr("hero_dec_body", exec_body_pos, exec_hero_facing < 0.0, 1.0, Color.WHITE, exec_body_rot)
+			# Detached head spins wildly across the screen and flies off the edge!
+			if exec_head_pos.x > -48.0 and exec_head_pos.x < W + 48.0 and exec_head_pos.y < H + 48.0:
+				_draw_spr("hero_dec_head", exec_head_pos, exec_hero_facing < 0.0, 1.05, Color.WHITE, exec_head_rot)
+		else:
+			var hk: String = "hero_sad_sit_%d" % (int(t * 2.5) % 2)
+			var hy_off: float = 0.0
+			if tx_state == "exec_snap" and exec_snap_done:
+				hk = "hero_hurt"
+				hy_off = -3.0
+			_draw_spr(hk, exec_hero_pos + Vector2(0.0, hy_off), exec_hero_facing < 0.0, 1.0, Color.WHITE, exec_hero_rot if tx_state == "exec_snap" else 0.0)
+		# Creeping / snapping / laughing Tails.exe behind the hero!
 		if exec_tails_a > 0.02:
 			var tk: String = _get_tails_sprite()
 			var tmod: Color = Color(1.0, 1.0, 1.0, exec_tails_a)
 			if tx_state == "exec_creep":
 				tmod = Color(0.85, 0.85, 0.90, exec_tails_a)
 			_draw_spr(tk, exec_tails_pos, tx_dir > 0.0, 1.05, tmod)
-		# Bone-crack lightning lines right at the neck on snap!
+			if tx_state == "exec_creep":
+				var efk: String = "tx_fx_eye_flash_%d" % (int(t * 10.0) % 2)
+				_draw_spr(efk, exec_tails_pos + Vector2(tx_dir * 4.0, -9.0), false, 1.05, Color(1.0, 1.0, 1.0, exec_tails_a))
+		# Genesis bone-crack starburst right at the neck on snap!
 		if tx_state == "exec_snap" and exec_snap_done and exec_snap_flash > 0.05:
 			var np: Vector2 = exec_hero_pos + Vector2(0.0, -8.0)
-			for ci in range(6):
-				var cang: float = float(ci) * (TAU / 6.0) + 0.35
-				draw_line(np, np + Vector2.from_angle(cang) * 34.0, Color(1.0, 1.0, 1.0, exec_snap_flash), 3.0)
-				draw_line(np, np + Vector2.from_angle(cang + 0.14) * 26.0, Color(1.0, 0.14, 0.18, exec_snap_flash), 2.0)
+			var bck: String = "tx_fx_bone_crack_%d" % (0 if exec_snap_flash > 0.5 else 1)
+			_draw_spr(bck, np, false, 1.35, Color(1.0, 1.0, 1.0, exec_snap_flash))
 	else:
 		# Aim reticle warning before swoop_dive or predator_feint
 		if (tx_state == "swoop_dive" and sub_step == 0) or (tx_state == "predator_feint" and sub_step == 1):
@@ -1420,26 +1574,55 @@ func _draw() -> void:
 			if tex.has(rk) and hero:
 				_draw_spr(rk, hero.global_position, false, 1.0, Color(1.0, 0.3, 0.3, 0.85))
 		if tx_state == "propeller_drop" and sub_step == 0:
-			draw_line(Vector2(tx_pos.x, tx_pos.y), Vector2(tx_pos.x, FLOOR_Y), Color(1.0, 0.28, 0.24, 0.55), 1.5)
+			var pwk: String = "tx_fx_warn_col_%d" % (int(t * 14.0) % 2)
+			if tex.has(pwk):
+				var pwy: float = tx_pos.y + 12.0
+				while pwy < FLOOR_Y:
+					draw_texture_rect(tex[pwk], Rect2(tx_pos.x - 16.0, pwy, 32.0, minf(48.0, FLOOR_Y - pwy)), false, Color(1.0, 1.0, 1.0, 0.65))
+					pwy += 48.0
 
-		# Boss sprite
+		# Flower eye flare during flower_barrage / eyeball_storm
+		if flower_glow > 0.15:
+			var fgk: String = "tx_fx_eye_flash_%d" % (int(t * 12.0) % 2)
+			for fl2 in FLOWERS:
+				var fy2: float = float(fl2["y"]) - (56.0 if str(fl2["k"]) in ["tx_flower_0", "tx_flower_2"] else 38.0)
+				_draw_spr(fgk, Vector2(float(fl2["x"]), fy2), false, 0.9, Color(1.0, 1.0, 1.0, flower_glow))
+
+		# Boss sprite + Genesis propeller vortex / eye flare
 		if tx_alpha > 0.02 and (end_screen != "win"):
+			if tx_state in ["propeller_drop", "tail_whip_fan", "spiral_eyes", "swoop_dive"]:
+				var vk: String = "tx_fx_vortex_%d" % (int(t * 18.0) % 2)
+				_draw_spr(vk, tx_pos + Vector2(0.0, 14.0), false, 1.0, Color(1.0, 1.0, 1.0, 0.85 * tx_alpha))
 			var b_mod: Color = Color(1.0, 1.0, 1.0, tx_alpha)
 			if vulnerable:
 				var vp: float = 0.72 + 0.28 * sin(t * 18.0)
 				b_mod = Color(1.0, vp, vp, tx_alpha)
-				draw_circle(tx_pos, 24.0, Color(1.0, 0.86, 0.32, 0.24 * vp))
+				var r_idle: String = "tx_fx_ring_blast_%d" % (int(t * 10.0) % 3)
+				_draw_spr(r_idle, tx_pos, false, 1.05, Color(1.0, 0.88, 0.35, 0.55 * vp))
 			if tx_state == "hurt":
 				b_mod = Color(1.0, 0.35, 0.35, 1.0)
 			_draw_spr(_get_tails_sprite(), tx_pos, tx_dir > 0.0, 1.0, b_mod)
+			if tx_state in ["swoop_dive", "mirror_swoop", "fake_blink", "crouch_ambush", "predator_feint", "triple_phantom_rush"] and sub_step >= 1:
+				var lsk: String = "tx_fx_slash_%d" % (int(t * 16.0) % 3)
+				_draw_spr(lsk, tx_pos + Vector2(tx_dir * 16.0, 0.0), tx_dir < 0.0, 1.05, Color(1.0, 1.0, 1.0, 0.85))
 			if tx_state == "win_seq":
 				draw_rect(Rect2(tx_pos.x - 10, 0, 20, FLOOR_Y), Color(1.0, 0.94, 0.78, 0.45 + 0.35 * sin(t * 32.0)))
 
-	# Blast rings, mist & sparks
+	# Genesis blast rings, slashes, blood bursts, mist & sparks
 	for br in blast_rings:
-		var bc: Color = br["col"]
-		var ba: float = clampf(float(br["life"]) / float(br["max_life"]), 0.0, 1.0)
-		draw_arc(br["p"], float(br["r"]), 0.0, TAU, 28, Color(bc.r, bc.g, bc.b, bc.a * ba), 4.0)
+		var prog_br: float = 1.0 - clampf(float(br["life"]) / float(br["max_life"]), 0.0, 1.0)
+		var rbf: int = mini(2, int(prog_br * 3.0))
+		var rbk: String = "tx_fx_ring_blast_%d" % rbf
+		if tex.has(rbk):
+			_draw_spr(rbk, br["p"], false, maxf(0.4, float(br["r"]) / 18.0), Color(1.0, 1.0, 1.0, 1.0 - prog_br))
+	for sl in slashes:
+		var psl: float = 1.0 - clampf(float(sl["life"]) / float(sl["max_life"]), 0.0, 1.0)
+		var slk: String = "tx_fx_slash_%d" % mini(2, int(psl * 3.0))
+		_draw_spr(slk, sl["p"], bool(sl["flip"]), float(sl["sc"]), Color(1.0, 1.0, 1.0, 1.0 - psl * 0.7), float(sl["rot"]))
+	for bst in bursts:
+		var pbst: float = 1.0 - clampf(float(bst["life"]) / float(bst["max_life"]), 0.0, 1.0)
+		var bsk: String = "tx_fx_blood_burst_%d" % mini(2, int(pbst * 3.0))
+		_draw_spr(bsk, bst["p"], false, float(bst["sc"]), Color(1.0, 1.0, 1.0, 1.0 - pbst * 0.35))
 	for m in mist:
 		var mk: String = "exe_fx_mist_%d" % int(m["f"])
 		var ma: float = clampf(float(m["life"]) / float(m["max_life"]), 0.0, 1.0)
@@ -1513,7 +1696,7 @@ func _draw_fx_overlay() -> void:
 	elif end_screen == "gameover":
 		fx_overlay.draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.0, 0.01, 0.88))
 		_draw_txt_overlay(Vector2(0, 112), "ШЕЯ СЛОМАНА", HORIZONTAL_ALIGNMENT_CENTER, W, 26, Color(1.0, 0.16, 0.22, 1.0))
-		_draw_txt_overlay(Vector2(0, 148), "Он всё это время стоял у тебя за спиной...", HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color(0.92, 0.86, 0.86, 1.0))
+		_draw_txt_overlay(Vector2(0, 148), "Голова улетела в темноту, а тело поглотило море...", HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color(0.92, 0.86, 0.86, 1.0))
 		_draw_txt_overlay(Vector2(0, 210), "R / ENTER — ещё раз   •   ESC — в Dev Room", HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(0.85, 0.88, 0.95, 1.0))
 
 
