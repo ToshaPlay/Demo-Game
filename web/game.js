@@ -441,6 +441,20 @@
     "exe_spikes", "exe_orb_0", "exe_orb_1", "exe_orb_2",
     "exe_wave_0", "exe_wave_1", "exe_bolt_warn", "exe_bolt_0", "exe_bolt_1",
     "exe_grab_hold_0", "exe_grab_hold_1", "exe_throw",
+    "exe_fx_blast_red_0", "exe_fx_blast_red_1", "exe_fx_blast_red_2",
+    "exe_fx_blast_gold_0", "exe_fx_blast_gold_1", "exe_fx_blast_gold_2",
+    "exe_fx_spark_red_0", "exe_fx_spark_red_1",
+    "exe_fx_spark_gold_0", "exe_fx_spark_gold_1",
+    "exe_fx_ember_0", "exe_fx_ember_1",
+    "exe_fx_slash_0", "exe_fx_slash_1",
+    "exe_fx_arc_red_0", "exe_fx_arc_red_1",
+    "exe_fx_arc_gold_0", "exe_fx_arc_gold_1",
+    "exe_fx_halo_gold_0", "exe_fx_halo_gold_1",
+    "exe_fx_sigil_0", "exe_fx_sigil_1",
+    "exe_fx_reticle_0", "exe_fx_reticle_1",
+    "exe_fx_beam_gold_0", "exe_fx_beam_gold_1",
+    "exe_fx_aura_laugh_0", "exe_fx_aura_laugh_1",
+    "exe_fx_crater", "exe_fx_heal_aura", "exe_fx_dawn_ring", "exe_fx_crack_overlay",
     "power_shield", "power_speed", "power_magnet", "power_feather", "power_1up",
     "knight_red_idle", "knight_red_run_0", "knight_red_run_1", "knight_red_run_2", "knight_red_run_3",
     "knight_red_dead_0", "knight_red_dead_1",
@@ -3100,14 +3114,21 @@
       }
     }
 
-    // Ambient glowing hellfire embers / ash rising across the arena!
+    // Ambient glowing Sega Genesis hellfire ember sprites rising across the arena!
+    const emIm = imgs[(a.phase === 2 || a.lightsOut) ? "exe_fx_ember_1" : "exe_fx_ember_0"];
     for (const em of a.embers) {
-      const ea = 0.35 + 0.35 * Math.sin(animTime * 5 + em.ph);
-      const rgb = a.lightsOut ? "255, 42, 92" : (a.phase === 2 ? "255, 62, 82" : "255, 144, 52");
-      ctx.fillStyle = `rgba(${rgb}, ${ea * 0.26})`;
-      ctx.beginPath(); ctx.arc(em.x, em.y, em.sz * 1.9, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = `rgba(${rgb}, ${ea})`;
-      ctx.fillRect(em.x - em.sz * 0.5, em.y - em.sz * 0.5, em.sz, em.sz);
+      const ea = 0.55 + 0.40 * Math.sin(animTime * 5 + em.ph);
+      if (emIm) {
+        const es = em.sz * 3.4;
+        ctx.save();
+        ctx.globalAlpha = ea;
+        ctx.drawImage(emIm, Math.round(em.x - es / 2), Math.round(em.y - es / 2), es, es);
+        ctx.restore();
+      } else {
+        const rgb = a.lightsOut ? "255, 42, 92" : (a.phase === 2 ? "255, 62, 82" : "255, 144, 52");
+        ctx.fillStyle = `rgba(${rgb}, ${ea})`;
+        ctx.fillRect(em.x - em.sz * 0.5, em.y - em.sz * 0.5, em.sz, em.sz);
+      }
     }
 
     // Diegetic crimson laser telegraph showing rush trajectory before lunge!
@@ -3148,22 +3169,31 @@
       }
     }
 
-    // Glowing collectible HEALING GOLDEN RING in Void Ring Arena!
+    // Glowing collectible HEALING GOLDEN RING in Void Ring Arena (Sega emerald halo sprite!)
     if (a.realm === "void_ring" && a.healRing && a.healRing.active) {
       const rx = a.healRing.x;
       const ry = a.healRing.y + Math.sin(a.healRing.bob) * 5;
-      ctx.fillStyle = `rgba(82, 255, 174, ${0.10 + 0.05 * Math.sin(animTime * 6)})`;
-      ctx.fillRect(rx - 16, 0, 32, 260);
-      ctx.fillStyle = "rgba(72, 255, 158, 0.28)";
-      ctx.beginPath(); ctx.arc(rx, ry, 28 + Math.sin(animTime * 7) * 4, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(255, 224, 76, 0.96)";
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(rx, ry, 16, 0, Math.PI * 2); ctx.stroke();
+      if (imgs.exe_fx_heal_aura) {
+        ctx.save();
+        ctx.translate(rx, ry);
+        ctx.rotate(animTime * 1.4);
+        const hs = 54 + Math.sin(animTime * 7) * 4;
+        ctx.drawImage(imgs.exe_fx_heal_aura, -hs / 2, -hs / 2, hs, hs);
+        ctx.restore();
+      }
       if (imgs.hp_ring_3) ctx.drawImage(imgs.hp_ring_3, rx - 14, ry - 14, 28, 28);
     }
 
-    // Vulnerable golden halo when laughing / menacing red glow (especially in Last Life blackout!)
-    if (a.godMode && a.bstate !== "dying" && !a.bstate.startsWith("secret_")) {
+    // Vulnerable golden halo / God Mode Sega halo sprite!
+    if (a.godMode && a.bstate !== "dying" && !a.bstate.startsWith("secret_") && imgs[`exe_fx_halo_gold_${Math.floor(animTime * 10) % 2}`]) {
+      const him = imgs[`exe_fx_halo_gold_${Math.floor(animTime * 10) % 2}`];
+      const hs = 96 + Math.sin(animTime * 9) * 6;
+      ctx.save();
+      ctx.translate(a.bx, drawY - 4);
+      ctx.rotate(animTime * 0.9);
+      ctx.drawImage(him, -hs / 2, -hs / 2, hs, hs);
+      ctx.restore();
+    } else if (a.godMode && a.bstate !== "dying" && !a.bstate.startsWith("secret_")) {
       ctx.fillStyle = "rgba(255, 144, 42, 0.18)";
       ctx.beginPath(); ctx.arc(a.bx, drawY - 4, 52 + Math.sin(animTime * 9) * 6, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(255, 210, 72, 0.76)";
@@ -3498,22 +3528,43 @@
       }
     }
 
-    // Expanding blast shockwave rings (fake-life traps + spike impact!)
+    // Expanding Sega blast shockwave sprites (fake-life traps, lunge slams, spike impact!)
     for (const br of a.blastRings) {
       const ka = Math.max(0, Math.min(1, br.life / Math.max(0.01, br.maxLife)));
-      ctx.save();
-      ctx.globalAlpha = ka;
-      ctx.strokeStyle = br.col;
-      ctx.lineWidth = 3.5 * ka + 1;
-      ctx.beginPath(); ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
+      const fi = Math.min(2, Math.floor((1 - ka) * 3));
+      const isGold = /#ffe|#ffd|#fff|#32|#52/i.test(br.col || "");
+      const bim = imgs[`exe_fx_blast_${isGold ? "gold" : "red"}_${fi}`];
+      if (bim) {
+        const diam = Math.max(24, br.r * 2.2);
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ka * 1.25);
+        ctx.drawImage(bim, Math.round(br.x - diam / 2), Math.round(br.y - diam / 2), diam, diam);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalAlpha = ka;
+        ctx.strokeStyle = br.col;
+        ctx.lineWidth = 3.5 * ka + 1;
+        ctx.beginPath(); ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    // Spike impact crimson sparks
+    // Sega pixel-art spark flares
+    const spkIm = imgs[`exe_fx_spark_${a.godMode ? "gold" : "red"}_${Math.floor(animTime * 20) % 2}`];
     for (const spk of a.sparks) {
-      ctx.globalAlpha = Math.max(0, spk.life / 0.8);
-      ctx.fillStyle = "#ff2438";
-      ctx.fillRect(Math.round(spk.x), Math.round(spk.y), 3, 3);
+      const sa = Math.max(0, spk.life / 0.8);
+      if (spkIm) {
+        const ss = 9 + 5 * sa;
+        ctx.save();
+        ctx.globalAlpha = sa;
+        ctx.drawImage(spkIm, Math.round(spk.x - ss / 2), Math.round(spk.y - ss / 2), ss, ss);
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = sa;
+        ctx.fillStyle = "#ff2438";
+        ctx.fillRect(Math.round(spk.x), Math.round(spk.y), 3, 3);
+      }
     }
     ctx.globalAlpha = 1;
 

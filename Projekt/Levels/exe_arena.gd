@@ -155,6 +155,20 @@ func _ready() -> void:
 		"hero_victory_0", "hero_victory_1", "hero_taunt_0", "hero_idle_0",
 		"hero_panic_idle_0", "hero_panic_idle_1", "hero_panic_idle_2", "hero_panic_idle_3",
 		"zeike_idle_0", "zeike_idle_1", "zeike_hold", "zeike_drop", "giant_orange",
+		"exe_fx_blast_red_0", "exe_fx_blast_red_1", "exe_fx_blast_red_2",
+		"exe_fx_blast_gold_0", "exe_fx_blast_gold_1", "exe_fx_blast_gold_2",
+		"exe_fx_spark_red_0", "exe_fx_spark_red_1",
+		"exe_fx_spark_gold_0", "exe_fx_spark_gold_1",
+		"exe_fx_ember_0", "exe_fx_ember_1",
+		"exe_fx_slash_0", "exe_fx_slash_1",
+		"exe_fx_arc_red_0", "exe_fx_arc_red_1",
+		"exe_fx_arc_gold_0", "exe_fx_arc_gold_1",
+		"exe_fx_halo_gold_0", "exe_fx_halo_gold_1",
+		"exe_fx_sigil_0", "exe_fx_sigil_1",
+		"exe_fx_reticle_0", "exe_fx_reticle_1",
+		"exe_fx_beam_gold_0", "exe_fx_beam_gold_1",
+		"exe_fx_aura_laugh_0", "exe_fx_aura_laugh_1",
+		"exe_fx_crater", "exe_fx_heal_aura", "exe_fx_dawn_ring", "exe_fx_crack_overlay",
 	]:
 		var p := "res://Assets/Sprites/%s.png" % n
 		if ResourceLoader.exists(p):
@@ -1370,6 +1384,53 @@ func _draw_hero_glow() -> void:
 	hero_glow_node.draw_circle(Vector2.ZERO, 22.0, Color(0.65, 0.92, 1.0, 0.32 * a))
 
 
+func _draw_fx_rot(canvas: CanvasItem, k: String, pos: Vector2, rot: float, sc: float, shake: Vector2, mod: Color = Color.WHITE) -> void:
+	if not tex.has(k):
+		return
+	var im: Texture2D = tex[k]
+	var w: float = float(im.get_width()) * sc
+	var h: float = float(im.get_height()) * sc
+	canvas.draw_set_transform(pos + shake, rot, Vector2.ONE)
+	canvas.draw_texture_rect(im, Rect2(-w * 0.5, -h * 0.5, w, h), false, mod)
+	canvas.draw_set_transform(shake, 0.0, Vector2.ONE)
+
+
+func _draw_fx_beam(canvas: CanvasItem, p0: Vector2, p1: Vector2, width_px: float, shake: Vector2, alpha: float = 1.0) -> void:
+	var bk: String = "exe_fx_beam_gold_%d" % (int(t * 22.0) % 2)
+	if not tex.has(bk):
+		canvas.draw_line(p0, p1, Color(1.0, 0.84, 0.28, 0.90 * alpha), width_px * 0.65)
+		return
+	var im: Texture2D = tex[bk]
+	var dv: Vector2 = p1 - p0
+	var length: float = dv.length()
+	if length < 1.0:
+		return
+	canvas.draw_set_transform(p0 + shake, dv.angle() - PI * 0.5, Vector2.ONE)
+	var yy: float = 0.0
+	var th: float = 64.0
+	while yy < length:
+		var seg_h: float = minf(th, length - yy)
+		canvas.draw_texture_rect(im, Rect2(-width_px * 0.5, yy, width_px, seg_h), false, Color(1.0, 1.0, 1.0, alpha))
+		yy += th
+	canvas.draw_set_transform(shake, 0.0, Vector2.ONE)
+
+
+func _draw_fx_blast(canvas: CanvasItem, br: Dictionary, shake: Vector2) -> void:
+	var ka: float = clampf(float(br["life"]) / maxf(0.01, float(br["max_life"])), 0.0, 1.0)
+	var bc: Color = br["col"]
+	var is_gold: bool = bc.g > 0.55
+	var fi: int = clampi(int((1.0 - ka) * 3.0), 0, 2)
+	var bk: String = ("exe_fx_blast_gold_%d" if is_gold else "exe_fx_blast_red_%d") % fi
+	if tex.has(bk):
+		var im: Texture2D = tex[bk]
+		var diam: float = maxf(24.0, float(br["r"]) * 2.2)
+		var pos: Vector2 = br["p"]
+		canvas.draw_texture_rect(im, Rect2(pos.x - diam * 0.5, pos.y - diam * 0.5, diam, diam), false, Color(1.0, 1.0, 1.0, minf(1.0, ka * 1.25)))
+	else:
+		canvas.draw_arc(br["p"], float(br["r"]), 0.0, TAU, 36, Color(bc.r, bc.g, bc.b, bc.a * ka), 3.6 * ka + 1.0)
+	canvas.draw_set_transform(shake, 0.0, Vector2.ONE)
+
+
 func _draw_last_life_layer() -> void:
 	var shake := Vector2(randf_range(-shake_amt, shake_amt), randf_range(-shake_amt, shake_amt)) if shake_amt > 0.0 else Vector2.ZERO
 	dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
@@ -1504,50 +1565,31 @@ func _draw_last_life_layer() -> void:
 			var va := t * 0.9 + float(_vr) * (TAU / 12.0)
 			var vc := Color(1.0, 0.62, 0.18, 0.10) if _vr % 2 == 0 else Color(0.95, 0.14, 0.34, 0.11)
 			dark_overlay.draw_line(exe_pos, exe_pos + Vector2.RIGHT.rotated(va) * 420.0, vc, 12.0)
-		# Radiant god halo & hexagram behind Sonic.exe
-		var hr := 48.0 + sin(t * 14.0) * 6.0
-		dark_overlay.draw_circle(exe_pos, hr * 1.45, Color(1.0, 0.56, 0.14, 0.24))
-		dark_overlay.draw_arc(exe_pos, hr, 0.0, TAU, 36, Color(1.0, 0.84, 0.28, 0.88), 2.8)
-		dark_overlay.draw_arc(exe_pos, hr * 0.72, 0.0, TAU, 28, Color(1.0, 0.26, 0.42, 0.72), 1.8)
-		for _gr in range(6):
-			var ga := t * 2.8 + float(_gr) * (TAU / 6.0)
-			dark_overlay.draw_line(exe_pos + Vector2.RIGHT.rotated(ga) * (hr - 8.0), exe_pos + Vector2.RIGHT.rotated(ga) * (hr + 20.0), Color(1.0, 0.92, 0.44, 0.80), 2.2)
+		# Radiant Sega god halo & hexagram behind Sonic.exe
+		var hr: float = 48.0 + sin(t * 14.0) * 6.0
+		_draw_fx_rot(dark_overlay, "exe_fx_halo_gold_%d" % (int(t * 10.0) % 2), exe_pos, t * 0.85, 1.32 + sin(t * 9.0) * 0.08, shake, Color(1.0, 1.0, 1.0, 0.94))
 		# Vertical crimson-gold soul extraction tethers connecting hero -> Sonic.exe
 		if exe_state in ["god_exec_rise", "god_exec_sigil"]:
 			for _tr in range(3):
 				var off_x := (float(_tr) - 1.0) * 14.0
 				var mid := (god_exec_hero_pos + exe_pos) * 0.5 + Vector2(sin(t * 14.0 + float(_tr) * 2.1) * 18.0 + off_x, 0.0)
-				dark_overlay.draw_line(god_exec_hero_pos, mid, Color(1.0, 0.22, 0.36, 0.42), 3.0)
-				dark_overlay.draw_line(mid, exe_pos, Color(1.0, 0.82, 0.30, 0.52), 2.2)
-		# Arcane execution sigil circling the suspended hero
-		var sig_r := 44.0 if exe_state == "god_exec_rise" else 64.0
-		var sig_pulse := 1.0 + 0.06 * sin(t * 18.0)
-		dark_overlay.draw_circle(god_exec_hero_pos, sig_r * 0.92, Color(0.95, 0.14, 0.34, 0.16))
-		dark_overlay.draw_arc(god_exec_hero_pos, sig_r * sig_pulse, 0.0, TAU, 36, Color(1.0, 0.76, 0.24, 0.88), 2.6)
-		for _sr in range(6):
-			var sa := t * 2.6 + float(_sr) * (TAU / 6.0)
-			var sb := sa + TAU / 3.0
-			dark_overlay.draw_line(god_exec_hero_pos + Vector2.RIGHT.rotated(sa) * sig_r, god_exec_hero_pos + Vector2.RIGHT.rotated(sb) * sig_r, Color(1.0, 0.24, 0.44, 0.78), 2.0)
-			var rp := god_exec_hero_pos + Vector2.RIGHT.rotated(-sa * 1.4) * (sig_r + 9.0)
-			dark_overlay.draw_rect(Rect2(rp.x - 2.5, rp.y - 2.5, 5.0, 5.0), Color(1.0, 0.94, 0.52, 0.92))
-		# 3 converging judgment beams locking onto hero then slamming down as pillars!
+				_draw_fx_beam(dark_overlay, god_exec_hero_pos, mid, 10.0, shake, 0.48)
+				_draw_fx_beam(dark_overlay, mid, exe_pos, 10.0, shake, 0.58)
+		# Sega pixel-art execution sigil circling the suspended hero
+		var sig_sc: float = 0.96 if exe_state == "god_exec_rise" else (1.36 + 0.07 * sin(t * 18.0))
+		_draw_fx_rot(dark_overlay, "exe_fx_sigil_%d" % (int(t * 9.0) % 2), god_exec_hero_pos, -t * 1.4, sig_sc, shake, Color(1.0, 1.0, 1.0, 0.95))
+		# 3 converging judgment beams locking onto hero then slamming down as Sega pillars!
 		if exe_state in ["god_exec_sigil", "god_exec_smite"]:
 			for orig in [Vector2(288.0, 0.0), Vector2(0.0, 62.0), Vector2(576.0, 62.0)]:
 				if exe_state == "god_exec_sigil":
 					var lp := 0.45 + 0.55 * sin(t * 48.0)
-					dark_overlay.draw_line(orig, god_exec_hero_pos, Color(1.0, 0.78, 0.24, 0.32 + 0.42 * lp), 6.0)
-					dark_overlay.draw_line(orig, god_exec_hero_pos, Color(1.0, 0.98, 0.84, 0.92 * lp), 1.8)
+					_draw_fx_beam(dark_overlay, orig, god_exec_hero_pos, 10.0, shake, 0.55 + 0.35 * lp)
 				else:
-					dark_overlay.draw_line(orig, god_exec_hero_pos, Color(1.0, 0.18, 0.34, 0.55), 30.0)
-					dark_overlay.draw_line(orig, god_exec_hero_pos, Color(1.0, 0.84, 0.28, 0.92), 14.0)
-					dark_overlay.draw_line(orig, god_exec_hero_pos, Color(1.0, 1.0, 1.0, 0.98), 5.0)
-		# Floor crater glow + radial fissure cracks after smite impact
-		if exe_state in ["god_exec_smite", "god_exec_fade"]:
-			dark_overlay.draw_circle(Vector2(288.0, 248.0), 56.0, Color(1.0, 0.62, 0.18, 0.32))
-			for _fc in range(8):
-				var fx_d := -1.0 if _fc % 2 == 0 else 1.0
-				var flen := 26.0 + float(_fc) * 14.0
-				dark_overlay.draw_line(Vector2(288.0, 250.0), Vector2(288.0 + fx_d * flen, 254.0 + randf_range(-3.0, 8.0)), Color(1.0, 0.86, 0.36, 0.85), 2.0)
+					_draw_fx_beam(dark_overlay, orig, god_exec_hero_pos, 34.0, shake, 0.98)
+		# Sega pixel-art glowing crater & fracture cracks after smite impact
+		if exe_state in ["god_exec_smite", "god_exec_fade"] and tex.has("exe_fx_crater"):
+			var cr_im: Texture2D = tex["exe_fx_crater"]
+			dark_overlay.draw_texture_rect(cr_im, Rect2(288.0 - 72.0, 228.0, 144.0, 48.0), false)
 		# Floating God Sonic.exe sprite
 		var ek_name: String = "exe_twitch_%d" % (int(t * 14.0) % 3) if exe_state == "god_exec_smite" else "exe_taunt_%d" % (int(t * 16.0) % 3)
 		if tex.has(ek_name):
@@ -1562,14 +1604,16 @@ func _draw_last_life_layer() -> void:
 			var jx: float = sin(t * 42.0) * (4.0 if exe_state == "god_exec_sigil" else (1.5 if exe_state == "god_exec_rise" else 0.0))
 			var jy: float = cos(t * 36.0) * 2.0 if exe_state in ["god_exec_rise", "god_exec_sigil"] else 0.0
 			dark_overlay.draw_texture_rect(hm_g, Rect2(god_exec_hero_pos.x + jx - hm_g.get_width() * 0.5, god_exec_hero_pos.y + jy - hm_g.get_height() * 0.5, hm_g.get_width(), hm_g.get_height()), false)
-		# Expanding shockwaves & judgment sparks on top
+		# Expanding Sega shockwave sprites & golden star sparks on top
 		for br in blast_rings:
-			var ka := clampf(br["life"] / maxf(0.01, br["max_life"]), 0.0, 1.0)
-			var bc: Color = br["col"]
-			dark_overlay.draw_arc(br["p"], br["r"], 0.0, TAU, 36, Color(bc.r, bc.g, bc.b, bc.a * ka), 4.0 * ka + 1.0)
+			_draw_fx_blast(dark_overlay, br, shake)
+		var gsp_k: String = "exe_fx_spark_gold_%d" % (int(t * 18.0) % 2)
 		for sp in impact_sparks:
 			var sa := clampf(sp["life"] / 0.9, 0.0, 1.0)
-			dark_overlay.draw_rect(Rect2(sp["p"].x, sp["p"].y, 3.5, 3.5), Color(1.0, 0.86, 0.34, sa))
+			if tex.has(gsp_k):
+				var gim: Texture2D = tex[gsp_k]
+				var gsz: float = 10.0 + 6.0 * sa
+				dark_overlay.draw_texture_rect(gim, Rect2(sp["p"].x - gsz * 0.5, sp["p"].y - gsz * 0.5, gsz, gsz), false, Color(1.0, 1.0, 1.0, sa))
 		dark_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		if flash_a > 0.0:
 			dark_overlay.draw_rect(Rect2(0, 0, 576, 324), Color(1.0, 0.88, 0.52, minf(0.90, flash_a * 0.62)))
@@ -1578,34 +1622,30 @@ func _draw_last_life_layer() -> void:
 	# Special Phase 3 ("Режим Бога") Hardmode VICTORY Cutscene!
 	if exe_state.begins_with("hm_win_"):
 		dark_overlay.draw_rect(Rect2(-20, -20, 616, 364), Color(0.08, 0.04, 0.14, 0.65 if exe_state in ["hm_win_crack", "hm_win_shatter"] else 0.42))
-		# Golden sunrise light column descending onto the giant ring
+		# Golden sunrise light column + Sega dawn ring burst
 		if exe_state in ["hm_win_ascend", "hm_win_dawn"]:
-			for _dr in range(10):
-				var da := t * 0.45 + float(_dr) * (TAU / 10.0)
-				dark_overlay.draw_line(Vector2(288.0, hm_win_ring_y), Vector2(288.0, hm_win_ring_y) + Vector2.RIGHT.rotated(da) * 420.0, Color(1.0, 0.90, 0.48, 0.18), 16.0)
-			dark_overlay.draw_rect(Rect2(236.0, 0.0, 104.0, 260.0), Color(1.0, 0.92, 0.56, 0.22))
-		# Shattering Sonic.exe with jagged white-gold fracture lines
+			_draw_fx_rot(dark_overlay, "exe_fx_dawn_ring", Vector2(288.0, hm_win_ring_y), t * 0.65, 2.35 + sin(t * 6.0) * 0.14, shake, Color(1.0, 1.0, 1.0, 0.72))
+			_draw_fx_beam(dark_overlay, Vector2(288.0, 0.0), Vector2(288.0, 260.0), 84.0, shake, 0.34)
+		# Shattering Sonic.exe with Sega fracture web overlay
 		if hm_win_exe_a > 0.02 and tex.has("exe_taunt_2"):
 			var ex_im: Texture2D = tex["exe_taunt_2"]
 			var ex_w := float(ex_im.get_width()) * 1.45
 			var ex_h := float(ex_im.get_height()) * 1.45
-			dark_overlay.draw_circle(exe_pos, 48.0, Color(1.0, 0.86, 0.40, 0.34 * hm_win_exe_a))
+			_draw_fx_rot(dark_overlay, "exe_fx_halo_gold_%d" % (int(t * 12.0) % 2), exe_pos, -t * 1.2, 1.05, shake, Color(1.0, 1.0, 1.0, 0.65 * hm_win_exe_a))
 			dark_overlay.draw_texture_rect(ex_im, Rect2(exe_pos.x - ex_w * 0.5, exe_pos.y - ex_h * 0.5, ex_w, ex_h), false, Color(1.0, 0.95, 0.85, hm_win_exe_a))
 			if exe_state == "hm_win_crack":
-				for _ck in range(6):
-					var ca := float(_ck) * (TAU / 6.0) + sin(t * 24.0) * 0.18
-					dark_overlay.draw_line(exe_pos, exe_pos + Vector2.RIGHT.rotated(ca) * randf_range(24.0, 58.0), Color(1.0, 0.98, 0.84, 0.95), 2.2)
+				_draw_fx_rot(dark_overlay, "exe_fx_crack_overlay", exe_pos, sin(t * 24.0) * 0.06, 1.28, shake, Color(1.0, 1.0, 1.0, 0.96))
 		# Giant golden victory ring
 		if tex.has("hp_ring_3"):
 			var gr_im: Texture2D = tex["hp_ring_3"]
-			dark_overlay.draw_circle(Vector2(288.0, hm_win_ring_y), 32.0 + sin(t * 8.0) * 5.0, Color(1.0, 0.90, 0.40, 0.32))
+			_draw_fx_rot(dark_overlay, "exe_fx_aura_laugh_%d" % (int(t * 10.0) % 2), Vector2(288.0, hm_win_ring_y), t * 1.2, 1.08, shake, Color(1.0, 1.0, 1.0, 0.92))
 			dark_overlay.draw_texture_rect(gr_im, Rect2(266.0, hm_win_ring_y - 22.0, 44.0, 44.0), false)
 		# Golden / crimson shards
 		for sh in hm_win_shards:
 			var sl := clampf(float(sh["life"]) / maxf(0.01, float(sh["max_life"])), 0.0, 1.0)
 			var sc: Color = sh["col"]
 			var sz: Vector2 = sh["sz"]
-			dark_overlay.draw_set_transform(sh["p"], float(sh["rot"]), Vector2.ONE)
+			dark_overlay.draw_set_transform(sh["p"] + shake, float(sh["rot"]), Vector2.ONE)
 			dark_overlay.draw_rect(Rect2(-sz.x * 0.5, -sz.y * 0.5, sz.x, sz.y), Color(sc.r, sc.g, sc.b, sl))
 		if not hm_win_shards.is_empty():
 			dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
@@ -1619,18 +1659,16 @@ func _draw_last_life_layer() -> void:
 			dark_overlay.draw_rect(Rect2(0, 0, 576, 324), Color(1.0, 0.94, 0.68, minf(0.85, flash_a * 0.58)))
 		return
 
-	# Glowing ambient hellfire embers / ash rising across the battlefield!
+	# Glowing Sega Genesis hellfire ember sprites rising across the battlefield!
 	var em_p2 := exe_hp <= 3
+	var em_k: String = "exe_fx_ember_1" if (em_p2 or lights_out) else "exe_fx_ember_0"
 	for em in embers:
 		var ep: Vector2 = em["p"]
-		var esz: float = float(em["sz"])
-		var ea: float = 0.35 + 0.35 * sin(t * 5.0 + float(em["ph"]))
-		var ecol := Color(1.0, 0.24, 0.32, ea) if em_p2 else Color(1.0, 0.56, 0.20, ea * 0.85)
-		if lights_out:
-			ecol = Color(1.0, 0.16, 0.36, ea)
-		dark_overlay.draw_circle(ep, esz * 2.2, Color(ecol.r, ecol.g, ecol.b, ecol.a * 0.28))
-		dark_overlay.draw_rect(Rect2(ep.x - esz * 0.5, ep.y - esz * 0.5, esz, esz), ecol)
-		dark_overlay.draw_rect(Rect2(ep.x - esz * 0.2, ep.y - esz * 0.2, esz * 0.4, esz * 0.4), Color(1.0, 0.94, 0.82, ea * 0.7))
+		var esz: float = float(em["sz"]) * 3.4
+		var ea: float = 0.55 + 0.40 * sin(t * 5.0 + float(em["ph"]))
+		if tex.has(em_k):
+			var em_tex: Texture2D = tex[em_k]
+			dark_overlay.draw_texture_rect(em_tex, Rect2(ep.x - esz * 0.5, ep.y - esz * 0.5, esz, esz), false, Color(1.0, 1.0, 1.0, ea))
 
 	# Pulsing crimson/gold ground energy fissure line in Phase 2 & God Mode!
 	if god_mode or em_p2:
@@ -1642,80 +1680,52 @@ func _draw_last_life_layer() -> void:
 			var wy := 44.0 + float(_we) * 44.0
 			dark_overlay.draw_line(Vector2(wx, wy), Vector2(wx + 24.0, wy), Color(fc.r, fc.g, fc.b, 0.18), 1.5)
 
-	# Render God Mode crimson-gold diagonal laser beams
+	# Render God Mode crimson-gold diagonal laser beams (Sega tiled beam sprites!)
 	for bm in god_beams:
 		var bp0: Vector2 = bm["p"]
 		var bp1: Vector2 = bp0 + Vector2.RIGHT.rotated(float(bm["ang"])) * 520.0
 		if float(bm["warn"]) > 0.0:
 			var lp := 0.45 + 0.55 * sin(t * 42.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.72, 0.22, 0.26 + 0.32 * lp), 6.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.94, 0.72, 0.72 * lp), 1.5)
+			_draw_fx_beam(dark_overlay, bp0, bp1, 8.0, shake, 0.30 + 0.35 * lp)
 		else:
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.16, 0.28, 0.48), 22.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.78, 0.26, 0.90), 10.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 1.0, 1.0, 0.96), 4.0)
+			_draw_fx_beam(dark_overlay, bp0, bp1, 26.0, shake, 0.96)
 
 	# Glowing collectible HEALING GOLDEN RING in Void Ring Realm!
 	if arena_realm == "void_ring" and bool(heal_ring["active"]):
 		var rp: Vector2 = heal_ring["p"] + Vector2(0.0, sin(float(heal_ring["bob"])) * 5.0)
-		dark_overlay.draw_rect(Rect2(rp.x - 16.0, 0.0, 32.0, 260.0), Color(0.32, 1.0, 0.68, 0.10 + 0.05 * sin(t * 6.0)))
-		dark_overlay.draw_circle(rp, 28.0 + sin(t * 7.0) * 4.0, Color(0.28, 1.0, 0.62, 0.26))
-		dark_overlay.draw_arc(rp, 16.0, 0.0, TAU, 24, Color(1.0, 0.88, 0.30, 0.95), 3.0)
+		_draw_fx_rot(dark_overlay, "exe_fx_heal_aura", rp, t * 1.4, 1.15 + sin(t * 7.0) * 0.08, shake, Color(1.0, 1.0, 1.0, 0.92))
 		if tex.has("hp_ring_3"):
 			var rtex: Texture2D = tex["hp_ring_3"]
 			dark_overlay.draw_texture_rect(rtex, Rect2(rp.x - 14.0, rp.y - 14.0, 28.0, 28.0), false)
 
-	# Glowing Sonic.exe aura + diegetic combat cues on TOP of darkness layer!
+	# Glowing Sonic.exe aura + diegetic Sega sprite cues on TOP of darkness layer!
 	var draw_pos := exe_pos
 	if god_mode and exe_state != "dead" and not exe_state.begins_with("secret_") and not exe_state.begins_with("hm_win_") and not exe_state.begins_with("god_exec_"):
-		# Radiant Phase 3 GOD MODE rotating arcane rays + crimson-gold halo!
-		dark_overlay.draw_circle(draw_pos, 52.0 + sin(t * 9.0) * 6.0, Color(1.0, 0.56, 0.16, 0.18))
-		dark_overlay.draw_arc(draw_pos, 32.0 + sin(t * 10.0) * 3.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.28, 0.72), 2.0)
-		for _gr in range(6):
-			var ga := t * 2.2 + float(_gr) * (TAU / 6.0)
-			dark_overlay.draw_line(draw_pos + Vector2.RIGHT.rotated(ga) * 26.0, draw_pos + Vector2.RIGHT.rotated(ga) * 46.0, Color(1.0, 0.88, 0.36, 0.62), 2.0)
+		_draw_fx_rot(dark_overlay, "exe_fx_halo_gold_%d" % (int(t * 10.0) % 2), draw_pos, t * 0.9, 0.98 + sin(t * 9.0) * 0.06, shake, Color(1.0, 1.0, 1.0, 0.88))
 	if exe_state == "hurt":
-		# Crisp golden-white cross-slash impact burst when Sonic.exe gets hit!
-		var sl_len := 36.0 + sin(t * 40.0) * 6.0
-		dark_overlay.draw_line(draw_pos + Vector2(-sl_len, -sl_len * 0.7), draw_pos + Vector2(sl_len, sl_len * 0.7), Color(1.0, 0.96, 0.76, 0.95), 4.0)
-		dark_overlay.draw_line(draw_pos + Vector2(sl_len, -sl_len * 0.7), draw_pos + Vector2(-sl_len, sl_len * 0.7), Color(1.0, 0.96, 0.76, 0.95), 4.0)
-		dark_overlay.draw_circle(draw_pos, 38.0, Color(1.0, 0.90, 0.42, 0.28))
+		_draw_fx_rot(dark_overlay, "exe_fx_slash_%d" % (int(t * 20.0) % 2), draw_pos, 0.0, 1.28 + sin(t * 36.0) * 0.08, shake, Color.WHITE)
 	if god_mode or exe_state in ["lunge_warn", "double_lunge_warn", "stalk"]:
-		# Crackling jagged energy arcs orbiting Sonic.exe!
-		var arc_col := Color(1.0, 0.88, 0.36, 0.88) if god_mode else Color(1.0, 0.24, 0.34, 0.78)
-		for _la in range(3 if god_mode else 2):
-			var aa := randf_range(0.0, TAU)
-			var p_a := draw_pos + Vector2.RIGHT.rotated(aa) * randf_range(16.0, 26.0)
-			var p_b := draw_pos + Vector2.RIGHT.rotated(aa + randf_range(0.35, 0.85)) * randf_range(28.0, 44.0)
-			var p_m := (p_a + p_b) * 0.5 + Vector2(randf_range(-8.0, 8.0), randf_range(-8.0, 8.0))
-			dark_overlay.draw_line(p_a, p_m, arc_col, 1.8)
-			dark_overlay.draw_line(p_m, p_b, Color(1.0, 0.98, 0.90, 0.86), 1.2)
+		var ak: String = ("exe_fx_arc_gold_%d" if god_mode else "exe_fx_arc_red_%d") % (int(t * 18.0) % 2)
+		for _la in range(2 if god_mode else 1):
+			var aa: float = t * 5.2 + float(_la) * PI
+			_draw_fx_rot(dark_overlay, ak, draw_pos + Vector2.RIGHT.rotated(aa) * 24.0, aa + PI * 0.5, 0.95, shake, Color(1.0, 1.0, 1.0, 0.90))
 	if exe_state in ["lunge_warn", "double_lunge_warn"]:
-		# Diegetic crimson telegraph laser showing exact rush trajectory!
+		# Diegetic crimson telegraph beam showing exact rush trajectory!
 		var ly := draw_pos.y
 		var lx_end := 576.0 if exe_dir > 0.0 else 0.0
 		var lp := 0.45 + 0.55 * sin(t * 42.0)
 		dark_overlay.draw_line(Vector2(draw_pos.x, ly), Vector2(lx_end, ly), Color(1.0, 0.12, 0.22, 0.28 + 0.35 * lp), 10.0)
 		dark_overlay.draw_line(Vector2(draw_pos.x, ly), Vector2(lx_end, ly), Color(1.0, 0.85, 0.85, 0.72 * lp), 2.0)
 	if exe_state == "laugh":
-		# Clear diegetic vulnerability spotlight: dual pulsing golden rings + rising spark diamonds!
 		draw_pos.y += absf(sin(t * 14.0)) * -4.0
-		dark_overlay.draw_circle(draw_pos, 48.0 + sin(t * 12.0) * 6.0, Color(1.0, 0.88, 0.24, 0.16 + 0.18 * lights_alpha))
-		dark_overlay.draw_arc(draw_pos, 24.0 + sin(t * 14.0) * 5.0, 0.0, TAU, 28, Color(1.0, 0.94, 0.38, 0.96), 2.8)
-		dark_overlay.draw_arc(draw_pos, 34.0 + cos(t * 11.0) * 4.0, 0.0, TAU, 28, Color(1.0, 0.98, 0.76, 0.62), 1.6)
-		for _gs in range(6):
-			var ga := t * 4.2 + float(_gs) * (TAU / 6.0)
-			var gp := draw_pos + Vector2(cos(ga) * 30.0, sin(ga) * 24.0 - 4.0)
-			dark_overlay.draw_rect(Rect2(gp.x - 1.5, gp.y - 1.5, 3.0, 3.0), Color(1.0, 0.96, 0.62, 0.92))
+		_draw_fx_rot(dark_overlay, "exe_fx_aura_laugh_%d" % (int(t * 12.0) % 2), draw_pos, t * 1.1, 1.18 + sin(t * 14.0) * 0.06, shake, Color.WHITE)
 	elif exe_state == "grab_taunt":
 		draw_pos.y += absf(sin(t * 16.0)) * -3.5
-		dark_overlay.draw_circle(draw_pos, 44.0, Color(1.0, 0.10, 0.20, 0.28))
-		dark_overlay.draw_arc(draw_pos, 26.0, 0.0, TAU, 24, Color(1.0, 0.16, 0.24, 0.85), 2.5)
+		_draw_fx_rot(dark_overlay, "exe_fx_blast_red_%d" % (int(t * 10.0) % 2), draw_pos, t * 0.8, 1.42, shake, Color(1.0, 1.0, 1.0, 0.76))
 	elif exe_state != "dead" and exe_state != "spike_impact":
 		if lights_alpha > 0.05:
-			dark_overlay.draw_circle(draw_pos, 44.0 + sin(t * 8.0) * 4.0, Color(1.0, 0.12, 0.22, 0.24 * lights_alpha))
-			dark_overlay.draw_circle(draw_pos, 24.0, Color(1.0, 0.20, 0.30, 0.34 * lights_alpha))
-		dark_overlay.draw_arc(draw_pos, 22.0, 0.0, TAU, 24, Color(1.0, 0.18, 0.24, 0.55), 1.8)
+			dark_overlay.draw_circle(draw_pos, 44.0 + sin(t * 8.0) * 4.0, Color(1.0, 0.12, 0.22, 0.22 * lights_alpha))
+		_draw_fx_rot(dark_overlay, "exe_fx_reticle_%d" % (int(t * 8.0) % 2), draw_pos, t * 0.4, 1.06, shake, Color(1.0, 1.0, 1.0, 0.55))
 
 	var sname := "exe_idle_0"
 	match exe_state:
@@ -1761,17 +1771,14 @@ func _draw_last_life_layer() -> void:
 			var ft := Color(1.0, 0.28, 0.36, 0.92) if glitch else Color.WHITE
 			dark_overlay.draw_texture_rect(fm, Rect2(fp.x - fm.get_width() * 0.5, fp.y - fm.get_height() * 0.5, fm.get_width(), fm.get_height()), false, ft)
 
-	# Expanding blast shockwave rings (fake-life traps + spike impact!)
+	# Expanding Sega shockwave sprites (fake-life traps, lunge slams, bolt strikes, spike impact!)
 	for br in blast_rings:
-		var ka := clampf(br["life"] / maxf(0.01, br["max_life"]), 0.0, 1.0)
-		var bc: Color = br["col"]
-		dark_overlay.draw_arc(br["p"], br["r"], 0.0, TAU, 36, Color(bc.r, bc.g, bc.b, bc.a * ka), 3.6 * ka + 1.0)
+		_draw_fx_blast(dark_overlay, br, shake)
 
 	# Grabbed / Thrown / Impaled Hero drawn glowing above darkness!
 	if exe_state == "grab_fly_in":
-		# Target-lock crimson reticle around frozen hero while Sonic.exe flies in!
-		var lock_r: float = lerpf(42.0, 20.0, grab_fly_p)
-		dark_overlay.draw_arc(grab_hero_pos, lock_r, 0.0, TAU, 24, Color(1.0, 0.22, 0.30, 0.85), 2.0)
+		var ret_sc: float = lerpf(1.75, 0.88, grab_fly_p)
+		_draw_fx_rot(dark_overlay, "exe_fx_reticle_%d" % (int(t * 14.0) % 2), grab_hero_pos, t * 2.4, ret_sc, shake, Color.WHITE)
 	if exe_state in ["grab_approach", "grab_taunt", "grab_throw", "spike_impact"]:
 		var hkey := "hero_ko" if exe_state == "spike_impact" else "hero_grabbed"
 		if lights_alpha > 0.05:
@@ -1783,10 +1790,16 @@ func _draw_last_life_layer() -> void:
 			dark_overlay.draw_texture_rect(hm, Rect2(-hm.get_width() * 0.5, -hm.get_height() * 0.5, hm.get_width(), hm.get_height()), false)
 			dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
 
-	# Crimson spike impact sparks
+	# Sega pixel-art spark flares (crimson/gold)
+	var spk_k: String = ("exe_fx_spark_gold_%d" if god_mode else "exe_fx_spark_red_%d") % (int(t * 20.0) % 2)
 	for sp in impact_sparks:
 		var a := clampf(sp["life"] / 0.8, 0.0, 1.0)
-		dark_overlay.draw_rect(Rect2(sp["p"].x, sp["p"].y, 3.0, 3.0), Color(1.0, 0.16, 0.24, a))
+		if tex.has(spk_k):
+			var sim: Texture2D = tex[spk_k]
+			var ssz: float = 9.0 + 5.0 * a
+			dark_overlay.draw_texture_rect(sim, Rect2(sp["p"].x - ssz * 0.5, sp["p"].y - ssz * 0.5, ssz, ssz), false, Color(1.0, 1.0, 1.0, a))
+		else:
+			dark_overlay.draw_rect(Rect2(sp["p"].x, sp["p"].y, 3.0, 3.0), Color(1.0, 0.16, 0.24, a))
 
 	dark_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if flash_a > 0.0:
@@ -1927,15 +1940,8 @@ func _draw() -> void:
 	# VOID RING HEALING ARENA (Phase 3 Realm Shift!)
 	if arena_realm == "void_ring":
 		draw_rect(Rect2(0, 0, 576, 324), Color(0.05, 0.03, 0.12, 1.0))
-		# Giant rotating golden-crimson arcane sigil in cosmic void sky!
-		var sc := Vector2(288.0, 148.0)
-		draw_circle(sc, 118.0, Color(0.32, 0.08, 0.45, 0.22))
-		draw_arc(sc, 112.0, 0.0, TAU, 48, Color(1.0, 0.72, 0.24, 0.55), 3.0)
-		draw_arc(sc, 90.0, 0.0, TAU, 36, Color(1.0, 0.24, 0.42, 0.48), 2.0)
-		for _sr in range(6):
-			var sa := t * 0.8 + float(_sr) * (TAU / 6.0)
-			var sb := sa + TAU / 3.0
-			draw_line(sc + Vector2.RIGHT.rotated(sa) * 106.0, sc + Vector2.RIGHT.rotated(sb) * 106.0, Color(1.0, 0.76, 0.28, 0.42), 1.8)
+		# Giant rotating Sega pixel-art arcane sigil in cosmic void sky!
+		_draw_fx_rot(self, "exe_fx_sigil_%d" % (int(t * 6.0) % 2), Vector2(288.0, 148.0), t * 0.55, 2.35, shake, Color(1.0, 1.0, 1.0, 0.72))
 		# Floating golden stardust
 		for _st in range(28):
 			var sx_s := fmod(float(_st) * 73.0 + t * 14.0, 576.0)
