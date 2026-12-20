@@ -231,7 +231,8 @@
     } catch (_) {}
   }
 
-  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand"]);
+  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_finale", "gg_good_ending", "gg_bad_ending"]);
+  const NON_LOOP_BGMS = new Set(["gg_good_ending", "gg_bad_ending"]);
   const BGM_OFFSETS = { exe_last_life: 25 };
   const BGM_VOLUMES = {
     continue: 0.24,       // ~70% of prior 0.34
@@ -241,6 +242,9 @@
     gunsaw_boss: 0.11,
     gg_tough: 0.11,
     gg_last_stand: 0.12,
+    gg_finale: 0.11,
+    gg_good_ending: 0.13,
+    gg_bad_ending: 0.13,
   };
   let bgmFadeTimer = null;
 
@@ -381,7 +385,7 @@
       });
       a.load();
     } else {
-      a.loop = true;
+      a.loop = !NON_LOOP_BGMS.has(kind);
       a.play().then(() => {
         if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
       }).catch(() => {});
@@ -4064,7 +4068,7 @@
     $("devPrompt").textContent = "";
     $("devNotice").textContent = "";
     showOverlay("devRoom");
-    playBgm("menu");
+    playBgm("gg_finale");
   }
 
   function triggerDevAction(id) {
@@ -6473,10 +6477,11 @@
         toggleGGEndless();
         return;
       }
-      if (gg.phase === "cutscene") {
+      if (gg.phase === "cutscene" || gg.phase === "win_cutscene") {
         handleGunsawGauntletKey("Space");
       } else if (gg.phase === "glory_kill" && gg.gkT >= 0.45) {
-        gg.phase = gg.gkFromMenu ? "gk_menu" : "gameover";
+        if (gg.gkFromMenu) gg.phase = "gk_menu";
+        else enterGGGameover();
       } else if (gg.phase === "gk_menu") {
         for (let i = 0; i < GUNSAW_ORDER.length; i++) {
           const ci = i % 5, ri = Math.floor(i / 5);
@@ -7694,6 +7699,7 @@
       waveDelayT: 0, pendingWave: 0, pendingSpawns: [],
       lastStandUsed: false, lastStandActive: false, lastStandT: 0, lastStandStage: 0,
       toughMusicStarted: false, camZoom: 1.0, camFocusX: CAM_W / 2, camFocusY: CAM_H / 2,
+      winDlgIdx: 0, winDlgChars: 0, winWalking: false, winWalkT: 0,
       endless: false, bestWave: 1,
       enemies: [], projs: [], capsules: [], popups: [],
       particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers, speechBubbles: [],
@@ -7824,6 +7830,40 @@
     gg.projs = [];
     gg.shake = 8; gg.flashA = 0.55; gg.flashCol = "#ffe673";
     playSfx("tick", 0.72);
+  }
+
+  const GG_WIN_DIALOGUE = [
+    { who: "baron", name: "БАРОН", col: "#ffb840", txt: "Ха... даже разлом... не удержал тебя, мелкий..." },
+    { who: "roza", name: "РОЗА", col: "#ff73bf", txt: "Тишина... впервые за тысячу лет... так тепло..." },
+    { who: "experiment", name: "ЭКСПЕРИМЕНТ", col: "#f2e659", txt: "Ты... прошёл сквозь всех нас. Береги... этот мир." },
+    { who: "hero", name: "ГЕРОЙ", col: "#73f5ff", txt: "Разлом закрывается. Мне пора возвращаться домой." },
+    { who: "baron", name: "БАРОН", col: "#ffb840", txt: "Иди... там, за краем неба... ждёт твой закат." },
+    { who: "hero", name: "ГЕРОЙ", col: "#73f5ff", txt: "Покойтесь с миром... Разлом Гансо." },
+  ];
+
+  function startGGWinCutscene() {
+    gg.phase = "win_cutscene";
+    gg.winDlgIdx = 0; gg.winDlgChars = 0; gg.winWalking = false; gg.winWalkT = 0;
+    gg.projs = []; gg.enemies = [];
+    gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
+    gg.px = 148; gg.py = GG_FLOOR_Y - 16; gg.facing = 1;
+    gg.flashA = 0.65; gg.flashCol = "#ffd66b";
+    resetGGMusicFx();
+    playBgm("gg_finale");
+  }
+
+  function enterGGWin() {
+    gg.phase = "win";
+    gg.flashA = 0.75; gg.flashCol = "#ffe659";
+    ggSpawnParticles(CAM_W / 2, CAM_H * 0.45, 45, "#ffeb59", 60, 260, 140, 0.85, 3);
+    resetGGMusicFx();
+    playBgm("gg_good_ending");
+  }
+
+  function enterGGGameover() {
+    gg.phase = "gameover";
+    resetGGMusicFx();
+    playBgm("gg_bad_ending");
   }
 
   function finishGGLastStand() {
@@ -8035,7 +8075,23 @@
   function handleGunsawGauntletKey(code) {
     if (!gg) return;
     if (gg.phase === "glory_kill") {
-      if (["Escape", "Space", "Enter"].includes(code)) gg.phase = gg.gkFromMenu ? "gk_menu" : "gameover";
+      if (["Escape", "Space", "Enter"].includes(code)) {
+        if (gg.gkFromMenu) gg.phase = "gk_menu";
+        else enterGGGameover();
+      }
+      return;
+    }
+    if (gg.phase === "win_cutscene") {
+      if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
+      if (["Space", "Enter", "KeyZ", "KeyE"].includes(code)) {
+        if (gg.winWalking) { enterGGWin(); return; }
+        const txt = GG_WIN_DIALOGUE[gg.winDlgIdx].txt;
+        if (gg.winDlgChars < txt.length) gg.winDlgChars = txt.length;
+        else {
+          gg.winDlgIdx += 1; gg.winDlgChars = 0; playSfx("click", 1.05);
+          if (gg.winDlgIdx >= GG_WIN_DIALOGUE.length) { gg.winWalking = true; gg.winWalkT = 0; }
+        }
+      }
       return;
     }
     if (gg.phase === "last_stand") {
@@ -8159,6 +8215,20 @@
       }
       return;
     }
+    if (gg.phase === "win_cutscene") {
+      if (gg.winWalking) {
+        gg.winWalkT += dt;
+        if (gg.winWalkT >= 4.4) enterGGWin();
+      } else {
+        const wtxt = GG_WIN_DIALOGUE[gg.winDlgIdx].txt;
+        const wprev = Math.floor(gg.winDlgChars);
+        gg.winDlgChars = Math.min(wtxt.length, gg.winDlgChars + dt * 32);
+        if (Math.floor(gg.winDlgChars) > wprev && Math.floor(gg.winDlgChars) % 3 === 0) {
+          playSfx("text_blip", GG_WIN_DIALOGUE[gg.winDlgIdx].who === "hero" ? 1.05 : 0.80);
+        }
+      }
+      return;
+    }
     if (gg.phase === "glory_kill") {
       gg.gkT += dt;
       if (gg.gkSfxStage === 0 && gg.gkT >= 0.72) {
@@ -8173,7 +8243,10 @@
         gg.gkSfxStage = 4;
         playSfx("text_blip", ["leapy", "crystal", "chompy", "velvet"].includes(gg.gkSpecies) ? 1.25 : 0.82);
       }
-      if (gg.gkT >= 3.85) gg.phase = gg.gkFromMenu ? "gk_menu" : "gameover";
+      if (gg.gkT >= 3.85) {
+        if (gg.gkFromMenu) gg.phase = "gk_menu";
+        else enterGGGameover();
+      }
       return;
     }
     if (gg.phase === "last_stand") {
@@ -8412,11 +8485,7 @@
     } else if (alive === 0) {
       gg.enemies = [];
       if (gg.waveNum < GG_TOTAL_WAVES || gg.endless) queueGGWave(gg.waveNum + 1, 2.5);
-      else {
-        gg.phase = "win"; gg.flashA = 0.9; gg.flashCol = "#ffeb40";
-        ggSpawnParticles(gg.px, gg.py, 45, "#ffeb59", 60, 260, 140, 0.85, 3);
-        playSfx("victory", 1.0); playBgm("ending_true");
-      }
+      else startGGWinCutscene();
     }
   }
 
@@ -8946,6 +9015,74 @@
       renderGGGloryKill();
       if (gg.flashA > 0.01) { ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1; }
       ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    if (gg.phase === "win_cutscene") {
+      ctx.restore(); // unzoom to clean screen coordinates
+      ctx.filter = "none";
+      const bands = ["#1c0a29", "#47143d", "#8c2938", "#d1572e", "#f5993d", "#ffdb7a"];
+      const bh = GG_FLOOR_Y / bands.length;
+      bands.forEach((col, bi) => { ctx.fillStyle = col; ctx.fillRect(0, bi * bh, CAM_W, bh + 1); });
+      const wp = gg.winWalking ? Math.min(1, gg.winWalkT / 4.4) : 0;
+      const sunX = 452, sunY = GG_FLOOR_Y - 38 + wp * 26;
+      ctx.fillStyle = "rgba(255,168,61,0.18)"; ctx.beginPath(); ctx.arc(sunX, sunY, 118 + Math.sin(gg.t * 1.6) * 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,199,87,0.30)"; ctx.beginPath(); ctx.arc(sunX, sunY, 84 + Math.sin(gg.t * 2.1) * 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,230,143,0.86)"; ctx.beginPath(); ctx.arc(sunX, sunY, 58, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,250,204,0.95)"; ctx.beginPath(); ctx.arc(sunX, sunY, 46, 0, Math.PI * 2); ctx.fill();
+      drawGGParallax("gg_bg_far", -gg.t * 1.4 - wp * 18, GG_FLOOR_Y - 38, 0.62, 0.65);
+      drawGGParallax("gg_bg_mid", -gg.t * 2.6 - wp * 34, GG_FLOOR_Y + 2, 0.68, 0.78);
+      drawGGParallax("gg_bg_near", -wp * 54, GG_FLOOR_Y + 2, 0.56, 0.90);
+      for (const em of gg.embers) {
+        ctx.fillStyle = `rgba(255,219,107,${Math.max(0, Math.min(1, 0.45 + 0.35 * Math.sin(gg.t * 3 + em.x)))})`;
+        ctx.fillRect(em.x, em.y, 2.2, 2.2);
+      }
+      const fTop = imgs["gg_tile_floor_top"];
+      if (fTop && fTop.width) { for (let fx = 0; fx < CAM_W; fx += 50) ctx.drawImage(fTop, fx, GG_FLOOR_Y, 50, 50); }
+      else { ctx.fillStyle = "#240f14"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, CAM_H - GG_FLOOR_Y); }
+      ctx.fillStyle = "rgba(255,140,66,0.22)"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, CAM_H - GG_FLOOR_Y);
+      ctx.fillStyle = "rgba(255,209,102,0.88)"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, 3);
+      const curWho = gg.winWalking ? "" : GG_WIN_DIALOGUE[gg.winDlgIdx].who;
+      for (const [fid, fx] of [["baron", 318], ["roza", 374], ["experiment", 424]]) {
+        const fim = imgs[`gunsaw_${fid}_death`] || imgs[`gunsaw_${fid}`];
+        drawGGSpr(fim, fx, GG_FLOOR_Y - 11, true, 1.0, curWho === fid ? 0.96 : 0.62);
+      }
+      let hx = 152, hy = GG_FLOOR_Y - 16, hSc = 1.1, hKey = `idle_${Math.floor(gg.t * 3) % 2}`, hA = 1.0;
+      if (gg.winWalking) {
+        hx = 152 + (452 - 152) * wp; hy = (GG_FLOOR_Y - 16) + 4 * wp;
+        hSc = 1.1 + (0.42 - 1.1) * wp; hKey = `run_${Math.floor(gg.t * 7.5) % 4}`;
+        hA = Math.max(0, Math.min(1, 1 - Math.max(0, (wp - 0.68) / 0.32)));
+      }
+      drawGGSpr(ggHeroImg(hKey), hx, hy, false, hSc, hA);
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, CAM_W, 38);
+      if (gg.winWalking) {
+        ctx.fillRect(0, CAM_H - 44, CAM_W, 44);
+        ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,224,143,0.85)"; ctx.font = "9px monospace";
+        ctx.fillText("Конец...  •  SPACE / клик — итоги", CAM_W / 2, CAM_H - 18);
+        if (wp > 0.60) {
+          ctx.fillStyle = `rgba(255,209,107,${((wp - 0.60) / 0.40) * 0.90})`;
+          ctx.fillRect(0, 0, CAM_W, CAM_H);
+        }
+      } else {
+        ctx.fillRect(0, CAM_H - 102, CAM_W, 102);
+        const d = GG_WIN_DIALOGUE[gg.winDlgIdx];
+        ctx.fillStyle = "rgba(20,10,13,0.95)"; ctx.fillRect(44, CAM_H - 90, CAM_W - 88, 76);
+        ctx.strokeStyle = d.col; ctx.lineWidth = 2; ctx.strokeRect(44, CAM_H - 90, CAM_W - 88, 76);
+        const pImg = d.who === "hero" ? ggHeroImg("idle_0") : (imgs[`gunsaw_${d.who}_death`] || imgs[`gunsaw_${d.who}_alert`]);
+        drawGGSpr(pImg, 82, CAM_H - 52, d.who !== "hero", 1.9);
+        ctx.textAlign = "left"; ctx.fillStyle = d.col; ctx.font = "bold 12px monospace"; ctx.fillText(d.name, 124, CAM_H - 68);
+        ctx.fillStyle = "#fff"; ctx.font = "9px monospace";
+        const sub = d.txt.slice(0, Math.floor(gg.winDlgChars));
+        let line = "", ly = CAM_H - 50;
+        for (const w of sub.split(" ")) {
+          if ((line + w).length > 52) { ctx.fillText(line, 124, ly); line = w + " "; ly += 12; }
+          else line += w + " ";
+        }
+        ctx.fillText(line, 124, ly);
+        ctx.fillStyle = "#f5dbad"; ctx.font = "7px monospace"; ctx.fillText("SPACE / клик — далее   •   ESC — выход", 340, CAM_H - 20);
+      }
+      if (gg.flashA > 0.01) { ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1; }
       ctx.restore();
       return;
     }

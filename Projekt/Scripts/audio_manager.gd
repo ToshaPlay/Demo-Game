@@ -16,7 +16,11 @@ const BGM_VOLUME_DB := {
 	"gunsaw_boss": -20.5,
 	"gg_tough": -20.5,
 	"gg_last_stand": -20.0,
+	"gg_finale": -20.5,
+	"gg_good_ending": -19.5,
+	"gg_bad_ending": -19.5,
 }
+const BGM_NO_LOOP := ["gg_good_ending", "gg_bad_ending"]
 const DEFAULT_BGM_DB := -12.6 # ~70% linear amplitude of previous -9.5 dB
 
 const SFX_NAMES := [
@@ -43,7 +47,7 @@ const BGM_LOOP_OFFSETS := {
 const BGM_NAMES := [
 	"menu", "main", "intro", "level1", "level2", "level3", "level4",
 	"boss", "boss_fail", "continue", "gameover", "ending_good", "ending_true",
-	"exe_boss", "exe_fail", "exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand",
+	"exe_boss", "exe_fail", "exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_finale", "gg_good_ending", "gg_bad_ending",
 ]
 
 
@@ -74,7 +78,7 @@ func _ready() -> void:
 				stream.loop_begin = 0
 				stream.loop_end = int(stream.get_length() * stream.mix_rate)
 			elif stream is AudioStreamMP3:
-				stream.loop = true
+				stream.loop = not (bname in BGM_NO_LOOP)
 				if BGM_LOOP_OFFSETS.has(bname):
 					stream.loop_offset = float(BGM_LOOP_OFFSETS[bname])
 			bgm_streams[bname] = stream

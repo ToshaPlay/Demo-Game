@@ -33,7 +33,7 @@ func _ready() -> void:
 	GameManager.is_game_over = false
 	GameManager.level_finished = false
 	GameManager.boss_active = false
-	AudioManager.play_bgm("menu")
+	AudioManager.play_bgm("gg_finale")
 	if hero and hero.has_method("configure_camera"):
 		hero.configure_camera(576, 324)
 	for pd in PEDESTALS:

@@ -261,6 +261,16 @@ var endless_mode := false
 var best_wave := 1
 var rng := RandomNumberGenerator.new()
 
+# Victory sunset cutscene dialogue
+const WIN_DIALOGUE := [
+	{"who": "baron", "name": "БАРОН", "col": Color(1.0, 0.72, 0.25), "txt": "Ха... даже разлом... не удержал тебя, мелкий..."},
+	{"who": "roza", "name": "РОЗА", "col": Color(1.0, 0.45, 0.75), "txt": "Тишина... впервые за тысячу лет... так тепло..."},
+	{"who": "experiment", "name": "ЭКСПЕРИМЕНТ", "col": Color(0.95, 0.90, 0.35), "txt": "Ты... прошёл сквозь всех нас. Береги... этот мир."},
+	{"who": "hero", "name": "ГЕРОЙ", "col": Color(0.45, 0.96, 1.0), "txt": "Разлом закрывается. Мне пора возвращаться домой."},
+	{"who": "baron", "name": "БАРОН", "col": Color(1.0, 0.72, 0.25), "txt": "Иди... там, за краем неба... ждёт твой закат."},
+	{"who": "hero", "name": "ГЕРОЙ", "col": Color(0.45, 0.96, 1.0), "txt": "Покойтесь с миром... Разлом Гансо."},
+]
+
 # Last Stand (Holy Orange resurrection) & dynamic music state
 var last_stand_used := false
 var last_stand_active := false
@@ -269,6 +279,12 @@ var last_stand_stage := 0
 var tough_music_started := false
 var cam_zoom := 1.0
 var cam_focus := Vector2(W * 0.5, H * 0.5)
+
+# Victory sunset cutscene state
+var win_dlg_idx := 0
+var win_dlg_chars := 0.0
+var win_walking := false
+var win_walk_t := 0.0
 
 # Entities & VFX
 var enemies: Array = []
@@ -512,8 +528,13 @@ func _input(event: InputEvent) -> void:
 				return
 		if phase == "cutscene":
 			_advance_dialogue()
+		elif phase == "win_cutscene":
+			_advance_win_dialogue()
 		elif phase == "glory_kill" and gk_t >= 0.45:
-			phase = "gk_menu" if gk_from_menu else "gameover"
+			if gk_from_menu:
+				phase = "gk_menu"
+			else:
+				_enter_gameover()
 		elif phase == "gk_menu":
 			_click_gk_menu(mp)
 		return
@@ -530,7 +551,17 @@ func _input(event: InputEvent) -> void:
 
 	if phase == "glory_kill":
 		if is_esc or k == KEY_SPACE or k == KEY_ENTER:
-			phase = "gk_menu" if gk_from_menu else "gameover"
+			if gk_from_menu:
+				phase = "gk_menu"
+			else:
+				_enter_gameover()
+		return
+
+	if phase == "win_cutscene":
+		if is_esc:
+			_exit_gauntlet()
+		elif k == KEY_SPACE or k == KEY_ENTER or k == KEY_Z or k == KEY_E:
+			_advance_win_dialogue()
 		return
 
 	if phase == "last_stand":
@@ -655,6 +686,56 @@ func _advance_dialogue() -> void:
 		AudioManager.play_sfx("click", 1.05)
 		if dlg_idx >= DIALOGUE.size():
 			_start_fight()
+
+
+func _start_win_cutscene() -> void:
+	phase = "win_cutscene"
+	win_dlg_idx = 0
+	win_dlg_chars = 0.0
+	win_walking = false
+	win_walk_t = 0.0
+	projs.clear()
+	enemies.clear()
+	cam_zoom = 1.0
+	cam_focus = Vector2(W * 0.5, H * 0.5)
+	px = 148.0
+	py = FLOOR_Y - 16.0
+	facing = 1.0
+	flash_a = 0.65
+	flash_col = Color(1.0, 0.84, 0.42)
+	AudioManager.reset_bgm_fx()
+	AudioManager.play_bgm("gg_finale")
+
+
+func _enter_win() -> void:
+	phase = "win"
+	flash_a = 0.75
+	flash_col = Color(1.0, 0.90, 0.35)
+	_spawn_particles(Vector2(W * 0.5, H * 0.45), 45, Color(1.0, 0.92, 0.35), 60.0, 260.0, 140.0, 0.85, 3.0)
+	AudioManager.reset_bgm_fx()
+	AudioManager.play_bgm("gg_good_ending")
+
+
+func _enter_gameover() -> void:
+	phase = "gameover"
+	AudioManager.reset_bgm_fx()
+	AudioManager.play_bgm("gg_bad_ending")
+
+
+func _advance_win_dialogue() -> void:
+	if win_walking:
+		_enter_win()
+		return
+	var txt: String = String(WIN_DIALOGUE[win_dlg_idx]["txt"])
+	if win_dlg_chars < txt.length():
+		win_dlg_chars = txt.length()
+	else:
+		win_dlg_idx += 1
+		win_dlg_chars = 0.0
+		AudioManager.play_sfx("click", 1.05)
+		if win_dlg_idx >= WIN_DIALOGUE.size():
+			win_walking = true
+			win_walk_t = 0.0
 
 
 func _click_gk_menu(mp: Vector2) -> void:
@@ -924,6 +1005,21 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
+	if phase == "win_cutscene":
+		if win_walking:
+			win_walk_t += dt
+			if win_walk_t >= 4.4:
+				_enter_win()
+		else:
+			var wtxt: String = String(WIN_DIALOGUE[win_dlg_idx]["txt"])
+			var wprev: int = int(win_dlg_chars)
+			win_dlg_chars = minf(wtxt.length(), win_dlg_chars + dt * 32.0)
+			if int(win_dlg_chars) > wprev and int(win_dlg_chars) % 3 == 0:
+				var ww: String = String(WIN_DIALOGUE[win_dlg_idx]["who"])
+				AudioManager.play_sfx("text_blip", 1.05 if ww == "hero" else 0.80)
+		queue_redraw()
+		return
+
 	if phase == "glory_kill":
 		gk_t += dt
 		if gk_sfx_stage == 0 and gk_t >= 0.72:
@@ -944,7 +1040,10 @@ func _process(delta: float) -> void:
 			gk_sfx_stage = 4
 			AudioManager.play_sfx("text_blip", 1.25 if gk_species in ["leapy", "crystal", "chompy", "velvet"] else 0.82)
 		if gk_t >= 3.85:
-			phase = "gk_menu" if gk_from_menu else "gameover"
+			if gk_from_menu:
+				phase = "gk_menu"
+			else:
+				_enter_gameover()
 		queue_redraw()
 		return
 
@@ -1051,12 +1150,7 @@ func _process(delta: float) -> void:
 			enemies.clear()
 			_queue_wave(wave_num + 1, 2.5)
 		else:
-			phase = "win"
-			flash_a = 0.9
-			flash_col = Color(1.0, 0.90, 0.25)
-			_spawn_particles(Vector2(px, py), 45, Color(1.0, 0.92, 0.35), 60.0, 260.0, 140.0, 0.85, 3.0)
-			AudioManager.play_sfx("victory", 1.0)
-			AudioManager.play_bgm("ending_true")
+			_start_win_cutscene()
 	queue_redraw()
 
 
@@ -1878,6 +1972,14 @@ func _draw() -> void:
 			draw_rect(Rect2(0, 0, W, H), Color(flash_col.r, flash_col.g, flash_col.b, flash_a))
 		return
 
+	if phase == "win_cutscene":
+		_cur_off = _view_off
+		draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
+		_draw_win_cutscene(font)
+		if flash_a > 0.01:
+			draw_rect(Rect2(0, 0, W, H), Color(flash_col.r, flash_col.g, flash_col.b, flash_a))
+		return
+
 	# Afterimages
 	for af in afterimages:
 		var k: String = af["key"]
@@ -2279,6 +2381,107 @@ func _draw_cutscene(font: Font) -> void:
 	var shown: String = String(d["txt"]).substr(0, int(dlg_chars))
 	draw_multiline_string(font, Vector2(124, H - 50), shown, HORIZONTAL_ALIGNMENT_LEFT, 384, 9, -1, Color.WHITE)
 	draw_string(font, Vector2(315, H - 20), "SPACE / клик — далее  •  ESC — выход", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(0.75, 0.80, 0.92))
+
+
+func _draw_win_cutscene(font: Font) -> void:
+	# Warm crimson -> amber -> gold sunset gradient sky
+	var bands := [
+		Color(0.11, 0.04, 0.16),
+		Color(0.28, 0.08, 0.24),
+		Color(0.55, 0.16, 0.22),
+		Color(0.82, 0.34, 0.18),
+		Color(0.96, 0.60, 0.24),
+		Color(1.0, 0.86, 0.48),
+	]
+	var bh: float = FLOOR_Y / float(bands.size())
+	for bi in range(bands.size()):
+		draw_rect(Rect2(0.0, float(bi) * bh, W, bh + 1.0), bands[bi])
+
+	# Giant glowing setting sun resting on the horizon!
+	var wp: float = clampf(win_walk_t / 4.4, 0.0, 1.0) if win_walking else 0.0
+	var sun_pos: Vector2 = Vector2(452.0, FLOOR_Y - 38.0 + wp * 26.0)
+	draw_circle(sun_pos, 118.0 + sin(t * 1.6) * 5.0, Color(1.0, 0.66, 0.24, 0.18))
+	draw_circle(sun_pos, 84.0 + sin(t * 2.1) * 4.0, Color(1.0, 0.78, 0.34, 0.30))
+	draw_circle(sun_pos, 58.0, Color(1.0, 0.90, 0.56, 0.86))
+	draw_circle(sun_pos, 46.0, Color(1.0, 0.98, 0.80, 0.95))
+
+	# Gunsaw parallax ridges silhouetted against the warm sunset
+	_draw_parallax_layer("gg_bg_far", -t * 1.4 - wp * 18.0, FLOOR_Y - 38.0, 0.62, Color(0.38, 0.16, 0.22, 0.72))
+	_draw_parallax_layer("gg_bg_mid", -t * 2.6 - wp * 34.0, FLOOR_Y + 2.0, 0.68, Color(0.24, 0.10, 0.16, 0.84))
+	_draw_parallax_layer("gg_bg_near", -wp * 54.0, FLOOR_Y + 2.0, 0.56, Color(0.14, 0.06, 0.10, 0.92))
+
+	# Warm drifting sunset embers
+	for em in embers:
+		var ec: Color = Color(1.0, 0.86, 0.42, clampf(0.45 + 0.35 * sin(t * 3.0 + float(em["x"])), 0.0, 1.0))
+		draw_rect(Rect2(float(em["x"]), float(em["y"]), 2.2, 2.2), ec)
+
+	# Tiled floor bathed in golden sunset tint
+	if env_tex.has("gg_tile_floor_top"):
+		var ftop: Texture2D = env_tex["gg_tile_floor_top"]
+		var fx: float = 0.0
+		while fx < W:
+			draw_texture_rect(ftop, Rect2(fx, FLOOR_Y, 50.0, 50.0), false, Color(0.95, 0.62, 0.44))
+			fx += 50.0
+	else:
+		draw_rect(Rect2(0, FLOOR_Y, W, H - FLOOR_Y), Color(0.14, 0.06, 0.08))
+	draw_rect(Rect2(0, FLOOR_Y, W, 3.0), Color(1.0, 0.82, 0.40, 0.88))
+
+	# Fallen defeated enemies exchanging their final words
+	var fallen: Array = [
+		{"id": "baron", "x": 318.0},
+		{"id": "roza", "x": 374.0},
+		{"id": "experiment", "x": 424.0},
+	]
+	var cur_who: String = "" if win_walking else String(WIN_DIALOGUE[win_dlg_idx]["who"])
+	for fo_raw in fallen:
+		var fo: Dictionary = fo_raw
+		var fid: String = String(fo["id"])
+		var ftex_d: Dictionary = gs_tex.get(fid, {})
+		var ftex: Texture2D = ftex_d.get("death", ftex_d.get("idle", null))
+		if ftex != null:
+			var f_a: float = 0.96 if cur_who == fid else 0.72
+			var f_col: Color = Color(1.12, 0.90, 0.72, f_a) if cur_who == fid else Color(0.68, 0.44, 0.36, f_a)
+			_draw_spr(ftex, Vector2(float(fo["x"]), FLOOR_Y - 11.0), true, 1.0, f_col)
+
+	# Hero standing during farewell dialogue -> walking into the glowing sunset!
+	var hx: float = 152.0
+	var hy: float = FLOOR_Y - 16.0
+	var h_sc: float = 1.1
+	var h_key: String = "idle_0" if int(t * 3.0) % 2 == 0 else "idle_1"
+	var h_alpha: float = 1.0
+	if win_walking:
+		hx = lerpf(152.0, 452.0, wp)
+		hy = lerpf(FLOOR_Y - 16.0, FLOOR_Y - 12.0, wp)
+		h_sc = lerpf(1.1, 0.42, wp)
+		h_key = "run_%d" % (int(t * 7.5) % 4)
+		h_alpha = clampf(1.0 - maxf(0.0, (wp - 0.68) / 0.32), 0.0, 1.0)
+	if hero_tex.has(h_key):
+		var h_tint: Color = Color(1.0, 0.88, 0.68, h_alpha).lerp(Color(1.0, 0.96, 0.78, h_alpha), wp)
+		_draw_spr(hero_tex[h_key], Vector2(hx, hy), false, h_sc, h_tint)
+
+	# Cinema letterbox bars
+	draw_rect(Rect2(0, 0, W, 38), Color.BLACK)
+	if win_walking:
+		draw_rect(Rect2(0, H - 44, W, 44), Color.BLACK)
+		draw_string(font, Vector2(0, H - 18), "Конец...  •  SPACE / клик — итоги", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.88, 0.56, 0.82))
+		# Soft golden sunset fade-out near end of walk
+		if wp > 0.60:
+			var fa: float = clampf((wp - 0.60) / 0.40, 0.0, 1.0)
+			draw_rect(Rect2(0, 0, W, H), Color(1.0, 0.82, 0.42, fa * 0.90))
+	else:
+		draw_rect(Rect2(0, H - 102, W, 102), Color.BLACK)
+		var d: Dictionary = WIN_DIALOGUE[win_dlg_idx]
+		var box: Rect2 = Rect2(44, H - 90, W - 88, 76)
+		draw_rect(box, Color(0.08, 0.04, 0.05, 0.94))
+		draw_rect(box, d["col"], false, 2.0)
+		var dw: String = String(d["who"])
+		var ptex: Texture2D = hero_tex.get("idle_0", null) if dw == "hero" else gs_tex.get(dw, {}).get("death", gs_tex.get(dw, {}).get("alert", null))
+		if ptex != null:
+			_draw_spr(ptex, Vector2(82, H - 52), dw != "hero", 1.9, Color.WHITE)
+		draw_string(font, Vector2(124, H - 70), d["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, d["col"])
+		var shown: String = String(d["txt"]).substr(0, int(win_dlg_chars))
+		draw_multiline_string(font, Vector2(124, H - 50), shown, HORIZONTAL_ALIGNMENT_LEFT, 384, 9, -1, Color.WHITE)
+		draw_string(font, Vector2(315, H - 20), "SPACE / клик — далее  •  ESC — выход", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(0.96, 0.86, 0.68))
 
 
 func _draw_glory_kill(font: Font) -> void:
