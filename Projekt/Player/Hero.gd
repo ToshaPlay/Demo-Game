@@ -224,7 +224,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Jump buffer (+ Crouch + Jump => DROPKICK, max 1 per airtime until touching ground!)
-	var holding_down := Input.is_action_pressed("ui_down") or Input.is_key_pressed(KEY_S)
+	var holding_down: bool = Input.is_action_pressed("ui_down") or Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_S)
 	if Input.is_action_just_pressed("jump") and not controls_locked:
 		if holding_down and dropkick_cd <= 0.0 and not dropkick_used_in_air and hurt_timer <= 0.0:
 			dropkick_timer = 0.28
@@ -279,7 +279,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, direction * speed, accel * delta)
 		anim.flip_h = direction < 0.0
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, decel * delta)
+		var stop_decel := decel * 1.45 if (holding_down and on_floor) else decel
+		velocity.x = move_toward(velocity.x, 0.0, stop_decel * delta)
 
 	move_and_slide()
 
@@ -329,7 +330,7 @@ func _update_animation(on_floor: bool) -> void:
 	elif skid_timer > 0.0:
 		anim.position.x = 0.0
 		anim.play("skid")
-	elif Input.is_action_pressed("ui_down") and absf(velocity.x) < 25.0 and not controls_locked:
+	elif (Input.is_action_pressed("ui_down") or Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_S)) and absf(velocity.x) < 48.0 and not controls_locked:
 		anim.position.x = 0.0
 		anim.play("crouch")
 	elif absf(velocity.x) > 12.0:
@@ -393,7 +394,10 @@ func apply_damage(source_x: float, knock_up: float = -220.0, cause: String = "en
 	var zero_health := GameManager.take_health_damage(cause)
 	add_shake(5.5)
 	if zero_health:
-		start_defeat_animation(cause, source_x)
+		if GameManager.exe_arena_active and GameManager.lives <= 1:
+			start_defeat_animation("exe_freeze", source_x)
+		else:
+			start_defeat_animation(cause, source_x)
 	else:
 		AudioManager.play_sfx("hurt")
 		invuln_timer = 1.35
@@ -420,6 +424,16 @@ func start_defeat_animation(cause: String, source_x: float) -> void:
 	anim.modulate = Color.WHITE
 	anim.play("hurt")
 	match cause:
+		"exe_freeze":
+			velocity = Vector2.ZERO
+			death_vel = Vector2.ZERO
+			anim.rotation = 0.0
+			anim.scale = Vector2.ONE
+			anim.position = Vector2(0, -5)
+			anim.modulate = Color(1.0, 0.88, 0.90, 1.0)
+			anim.pause()
+			GameManager.exe_defeat_grab_pending = true
+			_spawn_dust(global_position, Color(1.0, 0.22, 0.30, 0.9), 10)
 		"fall":
 			AudioManager.play_sfx("death_fall")
 			death_vel = Vector2(0.0, 260.0)
@@ -438,6 +452,11 @@ func start_defeat_animation(cause: String, source_x: float) -> void:
 func _process_death_animation(delta: float) -> void:
 	death_timer += delta
 	match death_cause:
+		"exe_freeze":
+			# Frozen right where we stood while Sonic.exe flies in to grab us!
+			velocity = Vector2.ZERO
+			anim.position.x = sin(death_timer * 52.0) * 1.1 if death_timer < 0.28 else 0.0
+			return
 		"fall":
 			# Tumble downward fast with spin
 			global_position.y += death_vel.y * delta

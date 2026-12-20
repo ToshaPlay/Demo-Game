@@ -26,6 +26,8 @@ var god_mode: bool = false
 var arena_realm: String = "main" # main | void_ring
 var realm_timer: float = 0.0
 var god_beams: Array[Dictionary] = [] # p, ang, warn, life
+var god_mist: Array[Dictionary] = [] # p, v, sz, rot, rv, life, max_life, f
+var god_mist_cd: float = 0.0
 var god_fire_t: float = 0.0
 var god_wave_i: int = 0
 var heal_ring: Dictionary = {"active": false, "p": Vector2(288.0, 126.0), "bob": 0.0}
@@ -37,12 +39,15 @@ var hm_win_exe_a: float = 1.0
 var hm_win_hero_pos: Vector2 = Vector2(156.0, 240.0)
 var hm_win_shards: Array[Dictionary] = []
 var hm_win_fx_t: float = 0.0
-# appear | chase | lunge_warn | lunge | double_lunge_warn | double_lunge | ring_barrage | storm | god_* | laugh | hurt | dead | grab_* | spike_impact | god_exec_* | hm_win_*
+# appear | chase | stalk | feint_blink | lunge_warn | lunge | double_lunge_warn | double_lunge | ring_barrage | storm | god_* | laugh | hurt | dead | grab_fly_in | grab_* | spike_impact | god_exec_* | hm_win_*
 var exe_state: String = "appear"
 var state_t: float = 1.0
 var cycle: int = 0
 var dash_left: int = 0
 var hit_invuln: float = 0.0
+var last_attack: String = ""
+var stalk_bolt_cd: float = 0.0
+var feint_next: String = ""
 var t: float = 0.0
 var popup_t: float = 0.0
 var shockwaves: Array[Vector2] = [] # x, vx
@@ -51,6 +56,11 @@ var orbs: Array[Dictionary] = [] # p, v, life
 var afterimages: Array[Dictionary] = [] # p, dir, sname, a
 var flash_a: float = 0.0
 var grab_hero_pos: Vector2 = Vector2.ZERO
+var grab_exe_start: Vector2 = Vector2.ZERO
+var grab_fly_p: float = 0.0
+var grab_fly_dur: float = 0.44
+var grab_taunt_base: Vector2 = Vector2.ZERO
+var throw_sfx_played: bool = false
 var throw_start: Vector2 = Vector2.ZERO
 var throw_p: float = 0.0
 var shake_amt: float = 0.0
@@ -92,6 +102,10 @@ func _ready() -> void:
 	GameManager.is_game_over = false
 	GameManager.level_finished = false
 	GameManager.exe_defeat_grab_pending = false
+	throw_sfx_played = false
+	last_attack = ""
+	feint_next = ""
+	stalk_bolt_cd = 0.0
 	GameManager.health = GameManager.MAX_HEALTH
 	GameManager.lives = GameManager.debug_lives_override if GameManager.debug_lives_override > 0 else maxi(GameManager.lives, GameManager.START_LIVES)
 	GameManager.respawn_pos = Vector2(96.0, 232.0)
@@ -143,6 +157,21 @@ func _ready() -> void:
 		"hero_victory_0", "hero_victory_1", "hero_taunt_0", "hero_idle_0",
 		"hero_panic_idle_0", "hero_panic_idle_1", "hero_panic_idle_2", "hero_panic_idle_3",
 		"zeike_idle_0", "zeike_idle_1", "zeike_hold", "zeike_drop", "giant_orange",
+		"exe_fx_blast_red_0", "exe_fx_blast_red_1", "exe_fx_blast_red_2",
+		"exe_fx_blast_gold_0", "exe_fx_blast_gold_1", "exe_fx_blast_gold_2",
+		"exe_fx_spark_red_0", "exe_fx_spark_red_1",
+		"exe_fx_spark_gold_0", "exe_fx_spark_gold_1",
+		"exe_fx_ember_0", "exe_fx_ember_1",
+		"exe_fx_slash_0", "exe_fx_slash_1",
+		"exe_fx_arc_red_0", "exe_fx_arc_red_1",
+		"exe_fx_arc_gold_0", "exe_fx_arc_gold_1",
+		"exe_fx_halo_gold_0", "exe_fx_halo_gold_1",
+		"exe_fx_sigil_0", "exe_fx_sigil_1",
+		"exe_fx_reticle_0", "exe_fx_reticle_1",
+		"exe_fx_beam_gold_0", "exe_fx_beam_gold_1",
+		"exe_fx_aura_laugh_0", "exe_fx_aura_laugh_1",
+		"exe_fx_crater", "exe_fx_heal_aura", "exe_fx_dawn_ring", "exe_fx_crack_overlay",
+		"exe_fx_mist_0", "exe_fx_mist_1", "exe_fx_mist_2",
 	]:
 		var p := "res://Assets/Sprites/%s.png" % n
 		if ResourceLoader.exists(p):
@@ -198,12 +227,19 @@ func _ready() -> void:
 
 func _start_grab_sequence() -> void:
 	GameManager.exe_defeat_grab_pending = false
+	GameManager.is_dying = false
+	GameManager.health = 0
+	GameManager.lives = 0
+	GameManager.hud_updated.emit()
+	throw_sfx_played = false
 	if boss_bar:
 		boss_bar.visible = false
 	shockwaves.clear()
 	bolts.clear()
 	orbs.clear()
 	god_beams.clear()
+	god_mist.clear()
+	god_mist_cd = 0.0
 	afterimages.clear()
 	fake_lives.clear()
 	phantoms.clear()
@@ -212,32 +248,30 @@ func _start_grab_sequence() -> void:
 	cinema_zoom = 1.0
 	if arena_realm == "void_ring":
 		_exit_void_ring_realm()
+	# Keep the hero frozen RIGHT WHERE THEY STAND while Sonic.exe flies in to grab them!
 	if hero:
-		grab_hero_pos = Vector2(clampf(hero.global_position.x, 76.0, 440.0), minf(hero.global_position.y, 236.0))
-		hero.visible = false
+		grab_hero_pos = Vector2(clampf(hero.global_position.x, 42.0, 466.0), clampf(hero.global_position.y, 92.0, 240.0))
+		hero.global_position = grab_hero_pos
+		hero.velocity = Vector2.ZERO
 		hero.controls_locked = true
+		hero.visible = true
 	else:
 		grab_hero_pos = Vector2(200.0, 224.0)
 	AudioManager.stop_bgm()
-	if god_mode:
-		exe_state = "god_exec_rise"
-		state_t = 1.45
-		god_exec_hero_pos = grab_hero_pos
-		exe_pos = Vector2(288.0, 92.0)
-		exe_dir = 1.0
-		cinema_sub = "ТЫ ОСМЕЛИЛСЯ БРОСИТЬ ВЫЗОВ БОГУ..."
-		static_t = 0.50
-		flash_a = 0.90
-		AudioManager.play_sfx("exe_static")
-		AudioManager.play_sfx("exe_teleport", 0.65)
-		return
-	exe_state = "grab_approach"
-	state_t = 0.36
-	cinema_sub = "ОН ТЕБЯ ДОГНАЛ..."
-	exe_pos = grab_hero_pos + Vector2(24.0, -4.0)
-	exe_dir = -1.0
-	AudioManager.play_sfx("exe_teleport")
-	_show_popup("ОН СХВАТИЛ ТЕБЯ!", Color(1.0, 0.25, 0.30, 1.0))
+	AudioManager.stop_all_sfx()
+	grab_exe_start = exe_pos
+	grab_fly_p = 0.0
+	var target_grab := grab_hero_pos + Vector2(-24.0 if exe_pos.x < grab_hero_pos.x else 24.0, -4.0)
+	var dist := grab_exe_start.distance_to(target_grab)
+	grab_fly_dur = clampf(dist / 540.0, 0.28, 0.56)
+	exe_dir = 1.0 if grab_hero_pos.x >= exe_pos.x else -1.0
+	exe_state = "grab_fly_in"
+	state_t = grab_fly_dur
+	cinema_sub = "ТЫ ОСМЕЛИЛСЯ БРОСИТЬ ВЫЗОВ БОГУ..." if god_mode else "СТОЙ НА МЕСТЕ..."
+	static_t = 0.34 if god_mode else 0.18
+	flash_a = 0.65 if god_mode else 0.42
+	AudioManager.play_sfx("exe_static" if god_mode else "exe_teleport", 0.72 if god_mode else 1.18)
+	_show_popup("ОН ЛЕТИТ ЗА ТОБОЙ!", Color(1.0, 0.25, 0.30, 1.0))
 
 
 func _spawn_afterimage(sname: String) -> void:
@@ -258,6 +292,13 @@ func _spawn_ring_barrage() -> void:
 			"life": 3.0,
 		})
 	AudioManager.play_sfx("exe_teleport", 1.28)
+	blast_rings.append({"p": exe_pos, "r": 8.0, "max_r": 76.0, "life": 0.34, "max_life": 0.34, "col": Color(1.0, 0.24, 0.38, 0.92)})
+	for _rk in range(12):
+		impact_sparks.append({
+			"p": exe_pos,
+			"v": Vector2.RIGHT.rotated(randf_range(0.0, TAU)) * randf_range(95.0, 210.0),
+			"life": randf_range(0.24, 0.48),
+		})
 	_show_popup("КРОВАВЫЙ ЗАЛП!", Color(1.0, 0.30, 0.42, 1.0))
 
 
@@ -285,11 +326,15 @@ func _process(delta: float) -> void:
 	# Update crumbling Boss HP Bar shards
 	for i in range(bar_shards.size() - 1, -1, -1):
 		var sh: Dictionary = bar_shards[i]
-		sh["p"] = sh["p"] + sh["v"] * delta
-		sh["v"].y += 460.0 * delta
+		var sp_pos: Vector2 = sh["p"]
+		var sp_vel: Vector2 = sh["v"]
+		sp_pos += sp_vel * delta
+		sp_vel.y += 460.0 * delta
+		sh["p"] = sp_pos
+		sh["v"] = sp_vel
 		sh["rot"] = float(sh["rot"]) + float(sh["rv"]) * delta
 		sh["life"] = float(sh["life"]) - delta
-		if sh["life"] <= 0.0:
+		if float(sh["life"]) <= 0.0:
 			bar_shards.remove_at(i)
 
 	# Keep top/bottom HUD clear during cinematic letterbox cutscenes
@@ -301,28 +346,34 @@ func _process(delta: float) -> void:
 	# Rising ambient hellfire embers / ash
 	var e_spd := 1.65 if exe_hp <= 3 else 1.0
 	for em in embers:
-		em["p"].y += float(em["vy"]) * e_spd * delta
-		em["p"].x += (float(em["vx"]) + sin(t * 2.4 + float(em["ph"])) * 10.0) * delta
-		if em["p"].y < -6.0:
-			em["p"] = Vector2(randf_range(0.0, 576.0), 264.0)
-		if em["p"].x < -6.0:
-			em["p"].x = 582.0
-		elif em["p"].x > 582.0:
-			em["p"].x = -6.0
+		var ep: Vector2 = em["p"]
+		ep.y += float(em["vy"]) * e_spd * delta
+		ep.x += (float(em["vx"]) + sin(t * 2.4 + float(em["ph"])) * 10.0) * delta
+		if ep.y < -6.0:
+			ep = Vector2(randf_range(0.0, 576.0), 264.0)
+		if ep.x < -6.0:
+			ep.x = 582.0
+		elif ep.x > 582.0:
+			ep.x = -6.0
+		em["p"] = ep
 
 	# Fade afterimages
 	for i in range(afterimages.size() - 1, -1, -1):
-		afterimages[i]["a"] -= delta * 2.4
-		if afterimages[i]["a"] <= 0.0:
+		afterimages[i]["a"] = float(afterimages[i]["a"]) - delta * 2.4
+		if float(afterimages[i]["a"]) <= 0.0:
 			afterimages.remove_at(i)
 
 	# Update spike impact sparks
 	for i in range(impact_sparks.size() - 1, -1, -1):
 		var sp: Dictionary = impact_sparks[i]
-		sp["p"] = sp["p"] + sp["v"] * delta
-		sp["v"].y += 420.0 * delta
-		sp["life"] -= delta
-		if sp["life"] <= 0.0:
+		var ip_pos: Vector2 = sp["p"]
+		var ip_vel: Vector2 = sp["v"]
+		ip_pos += ip_vel * delta
+		ip_vel.y += 420.0 * delta
+		sp["p"] = ip_pos
+		sp["v"] = ip_vel
+		sp["life"] = float(sp["life"]) - delta
+		if float(sp["life"]) <= 0.0:
 			impact_sparks.remove_at(i)
 
 	# Last Life Blackout transition + frequent harmless translucent fake Sonic.exe hallucinations!
@@ -373,8 +424,8 @@ func _process(delta: float) -> void:
 	for i in range(blast_rings.size() - 1, -1, -1):
 		var br: Dictionary = blast_rings[i]
 		br["life"] -= delta
-		var p_norm := 1.0 - clampf(br["life"] / maxf(0.01, br["max_life"]), 0.0, 1.0)
-		br["r"] = lerpf(6.0, br["max_r"], p_norm)
+		var p_norm: float = 1.0 - clampf(float(br["life"]) / maxf(0.01, float(br["max_life"])), 0.0, 1.0)
+		br["r"] = lerpf(6.0, float(br["max_r"]), p_norm)
 		if br["life"] <= 0.0:
 			blast_rings.remove_at(i)
 
@@ -421,7 +472,22 @@ func _process(delta: float) -> void:
 	if exe_state.begins_with("god_exec_"):
 		state_t -= delta
 		cinema_bar = minf(36.0, cinema_bar + delta * 110.0)
-		var cam_g := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		for i in range(god_mist.size() - 1, -1, -1):
+			var mp: Dictionary = god_mist[i]
+			var mp_pos: Vector2 = mp["p"]
+			var mp_vel: Vector2 = mp["v"]
+			mp_pos += mp_vel * delta
+			mp_pos.x += sin(t * 4.2 + float(mp["ph"])) * 16.0 * delta
+			mp_vel *= (1.0 - minf(1.0, delta * 1.15))
+			mp_vel.y -= 18.0 * delta
+			mp["p"] = mp_pos
+			mp["v"] = mp_vel
+			mp["rot"] = float(mp["rot"]) + float(mp["rv"]) * delta
+			mp["sz"] = float(mp["sz"]) + delta * 24.0
+			mp["life"] = float(mp["life"]) - delta
+			if float(mp["life"]) <= 0.0:
+				god_mist.remove_at(i)
+		var cam_g: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		if cam_g:
 			cam_g.global_position = Vector2(288.0, 166.0)
 			cam_g.zoom = Vector2(2.0 * cinema_zoom, 2.0 * cinema_zoom)
@@ -441,31 +507,66 @@ func _process(delta: float) -> void:
 				shake_amt = maxf(shake_amt, 4.5 + (1.55 - maxf(0.0, state_t)) * 3.5)
 				if state_t <= 0.0:
 					exe_state = "god_exec_smite"
-					state_t = 1.55
-					flash_a = 1.60
-					shake_amt = 16.0
-					cinema_sub = "КОНЕЦ СМЕРТНОГО."
-					god_exec_hero_pos = Vector2(288.0, 242.0)
-					blast_rings.append({"p": Vector2(288.0, 210.0), "r": 12.0, "max_r": 190.0, "life": 0.65, "max_life": 0.65, "col": Color(1.0, 1.0, 1.0, 0.98)})
-					blast_rings.append({"p": Vector2(288.0, 210.0), "r": 8.0, "max_r": 160.0, "life": 0.55, "max_life": 0.55, "col": Color(1.0, 0.82, 0.24, 0.98)})
-					blast_rings.append({"p": Vector2(288.0, 210.0), "r": 6.0, "max_r": 130.0, "life": 0.48, "max_life": 0.48, "col": Color(1.0, 0.16, 0.30, 0.98)})
-					for _gk in range(52):
+					state_t = 1.65
+					flash_a = 1.75
+					shake_amt = 17.0
+					cinema_sub = "ИСПЕПЕЛЁН. НИ ПРАХА, НИ СЛЕДА."
+					var vap_origin: Vector2 = god_exec_hero_pos
+					god_exec_hero_pos = Vector2(288.0, 210.0)
+					god_mist.clear()
+					god_mist_cd = 0.05
+					blast_rings.append({"p": vap_origin, "r": 12.0, "max_r": 200.0, "life": 0.65, "max_life": 0.65, "col": Color(1.0, 1.0, 1.0, 0.98)})
+					blast_rings.append({"p": vap_origin, "r": 8.0, "max_r": 170.0, "life": 0.58, "max_life": 0.58, "col": Color(1.0, 0.16, 0.28, 0.98)})
+					blast_rings.append({"p": vap_origin, "r": 6.0, "max_r": 140.0, "life": 0.52, "max_life": 0.52, "col": Color(1.0, 0.82, 0.24, 0.98)})
+					# Vaporize hero into swirling crimson mist clouds!
+					for _mk in range(38):
+						var ang_m: float = randf_range(0.0, TAU)
+						var spd_m: float = randf_range(18.0, 175.0)
+						var m_life: float = randf_range(1.15, 2.35)
+						god_mist.append({
+							"p": vap_origin + Vector2(randf_range(-16.0, 16.0), randf_range(-20.0, 16.0)),
+							"v": Vector2(cos(ang_m) * spd_m, sin(ang_m) * spd_m * 0.85 - randf_range(18.0, 68.0)),
+							"sz": randf_range(18.0, 38.0),
+							"rot": randf_range(0.0, TAU),
+							"rv": randf_range(-1.8, 1.8),
+							"ph": randf_range(0.0, TAU),
+							"life": m_life,
+							"max_life": m_life,
+							"f": randi() % 3,
+						})
+					for _gk in range(56):
 						impact_sparks.append({
-							"p": Vector2(288.0 + randf_range(-16.0, 16.0), 210.0 + randf_range(-20.0, 12.0)),
-							"v": Vector2(randf_range(-290.0, 290.0), randf_range(-320.0, 140.0)),
-							"life": randf_range(0.55, 1.25),
+							"p": vap_origin + Vector2(randf_range(-16.0, 16.0), randf_range(-20.0, 12.0)),
+							"v": Vector2(randf_range(-300.0, 300.0), randf_range(-320.0, 140.0)),
+							"life": randf_range(0.55, 1.35),
 						})
 					AudioManager.play_sfx("death_spikes")
 					AudioManager.play_sfx("boss_defeat")
 					AudioManager.play_sfx("exe_static")
 			"god_exec_smite":
 				cinema_zoom = maxf(1.14, cinema_zoom - delta * 0.20)
+				god_mist_cd -= delta
+				if god_mist_cd <= 0.0:
+					god_mist_cd = 0.08
+					var w_life: float = randf_range(0.95, 1.65)
+					god_mist.append({
+						"p": Vector2(288.0 + randf_range(-28.0, 28.0), 232.0 + randf_range(-14.0, 6.0)),
+						"v": Vector2(randf_range(-30.0, 30.0), randf_range(-58.0, -24.0)),
+						"sz": randf_range(18.0, 32.0),
+						"rot": randf_range(0.0, TAU),
+						"rv": randf_range(-1.4, 1.4),
+						"ph": randf_range(0.0, TAU),
+						"life": w_life,
+						"max_life": w_life,
+						"f": randi() % 3,
+					})
 				if state_t <= 0.0:
 					exe_state = "god_exec_fade"
 					state_t = 0.95
 			"god_exec_fade":
 				cinema_fade = minf(1.0, cinema_fade + delta * 1.18)
 				if state_t <= 0.0:
+					AudioManager.stop_all_sfx()
 					GameManager.go_to_exe_gameover(true)
 					return
 		queue_redraw()
@@ -476,14 +577,18 @@ func _process(delta: float) -> void:
 		state_t -= delta
 		hm_win_fx_t += delta
 		cinema_bar = minf(34.0, cinema_bar + delta * 105.0)
-		var cam_w := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		var cam_w: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		if cam_w:
 			cam_w.global_position = Vector2(288.0, 164.0)
 			cam_w.zoom = Vector2(2.0 * cinema_zoom, 2.0 * cinema_zoom)
 		for i in range(hm_win_shards.size() - 1, -1, -1):
 			var sh: Dictionary = hm_win_shards[i]
-			sh["p"] += sh["v"] * delta
-			sh["v"].y += (120.0 if exe_state in ["hm_win_ascend", "hm_win_dawn"] else 280.0) * delta
+			var ws_pos: Vector2 = sh["p"]
+			var ws_vel: Vector2 = sh["v"]
+			ws_pos += ws_vel * delta
+			ws_vel.y += (120.0 if exe_state in ["hm_win_ascend", "hm_win_dawn"] else 280.0) * delta
+			sh["p"] = ws_pos
+			sh["v"] = ws_vel
 			sh["rot"] = float(sh["rot"]) + float(sh["rv"]) * delta
 			sh["life"] = float(sh["life"]) - delta
 			if float(sh["life"]) <= 0.0:
@@ -558,13 +663,17 @@ func _process(delta: float) -> void:
 	if exe_state.begins_with("secret_"):
 		state_t -= delta
 		cinema_bar = minf(32.0, cinema_bar + delta * 105.0)
-		var cam := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		var cam: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		for i in range(orange_sparks.size() - 1, -1, -1):
 			var sp: Dictionary = orange_sparks[i]
-			sp["p"] += sp["v"] * delta
-			sp["v"].y += 420.0 * delta
-			sp["life"] -= delta
-			if sp["life"] <= 0.0:
+			var op_pos: Vector2 = sp["p"]
+			var op_vel: Vector2 = sp["v"]
+			op_pos += op_vel * delta
+			op_vel.y += 420.0 * delta
+			sp["p"] = op_pos
+			sp["v"] = op_vel
+			sp["life"] = float(sp["life"]) - delta
+			if float(sp["life"]) <= 0.0:
 				orange_sparks.remove_at(i)
 		if cam:
 			cam.global_position = Vector2(288.0, 162.0)
@@ -627,22 +736,59 @@ func _process(delta: float) -> void:
 	if exe_state.begins_with("grab_") or exe_state == "spike_impact":
 		state_t -= delta
 		cinema_bar = minf(38.0, cinema_bar + delta * 115.0)
-		var cam := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		var cam: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		if cam:
-			var focus := grab_hero_pos.lerp(exe_pos, 0.28) if exe_state in ["grab_throw", "spike_impact"] else exe_pos + Vector2(10.0, -8.0)
+			var focus: Vector2 = grab_hero_pos.lerp(exe_pos, 0.28) if exe_state in ["grab_fly_in", "grab_throw", "spike_impact"] else exe_pos + Vector2(10.0, -8.0)
 			cam.global_position = focus
 			cam.zoom = Vector2(2.0 * cinema_zoom, 2.0 * cinema_zoom)
 		match exe_state:
+			"grab_fly_in":
+				grab_fly_p = minf(1.0, grab_fly_p + delta / maxf(0.12, grab_fly_dur))
+				var ease_p: float = 1.0 - pow(1.0 - grab_fly_p, 2.4)
+				var side_off: float = -24.0 if grab_exe_start.x < grab_hero_pos.x else 24.0
+				var catch_pos := grab_hero_pos + Vector2(side_off, -4.0)
+				exe_pos = grab_exe_start.lerp(catch_pos, ease_p) + Vector2(0.0, -18.0 * sin(grab_fly_p * PI))
+				exe_dir = 1.0 if grab_hero_pos.x >= exe_pos.x else -1.0
+				cinema_zoom = minf(1.26, cinema_zoom + delta * 0.52)
+				if int(t * 28.0) % 2 == 0:
+					_spawn_afterimage("exe_lunge_1")
+				if grab_fly_p >= 1.0:
+					# Catch moment: freeze-impact flash, hide live hero node & show grabbed sprite!
+					exe_pos = catch_pos
+					if hero:
+						hero.visible = false
+					flash_a = 0.72
+					shake_amt = 6.5
+					blast_rings.append({"p": grab_hero_pos, "r": 6.0, "max_r": 68.0, "life": 0.34, "max_life": 0.34, "col": Color(1.0, 0.22, 0.30, 0.95)})
+					AudioManager.play_sfx("exe_hit", 0.92)
+					if god_mode:
+						exe_state = "god_exec_rise"
+						state_t = 1.45
+						god_exec_hero_pos = grab_hero_pos
+						exe_pos = Vector2(288.0, 92.0)
+						exe_dir = 1.0
+						static_t = 0.45
+						flash_a = 0.90
+						AudioManager.play_sfx("exe_static")
+						AudioManager.play_sfx("exe_teleport", 0.65)
+					else:
+						exe_state = "grab_approach"
+						state_t = 0.30
+						cinema_sub = "ПОПАЛСЯ!"
+						_show_popup("ОН СХВАТИЛ ТЕБЯ!", Color(1.0, 0.25, 0.30, 1.0))
 			"grab_approach":
 				cinema_zoom = minf(1.38, cinema_zoom + delta * 1.1)
+				grab_hero_pos = exe_pos + Vector2(24.0 * exe_dir, -3.0)
 				if state_t <= 0.0:
 					exe_state = "grab_taunt"
 					state_t = 1.65
+					grab_taunt_base = Vector2(clampf(exe_pos.x, 76.0, 392.0), minf(exe_pos.y, 224.0))
 					cinema_sub = "ХА-ХА-ХА... ПРЯМО НА ШИПЫ!"
 					AudioManager.play_sfx("exe_laugh")
 					_show_popup("ХА-ХА-ХА! НА ШИПЫ!", Color(1.0, 0.22, 0.28, 1.0))
 			"grab_taunt":
 				exe_dir = 1.0
+				exe_pos = exe_pos.lerp(grab_taunt_base, minf(1.0, delta * 3.8))
 				cinema_zoom = minf(1.48, cinema_zoom + delta * 0.16)
 				grab_hero_pos = exe_pos + Vector2(24.0, -3.0 + sin(t * 28.0) * 3.0)
 				if state_t <= 0.0:
@@ -651,7 +797,9 @@ func _process(delta: float) -> void:
 					throw_p = 0.0
 					throw_start = grab_hero_pos
 					cinema_sub = "ПРОЩАЙ."
-					AudioManager.play_sfx("death_fall", 1.15)
+					if not throw_sfx_played:
+						throw_sfx_played = true
+						AudioManager.play_sfx("death_fall", 1.15)
 			"grab_throw":
 				throw_p = minf(1.0, throw_p + delta / 0.62)
 				cinema_zoom = maxf(1.12, cinema_zoom - delta * 0.65)
@@ -665,6 +813,7 @@ func _process(delta: float) -> void:
 					shake_amt = 13.0
 					cinema_sub = "КОНЕЦ ИГРЫ."
 					blast_rings.append({"p": SPIKE_TARGET, "r": 8.0, "max_r": 120.0, "life": 0.55, "max_life": 0.55, "col": Color(1.0, 0.18, 0.28, 0.98)})
+					AudioManager.stop_sfx("death_fall")
 					AudioManager.play_sfx("death_spikes")
 					_show_popup("ПРОИГРЫШ...", Color(1.0, 0.18, 0.22, 1.0))
 					for _k in range(34):
@@ -677,6 +826,7 @@ func _process(delta: float) -> void:
 				if state_t < 0.75:
 					cinema_fade = minf(1.0, cinema_fade + delta * 1.45)
 				if state_t <= 0.0:
+					AudioManager.stop_all_sfx()
 					GameManager.go_to_exe_gameover()
 					return
 		queue_redraw()
@@ -733,6 +883,7 @@ func _process(delta: float) -> void:
 
 	var p2 := hardmode or exe_hp <= 3
 	var gm := hardmode and exe_hp <= 5
+	var hero_is_dying: bool = bool(hero.get("dying")) or GameManager.is_dying
 	god_mode = gm
 	_update_exe_music()
 	state_t -= delta
@@ -741,9 +892,10 @@ func _process(delta: float) -> void:
 	match exe_state:
 		"appear":
 			if state_t <= 0.0:
-				if gm:
-					var gp := cycle % 4
-					if gp == 0:
+				var atk: String = _pick_next_attack(p2, gm)
+				last_attack = atk
+				match atk:
+					"god_x_slash":
 						exe_state = "god_x_slash"
 						exe_pos = Vector2(288.0, 92.0)
 						state_t = 1.25
@@ -751,7 +903,7 @@ func _process(delta: float) -> void:
 						for ang_deg in [48.0, 90.0, 132.0]:
 							god_beams.append({"p": exe_pos, "ang": deg_to_rad(ang_deg), "warn": 0.65, "life": 0.42})
 						AudioManager.play_sfx("exe_teleport", 1.35)
-					elif gp == 1:
+					"god_meteor_rain":
 						exe_state = "god_meteor_rain"
 						exe_pos = Vector2(288.0, 68.0)
 						state_t = 2.05
@@ -761,61 +913,100 @@ func _process(delta: float) -> void:
 							Vector2(clampf(hero.global_position.x + 110.0, 48.0, 480.0), 1.50),
 						]
 						AudioManager.play_sfx("lightning", 1.15)
-					elif gp == 2:
+					"god_realm_shift":
 						_enter_void_ring_realm()
-					else:
+					"god_spiral_nova":
 						exe_state = "god_spiral_nova"
 						exe_pos = Vector2(288.0, 165.0)
 						state_t = 1.35
 						god_fire_t = 0.12
 						god_wave_i = 0
 						AudioManager.play_sfx("exe_teleport", 1.45)
-				elif p2:
-					var pick := cycle % 4
-					if pick == 0:
-						exe_state = "chase"
-						state_t = 1.25
-						exe_vel = Vector2(exe_dir * 240.0, 0.0)
-					elif pick == 1:
+					"double_lunge_warn":
 						dash_left = 2
 						exe_state = "double_lunge_warn"
 						exe_pos = Vector2(72.0 if hero.global_position.x > 288.0 else 468.0, 232.0)
-						state_t = 0.38
+						state_t = 0.36
 						AudioManager.play_sfx("exe_teleport")
 						_show_popup("ДВОЙНОЙ РЫВОК!", Color(1.0, 0.32, 0.42, 1.0))
-					elif pick == 2:
+					"ring_barrage":
 						exe_state = "ring_barrage"
 						state_t = 1.15
 						_spawn_ring_barrage()
-					else:
+					"storm":
 						exe_state = "storm"
 						state_t = 1.45
+						var lead_x: float = clampf(hero.global_position.x + hero.velocity.x * 0.18, 44.0, 480.0)
 						bolts = [
-							Vector2(clampf(hero.global_position.x - 105.0, 44.0, 480.0), 1.12),
-							Vector2(clampf(hero.global_position.x, 44.0, 480.0), 1.26),
-							Vector2(clampf(hero.global_position.x + 105.0, 44.0, 480.0), 1.40),
-							Vector2(clampf(hero.global_position.x + 210.0, 44.0, 480.0), 1.54),
+							Vector2(clampf(lead_x - 105.0, 44.0, 480.0), 1.10),
+							Vector2(lead_x, 1.24),
+							Vector2(clampf(lead_x + 105.0, 44.0, 480.0), 1.38),
+							Vector2(clampf(lead_x + 210.0, 44.0, 480.0), 1.52),
 						]
 						AudioManager.play_sfx("lightning")
 						_show_popup("ШКВАЛ МОЛНИЙ!", Color(1.0, 0.25, 0.35, 1.0))
-				else:
-					if cycle % 2 == 0:
-						exe_state = "chase"
-						state_t = 2.05
-						exe_vel = Vector2(exe_dir * 155.0, 0.0)
-					else:
+					"stalk":
+						exe_state = "stalk"
+						state_t = 1.35 if p2 else 1.75
+						stalk_bolt_cd = 0.62 if p2 else 0.90
+						exe_pos = Vector2(clampf(hero.global_position.x + (92.0 if hero.global_position.x < 288.0 else -92.0), 54.0, 466.0), 92.0)
+						AudioManager.play_sfx("exe_teleport", 0.88)
+					"feint_blink":
+						exe_state = "feint_blink"
+						state_t = 0.26 if p2 else 0.36
+						feint_next = "ring_barrage" if (p2 and randf() < 0.45) else "lunge_warn"
+						_spawn_afterimage("exe_grin_0")
+						var behind_x: float = clampf(hero.global_position.x + (-96.0 if hero.velocity.x >= 0.0 else 96.0), 52.0, 468.0)
+						exe_pos = Vector2(behind_x, 128.0 if feint_next == "lunge_warn" else 174.0)
+						blast_rings.append({"p": exe_pos, "r": 5.0, "max_r": 42.0, "life": 0.22, "max_life": 0.22, "col": Color(1.0, 0.22, 0.32, 0.82)})
+						AudioManager.play_sfx("exe_teleport", 1.36)
+					"lunge_warn":
 						exe_state = "lunge_warn"
-						exe_pos = Vector2(clampf(hero.global_position.x + (180.0 if hero.global_position.x < 288.0 else -180.0), 60.0, 468.0), 92.0)
-						state_t = 0.85
+						exe_pos = Vector2(clampf(hero.global_position.x + (175.0 if hero.global_position.x < 288.0 else -175.0), 56.0, 468.0), 92.0)
+						state_t = 0.62 if p2 else 0.82
 						AudioManager.play_sfx("exe_teleport")
+					_:
+						exe_state = "chase"
+						state_t = 1.25 if p2 else 1.95
+						exe_vel = Vector2(exe_dir * (240.0 if p2 else 160.0), 0.0)
+		"stalk":
+			var target_sx: float = clampf(hero.global_position.x + hero.velocity.x * 0.22 + sin(t * 4.8) * 58.0, 46.0, 472.0)
+			exe_pos.x = lerpf(exe_pos.x, target_sx, minf(1.0, delta * (4.6 if p2 else 3.2)))
+			exe_pos.y = lerpf(exe_pos.y, 92.0 + cos(t * 5.2) * 14.0, minf(1.0, delta * 3.8))
+			if p2 and int(t * 16.0) % 3 == 0:
+				_spawn_afterimage("exe_idle_0")
+			stalk_bolt_cd -= delta
+			if stalk_bolt_cd <= 0.0:
+				stalk_bolt_cd = 99.0
+				var bx: float = clampf(hero.global_position.x + hero.velocity.x * 0.25, 48.0, 476.0)
+				bolts.append(Vector2(bx, 1.05))
+				AudioManager.play_sfx("lightning", 1.18)
+			if state_t <= 0.0:
+				exe_state = "lunge_warn"
+				state_t = 0.42 if p2 else 0.58
+				AudioManager.play_sfx("exe_teleport", 1.22)
+		"feint_blink":
+			exe_pos.y += sin(t * 22.0) * 18.0 * delta
+			if state_t <= 0.0:
+				if feint_next == "ring_barrage":
+					exe_state = "ring_barrage"
+					state_t = 1.05
+					_spawn_ring_barrage()
+				else:
+					exe_state = "lunge_warn"
+					state_t = 0.34 if p2 else 0.48
+					AudioManager.play_sfx("exe_teleport", 1.42)
 		"chase":
-			var target_y := clampf(hero.global_position.y - 6.0, 108.0, 238.0)
-			exe_pos.x = clampf(exe_pos.x + exe_dir * (228.0 if p2 else 112.0) * delta, 36.0, 476.0)
-			exe_pos.y = lerpf(exe_pos.y, target_y, delta * (6.2 if p2 else 3.2))
-			if p2 and int(t * 24.0) % 2 == 0:
+			var lead_cx: float = clampf(hero.global_position.x + hero.velocity.x * 0.28, 40.0, 476.0)
+			var c_dir: float = -1.0 if lead_cx < exe_pos.x else 1.0
+			var target_y := clampf(hero.global_position.y - 10.0 + sin(t * 6.5) * 16.0, 102.0, 238.0)
+			var burst: float = 1.26 if (absf(lead_cx - exe_pos.x) > 150.0 and p2) else 1.0
+			exe_pos.x = clampf(exe_pos.x + c_dir * (232.0 if p2 else 124.0) * burst * delta, 36.0, 476.0)
+			exe_pos.y = lerpf(exe_pos.y, target_y, delta * (6.6 if p2 else 3.6))
+			if (p2 or burst > 1.0) and int(t * 24.0) % 2 == 0:
 				_spawn_afterimage("exe_chase_%d" % (int(t * 16.0) % 2))
 			if state_t <= 0.0:
-				if p2 and cycle % 3 == 1:
+				if p2 and absf(hero.global_position.x - exe_pos.x) < 120.0 and randf() < 0.45:
 					exe_state = "ring_barrage"
 					state_t = 1.05
 					_spawn_ring_barrage()
@@ -824,10 +1015,11 @@ func _process(delta: float) -> void:
 		"lunge_warn":
 			if state_t <= 0.0:
 				exe_state = "lunge"
-				var dir_v := (Vector2(minf(hero.global_position.x, 468.0), 238.0) - exe_pos).normalized()
-				exe_vel = dir_v * (455.0 if p2 else 255.0)
-				state_t = 0.90 if p2 else 1.1
-				AudioManager.play_sfx("death_fall", 1.35 if p2 else 1.25)
+				var pred_x: float = clampf(hero.global_position.x + hero.velocity.x * 0.16, 48.0, 468.0)
+				var dir_v := (Vector2(pred_x, 238.0) - exe_pos).normalized()
+				exe_vel = dir_v * (460.0 if p2 else 270.0)
+				state_t = 0.88 if p2 else 1.08
+				AudioManager.play_sfx("dropkick", 0.90 if p2 else 0.78)
 		"lunge":
 			exe_pos += exe_vel * delta
 			exe_pos.x = clampf(exe_pos.x, 36.0, 476.0)
@@ -835,10 +1027,17 @@ func _process(delta: float) -> void:
 				_spawn_afterimage("exe_lunge_1")
 			if exe_pos.y >= 238.0 or state_t <= 0.0:
 				exe_pos.y = 238.0
-				flash_a = 0.45
-				shake_amt = 5.0
+				flash_a = 0.48
+				shake_amt = 6.2
 				AudioManager.play_sfx("crumble")
-				var sw_spd := 235.0 if p2 else 115.0
+				blast_rings.append({"p": Vector2(exe_pos.x, 248.0), "r": 8.0, "max_r": 96.0 if p2 else 70.0, "life": 0.34, "max_life": 0.34, "col": Color(1.0, 0.28, 0.30, 0.94)})
+				for _lk in range(16 if p2 else 10):
+					impact_sparks.append({
+						"p": Vector2(exe_pos.x + randf_range(-10.0, 10.0), 252.0),
+						"v": Vector2(randf_range(-210.0, 210.0), randf_range(-220.0, -50.0)),
+						"life": randf_range(0.25, 0.56),
+					})
+				var sw_spd := 235.0 if p2 else 118.0
 				shockwaves.append(Vector2(exe_pos.x - 10.0, -sw_spd))
 				shockwaves.append(Vector2(exe_pos.x + 10.0, sw_spd))
 				_enter_laugh(p2)
@@ -849,13 +1048,21 @@ func _process(delta: float) -> void:
 				exe_dir = signf(exe_vel.x)
 				state_t = 0.62
 				dash_left -= 1
-				AudioManager.play_sfx("death_fall", 1.48)
+				AudioManager.play_sfx("dropkick", 0.98)
 		"double_lunge":
 			exe_pos.x = clampf(exe_pos.x + exe_vel.x * delta, 36.0, 476.0)
 			_spawn_afterimage("exe_lunge_1")
 			if state_t <= 0.0 or exe_pos.x <= 40.0 or exe_pos.x >= 472.0:
-				flash_a = 0.4
+				flash_a = 0.48
+				shake_amt = maxf(shake_amt, 6.0)
 				shockwaves.append(Vector2(exe_pos.x, -225.0 if exe_pos.x > 250.0 else 225.0))
+				blast_rings.append({"p": exe_pos, "r": 6.0, "max_r": 78.0, "life": 0.30, "max_life": 0.30, "col": Color(1.0, 0.32, 0.44, 0.94)})
+				for _dk in range(14):
+					impact_sparks.append({
+						"p": exe_pos,
+						"v": Vector2(randf_range(-200.0, 200.0), randf_range(-220.0, 80.0)),
+						"life": randf_range(0.24, 0.52),
+					})
 				AudioManager.play_sfx("crumble", 1.25)
 				if dash_left > 0:
 					exe_state = "double_lunge_warn"
@@ -906,7 +1113,7 @@ func _process(delta: float) -> void:
 			if god_fire_t <= 0.0:
 				god_fire_t = 0.92
 				var from_l := randf() < 0.5
-				var ry := [238.0, 178.0][randi() % 2]
+				var ry: float = 238.0 if randf() < 0.5 else 178.0
 				orbs.append({"p": Vector2(20.0 if from_l else 556.0, ry), "v": Vector2(185.0 if from_l else -185.0, 0.0), "life": 3.4})
 				AudioManager.play_sfx("exe_teleport", 1.35)
 			if bool(heal_ring["active"]):
@@ -932,11 +1139,14 @@ func _process(delta: float) -> void:
 				_enter_laugh(true)
 		"laugh":
 			exe_pos.y = lerpf(exe_pos.y, 224.0, delta * 4.5)
+			if p2 and hero:
+				var away_dir: float = -1.0 if hero.global_position.x >= exe_pos.x else 1.0
+				exe_pos.x = clampf(exe_pos.x + away_dir * 32.0 * delta, 56.0, 464.0)
 			if state_t <= 0.0:
 				cycle += 1
 				exe_state = "appear"
 				exe_pos = Vector2(randf_range(86.0, 452.0), randf_range(116.0, 206.0))
-				state_t = 0.34 if p2 else 0.70
+				state_t = 0.32 if p2 else 0.64
 				AudioManager.play_sfx("exe_teleport", 1.2 if p2 else 1.0)
 		"hurt":
 			if state_t <= 0.0:
@@ -946,7 +1156,7 @@ func _process(delta: float) -> void:
 				state_t = 0.38 if p2 else 0.62
 				AudioManager.play_sfx("exe_teleport", 1.2 if p2 else 1.0)
 
-	var hero_is_dying: bool = bool(hero.get("dying")) or GameManager.is_dying
+	hero_is_dying = bool(hero.get("dying")) or GameManager.is_dying
 
 	# Right-corner deadly spikes hurt hero if walked onto directly! (Disabled in Void Ring Healing Arena!)
 	if arena_realm != "void_ring" and not hero_is_dying and hero.global_position.x > SPIKE_X0 - 4.0 and hero.global_position.y > 234.0:
@@ -989,7 +1199,7 @@ func _process(delta: float) -> void:
 
 	# Update ground shockwaves
 	for i in range(shockwaves.size() - 1, -1, -1):
-		var sw := shockwaves[i]
+		var sw: Vector2 = shockwaves[i]
 		sw.x += sw.y * delta
 		shockwaves[i] = sw
 		if sw.x < -16.0 or sw.x > 592.0:
@@ -1000,9 +1210,20 @@ func _process(delta: float) -> void:
 
 	# Update storm lightning bolts
 	for i in range(bolts.size() - 1, -1, -1):
-		var b := bolts[i]
+		var b: Vector2 = bolts[i]
+		var prev_by: float = b.y
 		b.y -= delta
 		bolts[i] = b
+		if prev_by > 0.5 and b.y <= 0.5:
+			shake_amt = maxf(shake_amt, 5.2)
+			flash_a = maxf(flash_a, 0.28)
+			blast_rings.append({"p": Vector2(b.x, 250.0), "r": 6.0, "max_r": 64.0, "life": 0.28, "max_life": 0.28, "col": Color(1.0, 0.86, 0.42, 0.92)})
+			for _bk in range(10):
+				impact_sparks.append({
+					"p": Vector2(b.x + randf_range(-8.0, 8.0), 252.0),
+					"v": Vector2(randf_range(-165.0, 165.0), randf_range(-240.0, -50.0)),
+					"life": randf_range(0.22, 0.48),
+				})
 		if not hero_is_dying and b.y <= 0.5 and b.y > 0.05:
 			if absf(hero.global_position.x - b.x) < 18.0:
 				hero.apply_damage(b.x, -220.0, "spikes")
@@ -1131,9 +1352,32 @@ func _update_exe_music() -> void:
 		AudioManager.play_bgm("exe_chase")
 
 
+func _pick_next_attack(p2: bool, gm: bool) -> String:
+	var pool: Array[String] = []
+	if gm:
+		pool = ["god_x_slash", "god_meteor_rain", "god_realm_shift", "god_spiral_nova", "feint_blink"]
+	elif p2:
+		pool = ["chase", "double_lunge_warn", "ring_barrage", "storm", "stalk", "feint_blink"]
+	else:
+		pool = ["chase", "stalk", "feint_blink", "lunge_warn"]
+	pool.erase(last_attack)
+	if hero:
+		var dx: float = absf(hero.global_position.x - exe_pos.x)
+		# Bias predatory choices based on where the hero plays!
+		if hero.global_position.x > 372.0 and not gm:
+			pool.append("double_lunge_warn" if p2 else "lunge_warn")
+			pool.append("feint_blink")
+		elif hero.global_position.y < 185.0 and p2 and not gm:
+			pool.append("storm")
+			pool.append("stalk")
+		elif dx < 110.0:
+			pool.append("feint_blink")
+	return pool[randi() % pool.size()]
+
+
 func _enter_laugh(p2: bool) -> void:
 	exe_state = "laugh"
-	state_t = 1.35 if (hardmode and exe_hp <= 5) else (1.65 if p2 else 2.55)
+	state_t = 1.30 if (hardmode and exe_hp <= 5) else (1.55 if p2 else 2.35)
 	AudioManager.play_sfx("exe_laugh")
 	_show_popup("", Color.WHITE)
 
@@ -1192,6 +1436,53 @@ func _draw_hero_glow() -> void:
 	var a := lights_alpha
 	hero_glow_node.draw_circle(Vector2.ZERO, 38.0 + sin(t * 6.0) * 3.0, Color(0.28, 0.80, 1.0, 0.16 * a))
 	hero_glow_node.draw_circle(Vector2.ZERO, 22.0, Color(0.65, 0.92, 1.0, 0.32 * a))
+
+
+func _draw_fx_rot(canvas: CanvasItem, k: String, pos: Vector2, rot: float, sc: float, shake: Vector2, mod: Color = Color.WHITE) -> void:
+	if not tex.has(k):
+		return
+	var im: Texture2D = tex[k]
+	var w: float = float(im.get_width()) * sc
+	var h: float = float(im.get_height()) * sc
+	canvas.draw_set_transform(pos + shake, rot, Vector2.ONE)
+	canvas.draw_texture_rect(im, Rect2(-w * 0.5, -h * 0.5, w, h), false, mod)
+	canvas.draw_set_transform(shake, 0.0, Vector2.ONE)
+
+
+func _draw_fx_beam(canvas: CanvasItem, p0: Vector2, p1: Vector2, width_px: float, shake: Vector2, alpha: float = 1.0) -> void:
+	var bk: String = "exe_fx_beam_gold_%d" % (int(t * 22.0) % 2)
+	if not tex.has(bk):
+		canvas.draw_line(p0, p1, Color(1.0, 0.84, 0.28, 0.90 * alpha), width_px * 0.65)
+		return
+	var im: Texture2D = tex[bk]
+	var dv: Vector2 = p1 - p0
+	var length: float = dv.length()
+	if length < 1.0:
+		return
+	canvas.draw_set_transform(p0 + shake, dv.angle() - PI * 0.5, Vector2.ONE)
+	var yy: float = 0.0
+	var th: float = 64.0
+	while yy < length:
+		var seg_h: float = minf(th, length - yy)
+		canvas.draw_texture_rect(im, Rect2(-width_px * 0.5, yy, width_px, seg_h), false, Color(1.0, 1.0, 1.0, alpha))
+		yy += th
+	canvas.draw_set_transform(shake, 0.0, Vector2.ONE)
+
+
+func _draw_fx_blast(canvas: CanvasItem, br: Dictionary, shake: Vector2) -> void:
+	var ka: float = clampf(float(br["life"]) / maxf(0.01, float(br["max_life"])), 0.0, 1.0)
+	var bc: Color = br["col"]
+	var is_gold: bool = bc.g > 0.55
+	var fi: int = clampi(int((1.0 - ka) * 3.0), 0, 2)
+	var bk: String = ("exe_fx_blast_gold_%d" if is_gold else "exe_fx_blast_red_%d") % fi
+	if tex.has(bk):
+		var im: Texture2D = tex[bk]
+		var diam: float = maxf(24.0, float(br["r"]) * 2.2)
+		var pos: Vector2 = br["p"]
+		canvas.draw_texture_rect(im, Rect2(pos.x - diam * 0.5, pos.y - diam * 0.5, diam, diam), false, Color(1.0, 1.0, 1.0, minf(1.0, ka * 1.25)))
+	else:
+		canvas.draw_arc(br["p"], float(br["r"]), 0.0, TAU, 36, Color(bc.r, bc.g, bc.b, bc.a * ka), 3.6 * ka + 1.0)
+	canvas.draw_set_transform(shake, 0.0, Vector2.ONE)
 
 
 func _draw_last_life_layer() -> void:
@@ -1296,7 +1587,7 @@ func _draw_last_life_layer() -> void:
 			dark_overlay.draw_texture_rect(hms, Rect2(-hms.get_width() * 0.5, -hms.get_height() * 0.5, hms.get_width(), hms.get_height()), false)
 			dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
 		if exe_state in ["secret_zeike_appear", "secret_orange_drop", "secret_static"]:
-			var zk := "zeike_drop" if exe_state in ["secret_orange_drop", "secret_static"] else ("zeike_hold" if state_t < 1.05 else "zeike_idle_%d" % (int(t * 4.0) % 2))
+			var zk: String = "zeike_drop" if exe_state in ["secret_orange_drop", "secret_static"] else ("zeike_hold" if state_t < 1.05 else "zeike_idle_%d" % (int(t * 4.0) % 2))
 			if tex.has(zk):
 				var ztex: Texture2D = tex[zk]
 				var z_al := clampf(1.0 - maxf(0.0, (state_t - 1.35) / 0.3), 0.0, 1.0) if exe_state == "secret_zeike_appear" else 1.0
@@ -1320,81 +1611,199 @@ func _draw_last_life_layer() -> void:
 			dark_overlay.draw_rect(Rect2(0, 0, 576, 324), Color(1.0, 0.68, 0.18, minf(0.85, flash_a * 0.55)))
 		return
 
-	# Glowing ambient hellfire embers / ash rising across the battlefield!
+	# Special Phase 3 ("Режим Бога") Execution Death Cutscene!
+	if exe_state.begins_with("god_exec_"):
+		dark_overlay.draw_rect(Rect2(-20, -20, 616, 364), Color(0.05, 0.01, 0.09, 0.90))
+		# Radial pulsing void vignette rays behind Sonic.exe
+		for _vr in range(12):
+			var va := t * 0.9 + float(_vr) * (TAU / 12.0)
+			var vc := Color(1.0, 0.62, 0.18, 0.10) if _vr % 2 == 0 else Color(0.95, 0.14, 0.34, 0.11)
+			dark_overlay.draw_line(exe_pos, exe_pos + Vector2.RIGHT.rotated(va) * 420.0, vc, 12.0)
+		# Radiant Sega god halo & hexagram behind Sonic.exe
+		var hr: float = 48.0 + sin(t * 14.0) * 6.0
+		_draw_fx_rot(dark_overlay, "exe_fx_halo_gold_%d" % (int(t * 10.0) % 2), exe_pos, t * 0.85, 1.32 + sin(t * 9.0) * 0.08, shake, Color(1.0, 1.0, 1.0, 0.94))
+		# Vertical crimson-gold soul extraction tethers connecting hero -> Sonic.exe
+		if exe_state in ["god_exec_rise", "god_exec_sigil"]:
+			for _tr in range(3):
+				var off_x := (float(_tr) - 1.0) * 14.0
+				var mid := (god_exec_hero_pos + exe_pos) * 0.5 + Vector2(sin(t * 14.0 + float(_tr) * 2.1) * 18.0 + off_x, 0.0)
+				_draw_fx_beam(dark_overlay, god_exec_hero_pos, mid, 10.0, shake, 0.48)
+				_draw_fx_beam(dark_overlay, mid, exe_pos, 10.0, shake, 0.58)
+		# Sega pixel-art execution sigil circling the suspended hero
+		var sig_sc: float = 0.96 if exe_state == "god_exec_rise" else (1.36 + 0.07 * sin(t * 18.0))
+		_draw_fx_rot(dark_overlay, "exe_fx_sigil_%d" % (int(t * 9.0) % 2), god_exec_hero_pos, -t * 1.4, sig_sc, shake, Color(1.0, 1.0, 1.0, 0.95))
+		# 3 converging judgment beams locking onto hero then slamming down as Sega pillars!
+		if exe_state in ["god_exec_sigil", "god_exec_smite"]:
+			for orig in [Vector2(288.0, 0.0), Vector2(0.0, 62.0), Vector2(576.0, 62.0)]:
+				if exe_state == "god_exec_sigil":
+					var lp := 0.45 + 0.55 * sin(t * 48.0)
+					_draw_fx_beam(dark_overlay, orig, god_exec_hero_pos, 10.0, shake, 0.55 + 0.35 * lp)
+				else:
+					_draw_fx_beam(dark_overlay, orig, god_exec_hero_pos, 34.0, shake, 0.98)
+		# Sega pixel-art glowing crater & fracture cracks after smite impact
+		if exe_state in ["god_exec_smite", "god_exec_fade"] and tex.has("exe_fx_crater"):
+			var cr_im: Texture2D = tex["exe_fx_crater"]
+			dark_overlay.draw_texture_rect(cr_im, Rect2(288.0 - 72.0, 228.0, 144.0, 48.0), false)
+		# Floating God Sonic.exe sprite
+		var ek_name: String = "exe_twitch_%d" % (int(t * 14.0) % 3) if exe_state == "god_exec_smite" else "exe_taunt_%d" % (int(t * 16.0) % 3)
+		if tex.has(ek_name):
+			var em_t: Texture2D = tex[ek_name]
+			var ew := float(em_t.get_width()) * 1.45
+			var eh := float(em_t.get_height()) * 1.45
+			dark_overlay.draw_texture_rect(em_t, Rect2(exe_pos.x - ew * 0.5, exe_pos.y - eh * 0.5, ew, eh), false)
+		# Hero suspended during rise/sigil, then INCINERATED into crimson mist during smite/fade!
+		if exe_state in ["god_exec_rise", "god_exec_sigil"]:
+			if tex.has("hero_grabbed"):
+				var hm_g: Texture2D = tex["hero_grabbed"]
+				var jx: float = sin(t * 42.0) * (4.0 if exe_state == "god_exec_sigil" else 1.5)
+				var jy: float = cos(t * 36.0) * 2.0
+				dark_overlay.draw_texture_rect(hm_g, Rect2(god_exec_hero_pos.x + jx - hm_g.get_width() * 0.5, god_exec_hero_pos.y + jy - hm_g.get_height() * 0.5, hm_g.get_width(), hm_g.get_height()), false)
+		elif exe_state == "god_exec_smite" and state_t > 1.48 and tex.has("hero_grabbed"):
+			# Blinding white-crimson vaporization flash silhouette for a split second!
+			var hms_v: Texture2D = tex["hero_grabbed"]
+			dark_overlay.draw_texture_rect(hms_v, Rect2(god_exec_hero_pos.x - hms_v.get_width() * 0.5, god_exec_hero_pos.y - hms_v.get_height() * 0.5, hms_v.get_width(), hms_v.get_height()), false, Color(3.0, 0.55, 0.65, clampf((state_t - 1.48) / 0.17, 0.0, 1.0)))
+		# Billowing 16-bit Sega crimson mist where the hero used to be!
+		if exe_state in ["god_exec_smite", "god_exec_fade"]:
+			dark_overlay.draw_circle(Vector2(288.0, 214.0), 64.0 + sin(t * 7.0) * 8.0, Color(0.72, 0.06, 0.14, 0.24))
+		for mp in god_mist:
+			var ma: float = clampf(float(mp["life"]) / maxf(0.01, float(mp["max_life"])), 0.0, 1.0)
+			var mkey: String = "exe_fx_mist_%d" % int(mp["f"])
+			if tex.has(mkey):
+				var mim: Texture2D = tex[mkey]
+				var msc: float = float(mp["sz"]) / float(mim.get_width())
+				_draw_fx_rot(dark_overlay, mkey, mp["p"], float(mp["rot"]), msc, shake, Color(1.0, 1.0, 1.0, ma * 0.92))
+			else:
+				dark_overlay.draw_circle(mp["p"], float(mp["sz"]) * 0.5, Color(0.85, 0.10, 0.20, ma * 0.72))
+		# Expanding Sega shockwave sprites & golden star sparks on top
+		for br in blast_rings:
+			_draw_fx_blast(dark_overlay, br, shake)
+		var gsp_k: String = "exe_fx_spark_gold_%d" % (int(t * 18.0) % 2)
+		for sp in impact_sparks:
+			var sa := clampf(sp["life"] / 0.9, 0.0, 1.0)
+			if tex.has(gsp_k):
+				var gim: Texture2D = tex[gsp_k]
+				var gsz: float = 10.0 + 6.0 * sa
+				dark_overlay.draw_texture_rect(gim, Rect2(sp["p"].x - gsz * 0.5, sp["p"].y - gsz * 0.5, gsz, gsz), false, Color(1.0, 1.0, 1.0, sa))
+		dark_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if flash_a > 0.0:
+			dark_overlay.draw_rect(Rect2(0, 0, 576, 324), Color(1.0, 0.88, 0.52, minf(0.90, flash_a * 0.62)))
+		return
+
+	# Special Phase 3 ("Режим Бога") Hardmode VICTORY Cutscene!
+	if exe_state.begins_with("hm_win_"):
+		dark_overlay.draw_rect(Rect2(-20, -20, 616, 364), Color(0.08, 0.04, 0.14, 0.65 if exe_state in ["hm_win_crack", "hm_win_shatter"] else 0.42))
+		# Golden sunrise light column + Sega dawn ring burst
+		if exe_state in ["hm_win_ascend", "hm_win_dawn"]:
+			_draw_fx_rot(dark_overlay, "exe_fx_dawn_ring", Vector2(288.0, hm_win_ring_y), t * 0.65, 2.35 + sin(t * 6.0) * 0.14, shake, Color(1.0, 1.0, 1.0, 0.72))
+			_draw_fx_beam(dark_overlay, Vector2(288.0, 0.0), Vector2(288.0, 260.0), 84.0, shake, 0.34)
+		# Shattering Sonic.exe with Sega fracture web overlay
+		if hm_win_exe_a > 0.02 and tex.has("exe_taunt_2"):
+			var ex_im: Texture2D = tex["exe_taunt_2"]
+			var ex_w := float(ex_im.get_width()) * 1.45
+			var ex_h := float(ex_im.get_height()) * 1.45
+			_draw_fx_rot(dark_overlay, "exe_fx_halo_gold_%d" % (int(t * 12.0) % 2), exe_pos, -t * 1.2, 1.05, shake, Color(1.0, 1.0, 1.0, 0.65 * hm_win_exe_a))
+			dark_overlay.draw_texture_rect(ex_im, Rect2(exe_pos.x - ex_w * 0.5, exe_pos.y - ex_h * 0.5, ex_w, ex_h), false, Color(1.0, 0.95, 0.85, hm_win_exe_a))
+			if exe_state == "hm_win_crack":
+				_draw_fx_rot(dark_overlay, "exe_fx_crack_overlay", exe_pos, sin(t * 24.0) * 0.06, 1.28, shake, Color(1.0, 1.0, 1.0, 0.96))
+		# Giant golden victory ring
+		if tex.has("hp_ring_3"):
+			var gr_im: Texture2D = tex["hp_ring_3"]
+			_draw_fx_rot(dark_overlay, "exe_fx_aura_laugh_%d" % (int(t * 10.0) % 2), Vector2(288.0, hm_win_ring_y), t * 1.2, 1.08, shake, Color(1.0, 1.0, 1.0, 0.92))
+			dark_overlay.draw_texture_rect(gr_im, Rect2(266.0, hm_win_ring_y - 22.0, 44.0, 44.0), false)
+		# Golden / crimson shards
+		for sh in hm_win_shards:
+			var sl := clampf(float(sh["life"]) / maxf(0.01, float(sh["max_life"])), 0.0, 1.0)
+			var sc: Color = sh["col"]
+			var sz: Vector2 = sh["sz"]
+			dark_overlay.draw_set_transform(sh["p"] + shake, float(sh["rot"]), Vector2.ONE)
+			dark_overlay.draw_rect(Rect2(-sz.x * 0.5, -sz.y * 0.5, sz.x, sz.y), Color(sc.r, sc.g, sc.b, sl))
+		if not hm_win_shards.is_empty():
+			dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
+		# Victorious hero sprite
+		var vk: String = "hero_victory_%d" % (int(t * 6.0) % 2) if exe_state in ["hm_win_ascend", "hm_win_dawn"] else "hero_idle_0"
+		if tex.has(vk):
+			var vim: Texture2D = tex[vk]
+			dark_overlay.draw_texture_rect(vim, Rect2(hm_win_hero_pos.x - vim.get_width() * 0.5, hm_win_hero_pos.y - vim.get_height() * 0.5, vim.get_width(), vim.get_height()), false)
+		dark_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if flash_a > 0.0:
+			dark_overlay.draw_rect(Rect2(0, 0, 576, 324), Color(1.0, 0.94, 0.68, minf(0.85, flash_a * 0.58)))
+		return
+
+	# Glowing Sega Genesis hellfire ember sprites rising across the battlefield!
 	var em_p2 := exe_hp <= 3
+	var em_k: String = "exe_fx_ember_1" if (em_p2 or lights_out) else "exe_fx_ember_0"
 	for em in embers:
 		var ep: Vector2 = em["p"]
-		var esz: float = float(em["sz"])
-		var ea := 0.35 + 0.35 * sin(t * 5.0 + float(em["ph"]))
-		var ecol := Color(1.0, 0.24, 0.32, ea) if em_p2 else Color(1.0, 0.56, 0.20, ea * 0.85)
-		if lights_out:
-			ecol = Color(1.0, 0.16, 0.36, ea)
-		dark_overlay.draw_circle(ep, esz * 1.9, Color(ecol.r, ecol.g, ecol.b, ecol.a * 0.26))
-		dark_overlay.draw_rect(Rect2(ep.x - esz * 0.5, ep.y - esz * 0.5, esz, esz), ecol)
+		var esz: float = float(em["sz"]) * 3.4
+		var ea: float = 0.55 + 0.40 * sin(t * 5.0 + float(em["ph"]))
+		if tex.has(em_k):
+			var em_tex: Texture2D = tex[em_k]
+			dark_overlay.draw_texture_rect(em_tex, Rect2(ep.x - esz * 0.5, ep.y - esz * 0.5, esz, esz), false, Color(1.0, 1.0, 1.0, ea))
 
-	# Render God Mode crimson-gold diagonal laser beams
+	# Pulsing crimson/gold ground energy fissure line in Phase 2 & God Mode!
+	if god_mode or em_p2:
+		var fy := 256.0
+		var fc := Color(1.0, 0.80, 0.26, 0.55 + 0.28 * sin(t * 9.0)) if god_mode else Color(1.0, 0.18, 0.28, 0.42 + 0.24 * sin(t * 7.0))
+		dark_overlay.draw_rect(Rect2(0.0, fy - 1.5, 576.0, 3.0), fc)
+		for _we in range(5):
+			var wx := fmod(t * (180.0 if god_mode else 120.0) + float(_we) * 130.0, 620.0) - 22.0
+			var wy := 44.0 + float(_we) * 44.0
+			dark_overlay.draw_line(Vector2(wx, wy), Vector2(wx + 24.0, wy), Color(fc.r, fc.g, fc.b, 0.18), 1.5)
+
+	# Render God Mode crimson-gold diagonal laser beams (Sega tiled beam sprites!)
 	for bm in god_beams:
 		var bp0: Vector2 = bm["p"]
-		var bp1 := bp0 + Vector2.RIGHT.rotated(float(bm["ang"])) * 520.0
+		var bp1: Vector2 = bp0 + Vector2.RIGHT.rotated(float(bm["ang"])) * 520.0
 		if float(bm["warn"]) > 0.0:
 			var lp := 0.45 + 0.55 * sin(t * 42.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.72, 0.22, 0.26 + 0.32 * lp), 6.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.94, 0.72, 0.72 * lp), 1.5)
+			_draw_fx_beam(dark_overlay, bp0, bp1, 8.0, shake, 0.30 + 0.35 * lp)
 		else:
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.16, 0.28, 0.48), 22.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.78, 0.26, 0.90), 10.0)
-			dark_overlay.draw_line(bp0, bp1, Color(1.0, 1.0, 1.0, 0.96), 4.0)
+			_draw_fx_beam(dark_overlay, bp0, bp1, 26.0, shake, 0.96)
 
 	# Glowing collectible HEALING GOLDEN RING in Void Ring Realm!
 	if arena_realm == "void_ring" and bool(heal_ring["active"]):
 		var rp: Vector2 = heal_ring["p"] + Vector2(0.0, sin(float(heal_ring["bob"])) * 5.0)
-		dark_overlay.draw_rect(Rect2(rp.x - 16.0, 0.0, 32.0, 260.0), Color(0.32, 1.0, 0.68, 0.10 + 0.05 * sin(t * 6.0)))
-		dark_overlay.draw_circle(rp, 28.0 + sin(t * 7.0) * 4.0, Color(0.28, 1.0, 0.62, 0.26))
-		dark_overlay.draw_arc(rp, 16.0, 0.0, TAU, 24, Color(1.0, 0.88, 0.30, 0.95), 3.0)
+		_draw_fx_rot(dark_overlay, "exe_fx_heal_aura", rp, t * 1.4, 1.15 + sin(t * 7.0) * 0.08, shake, Color(1.0, 1.0, 1.0, 0.92))
 		if tex.has("hp_ring_3"):
 			var rtex: Texture2D = tex["hp_ring_3"]
 			dark_overlay.draw_texture_rect(rtex, Rect2(rp.x - 14.0, rp.y - 14.0, 28.0, 28.0), false)
 
-	# Glowing Sonic.exe aura + diegetic combat cues on TOP of darkness layer!
+	# Glowing Sonic.exe aura + diegetic Sega sprite cues on TOP of darkness layer!
 	var draw_pos := exe_pos
 	if god_mode and exe_state != "dead" and not exe_state.begins_with("secret_") and not exe_state.begins_with("hm_win_") and not exe_state.begins_with("god_exec_"):
-		# Radiant Phase 3 GOD MODE rotating arcane rays + crimson-gold halo!
-		dark_overlay.draw_circle(draw_pos, 52.0 + sin(t * 9.0) * 6.0, Color(1.0, 0.56, 0.16, 0.18))
-		dark_overlay.draw_arc(draw_pos, 32.0 + sin(t * 10.0) * 3.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.28, 0.72), 2.0)
-		for _gr in range(6):
-			var ga := t * 2.2 + float(_gr) * (TAU / 6.0)
-			dark_overlay.draw_line(draw_pos + Vector2.RIGHT.rotated(ga) * 26.0, draw_pos + Vector2.RIGHT.rotated(ga) * 46.0, Color(1.0, 0.88, 0.36, 0.62), 2.0)
+		_draw_fx_rot(dark_overlay, "exe_fx_halo_gold_%d" % (int(t * 10.0) % 2), draw_pos, t * 0.9, 0.98 + sin(t * 9.0) * 0.06, shake, Color(1.0, 1.0, 1.0, 0.88))
+	if exe_state == "hurt":
+		_draw_fx_rot(dark_overlay, "exe_fx_slash_%d" % (int(t * 20.0) % 2), draw_pos, 0.0, 1.28 + sin(t * 36.0) * 0.08, shake, Color.WHITE)
+	if god_mode or exe_state in ["lunge_warn", "double_lunge_warn", "stalk"]:
+		var ak: String = ("exe_fx_arc_gold_%d" if god_mode else "exe_fx_arc_red_%d") % (int(t * 18.0) % 2)
+		for _la in range(2 if god_mode else 1):
+			var aa: float = t * 5.2 + float(_la) * PI
+			_draw_fx_rot(dark_overlay, ak, draw_pos + Vector2.RIGHT.rotated(aa) * 24.0, aa + PI * 0.5, 0.95, shake, Color(1.0, 1.0, 1.0, 0.90))
 	if exe_state in ["lunge_warn", "double_lunge_warn"]:
-		# Diegetic crimson telegraph laser showing exact rush trajectory!
+		# Diegetic crimson telegraph beam showing exact rush trajectory!
 		var ly := draw_pos.y
 		var lx_end := 576.0 if exe_dir > 0.0 else 0.0
 		var lp := 0.45 + 0.55 * sin(t * 42.0)
 		dark_overlay.draw_line(Vector2(draw_pos.x, ly), Vector2(lx_end, ly), Color(1.0, 0.12, 0.22, 0.28 + 0.35 * lp), 10.0)
 		dark_overlay.draw_line(Vector2(draw_pos.x, ly), Vector2(lx_end, ly), Color(1.0, 0.85, 0.85, 0.72 * lp), 2.0)
 	if exe_state == "laugh":
-		# Clear diegetic vulnerability spotlight: dual pulsing golden rings + rising spark diamonds!
 		draw_pos.y += absf(sin(t * 14.0)) * -4.0
-		dark_overlay.draw_circle(draw_pos, 48.0 + sin(t * 12.0) * 6.0, Color(1.0, 0.88, 0.24, 0.16 + 0.18 * lights_alpha))
-		dark_overlay.draw_arc(draw_pos, 24.0 + sin(t * 14.0) * 5.0, 0.0, TAU, 28, Color(1.0, 0.94, 0.38, 0.96), 2.8)
-		dark_overlay.draw_arc(draw_pos, 34.0 + cos(t * 11.0) * 4.0, 0.0, TAU, 28, Color(1.0, 0.98, 0.76, 0.62), 1.6)
-		for _gs in range(6):
-			var ga := t * 4.2 + float(_gs) * (TAU / 6.0)
-			var gp := draw_pos + Vector2(cos(ga) * 30.0, sin(ga) * 24.0 - 4.0)
-			dark_overlay.draw_rect(Rect2(gp.x - 1.5, gp.y - 1.5, 3.0, 3.0), Color(1.0, 0.96, 0.62, 0.92))
+		_draw_fx_rot(dark_overlay, "exe_fx_aura_laugh_%d" % (int(t * 12.0) % 2), draw_pos, t * 1.1, 1.18 + sin(t * 14.0) * 0.06, shake, Color.WHITE)
 	elif exe_state == "grab_taunt":
 		draw_pos.y += absf(sin(t * 16.0)) * -3.5
-		dark_overlay.draw_circle(draw_pos, 44.0, Color(1.0, 0.10, 0.20, 0.28))
-		dark_overlay.draw_arc(draw_pos, 26.0, 0.0, TAU, 24, Color(1.0, 0.16, 0.24, 0.85), 2.5)
+		_draw_fx_rot(dark_overlay, "exe_fx_blast_red_%d" % (int(t * 10.0) % 2), draw_pos, t * 0.8, 1.42, shake, Color(1.0, 1.0, 1.0, 0.76))
 	elif exe_state != "dead" and exe_state != "spike_impact":
 		if lights_alpha > 0.05:
-			dark_overlay.draw_circle(draw_pos, 44.0 + sin(t * 8.0) * 4.0, Color(1.0, 0.12, 0.22, 0.24 * lights_alpha))
-			dark_overlay.draw_circle(draw_pos, 24.0, Color(1.0, 0.20, 0.30, 0.34 * lights_alpha))
-		dark_overlay.draw_arc(draw_pos, 22.0, 0.0, TAU, 24, Color(1.0, 0.18, 0.24, 0.55), 1.8)
+			dark_overlay.draw_circle(draw_pos, 44.0 + sin(t * 8.0) * 4.0, Color(1.0, 0.12, 0.22, 0.22 * lights_alpha))
+		_draw_fx_rot(dark_overlay, "exe_fx_reticle_%d" % (int(t * 8.0) % 2), draw_pos, t * 0.4, 1.06, shake, Color(1.0, 1.0, 1.0, 0.55))
 
 	var sname := "exe_idle_0"
 	match exe_state:
 		"appear", "grab_approach": sname = "exe_appear_%d" % (int(t * 10.0) % 3)
+		"grab_fly_in": sname = "exe_lunge_1" if tex.has("exe_lunge_1") else "exe_chase_%d" % (int(t * 16.0) % 2)
 		"chase": sname = "exe_chase_%d" % (int(t * (16.0 if exe_hp <= 3 else 12.0)) % 2)
+		"stalk": sname = "exe_idle_%d" % (int(t * 7.0) % 2)
+		"feint_blink": sname = "exe_grin_%d" % (int(t * 14.0) % 2)
 		"lunge_warn", "double_lunge_warn": sname = "exe_lunge_0"
 		"lunge", "double_lunge": sname = "exe_lunge_1"
 		"ring_barrage", "storm", "god_x_slash", "god_meteor_rain", "god_spiral_nova": sname = "exe_taunt_%d" % (int(t * 18.0) % 3)
@@ -1413,17 +1822,18 @@ func _draw_last_life_layer() -> void:
 		var im: Texture2D = tex[sname]
 		var w := float(im.get_width())
 		var h := float(im.get_height())
+		var mod_s := Color(2.0, 1.7, 1.4, 1.0) if exe_state == "hurt" else Color.WHITE
 		if exe_dir < 0.0:
 			dark_overlay.draw_set_transform(draw_pos + shake, 0.0, Vector2(-1.0, 1.0))
-			dark_overlay.draw_texture_rect(im, Rect2(-w * 0.5, -h * 0.5, w, h), false)
+			dark_overlay.draw_texture_rect(im, Rect2(-w * 0.5, -h * 0.5, w, h), false, mod_s)
 			dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
 		else:
-			dark_overlay.draw_texture_rect(im, Rect2(draw_pos.x - w * 0.5, draw_pos.y - h * 0.5, w, h), false)
+			dark_overlay.draw_texture_rect(im, Rect2(draw_pos.x - w * 0.5, draw_pos.y - h * 0.5, w, h), false, mod_s)
 
 	# Fake 1UP life traps glowing brightly in Last Life darkness (subtle red glitch blink reveals the trap!)
 	for fl in fake_lives:
 		var fp: Vector2 = fl["p"] + Vector2(0.0, sin(fl["bob"]) * 4.5)
-		var glitch := fmod(t + fl["bob"], 0.95) < 0.09
+		var glitch: bool = fmod(t + float(fl["bob"]), 0.95) < 0.09
 		var glow_col := Color(1.0, 0.16, 0.24, 0.34) if glitch else Color(0.28, 1.0, 0.56, 0.26)
 		dark_overlay.draw_circle(fp, 20.0 + sin(t * 7.0) * 3.0, glow_col)
 		if tex.has("power_1up"):
@@ -1431,13 +1841,14 @@ func _draw_last_life_layer() -> void:
 			var ft := Color(1.0, 0.28, 0.36, 0.92) if glitch else Color.WHITE
 			dark_overlay.draw_texture_rect(fm, Rect2(fp.x - fm.get_width() * 0.5, fp.y - fm.get_height() * 0.5, fm.get_width(), fm.get_height()), false, ft)
 
-	# Expanding blast shockwave rings (fake-life traps + spike impact!)
+	# Expanding Sega shockwave sprites (fake-life traps, lunge slams, bolt strikes, spike impact!)
 	for br in blast_rings:
-		var ka := clampf(br["life"] / maxf(0.01, br["max_life"]), 0.0, 1.0)
-		var bc: Color = br["col"]
-		dark_overlay.draw_arc(br["p"], br["r"], 0.0, TAU, 36, Color(bc.r, bc.g, bc.b, bc.a * ka), 3.6 * ka + 1.0)
+		_draw_fx_blast(dark_overlay, br, shake)
 
 	# Grabbed / Thrown / Impaled Hero drawn glowing above darkness!
+	if exe_state == "grab_fly_in":
+		var ret_sc: float = lerpf(1.75, 0.88, grab_fly_p)
+		_draw_fx_rot(dark_overlay, "exe_fx_reticle_%d" % (int(t * 14.0) % 2), grab_hero_pos, t * 2.4, ret_sc, shake, Color.WHITE)
 	if exe_state in ["grab_approach", "grab_taunt", "grab_throw", "spike_impact"]:
 		var hkey := "hero_ko" if exe_state == "spike_impact" else "hero_grabbed"
 		if lights_alpha > 0.05:
@@ -1449,10 +1860,16 @@ func _draw_last_life_layer() -> void:
 			dark_overlay.draw_texture_rect(hm, Rect2(-hm.get_width() * 0.5, -hm.get_height() * 0.5, hm.get_width(), hm.get_height()), false)
 			dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
 
-	# Crimson spike impact sparks
+	# Sega pixel-art spark flares (crimson/gold)
+	var spk_k: String = ("exe_fx_spark_gold_%d" if god_mode else "exe_fx_spark_red_%d") % (int(t * 20.0) % 2)
 	for sp in impact_sparks:
 		var a := clampf(sp["life"] / 0.8, 0.0, 1.0)
-		dark_overlay.draw_rect(Rect2(sp["p"].x, sp["p"].y, 3.0, 3.0), Color(1.0, 0.16, 0.24, a))
+		if tex.has(spk_k):
+			var sim: Texture2D = tex[spk_k]
+			var ssz: float = 9.0 + 5.0 * a
+			dark_overlay.draw_texture_rect(sim, Rect2(sp["p"].x - ssz * 0.5, sp["p"].y - ssz * 0.5, ssz, ssz), false, Color(1.0, 1.0, 1.0, a))
+		else:
+			dark_overlay.draw_rect(Rect2(sp["p"].x, sp["p"].y, 3.0, 3.0), Color(1.0, 0.16, 0.24, a))
 
 	dark_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if flash_a > 0.0:
@@ -1484,17 +1901,17 @@ func _draw_static_overlay() -> void:
 	static_overlay.draw_rect(Rect2(0, 0, 12, 324), Color(0.02, 0.0, 0.03, vig_a * 0.9))
 	static_overlay.draw_rect(Rect2(564, 0, 12, 324), Color(0.02, 0.0, 0.03, vig_a * 0.9))
 
-	# Radial Sega/Anime speed lines during intense attacks, Phase 2 chase & impacts!
-	var action_hot := exe_state in ["lunge", "double_lunge", "storm", "ring_barrage", "hurt"] or (p2 and exe_state == "chase") or flash_a > 0.25
+	# Radial Sega/Anime speed lines during intense attacks, Phase 2 chase, grab fly-in & God Mode bursts!
+	var action_hot: bool = exe_state in ["lunge", "double_lunge", "storm", "ring_barrage", "hurt", "grab_fly_in", "god_x_slash", "god_spiral_nova", "god_meteor_rain", "god_exec_sigil", "god_exec_smite"] or (p2 and exe_state == "chase") or flash_a > 0.25
 	if action_hot and not exe_state.begins_with("secret_"):
-		var sl_a := 0.28 + (0.25 if exe_state in ["lunge", "double_lunge", "hurt"] else 0.0)
+		var sl_a: float = 0.30 + (0.26 if exe_state in ["lunge", "double_lunge", "hurt", "grab_fly_in", "god_exec_smite"] else 0.0)
 		var center := Vector2(288.0, 162.0)
-		for _sl in range(18):
+		for _sl in range(22 if god_mode else 18):
 			var ang := randf_range(0.0, TAU)
-			var r0 := randf_range(165.0, 235.0)
-			var r1 := 345.0
-			var sc := Color(1.0, 0.88, 0.72, sl_a * 0.7) if exe_state == "hurt" else Color(1.0, 0.16, 0.26, sl_a)
-			static_overlay.draw_line(center + Vector2.RIGHT.rotated(ang) * r0, center + Vector2.RIGHT.rotated(ang) * r1, sc, randf_range(1.0, 2.6))
+			var r0 := randf_range(158.0, 232.0)
+			var r1 := 348.0
+			var sc := Color(1.0, 0.90, 0.42, sl_a * 0.85) if (exe_state == "hurt" or god_mode or exe_state.begins_with("god_exec_")) else Color(1.0, 0.16, 0.26, sl_a)
+			static_overlay.draw_line(center + Vector2.RIGHT.rotated(ang) * r0, center + Vector2.RIGHT.rotated(ang) * r1, sc, randf_range(1.2, 2.8))
 
 	# Authentic retro CRT horizontal scanlines
 	var scan_a := 0.14 if lights_out else (0.11 if p2 else 0.075)
@@ -1530,7 +1947,9 @@ func _draw_static_overlay() -> void:
 		static_overlay.draw_rect(Rect2(558, 0, 18, 324), Color(0.55, 0.0, 0.08, 0.28))
 		if cinema_sub != "":
 			var sub_col := Color(1.0, 0.88, 0.42, 1.0) if (exe_state.begins_with("secret_") or exe_state.begins_with("hm_win_") or exe_state.begins_with("god_exec_")) else Color(1.0, 0.30, 0.36, 1.0)
-			static_overlay.draw_string(ThemeDB.fallback_font, Vector2(0.0, 324.0 - cinema_bar * 0.5 + 5.0), cinema_sub, HORIZONTAL_ALIGNMENT_CENTER, 576.0, 14, sub_col)
+			static_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.5, 0.5))
+			static_overlay.draw_string(ThemeDB.fallback_font, Vector2(0.0, (324.0 - cinema_bar * 0.5 + 5.0) * 2.0), cinema_sub, HORIZONTAL_ALIGNMENT_CENTER, 1152.0, 28, sub_col)
+			static_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Crumbling Boss HP bar shards drawn above cinema bars
 	for sh in bar_shards:
 		var sa_sh := clampf(float(sh["life"]) / maxf(0.01, float(sh["max_life"])), 0.0, 1.0)
@@ -1591,15 +2010,8 @@ func _draw() -> void:
 	# VOID RING HEALING ARENA (Phase 3 Realm Shift!)
 	if arena_realm == "void_ring":
 		draw_rect(Rect2(0, 0, 576, 324), Color(0.05, 0.03, 0.12, 1.0))
-		# Giant rotating golden-crimson arcane sigil in cosmic void sky!
-		var sc := Vector2(288.0, 148.0)
-		draw_circle(sc, 118.0, Color(0.32, 0.08, 0.45, 0.22))
-		draw_arc(sc, 112.0, 0.0, TAU, 48, Color(1.0, 0.72, 0.24, 0.55), 3.0)
-		draw_arc(sc, 90.0, 0.0, TAU, 36, Color(1.0, 0.24, 0.42, 0.48), 2.0)
-		for _sr in range(6):
-			var sa := t * 0.8 + float(_sr) * (TAU / 6.0)
-			var sb := sa + TAU / 3.0
-			draw_line(sc + Vector2.RIGHT.rotated(sa) * 106.0, sc + Vector2.RIGHT.rotated(sb) * 106.0, Color(1.0, 0.76, 0.28, 0.42), 1.8)
+		# Giant rotating Sega pixel-art arcane sigil in cosmic void sky!
+		_draw_fx_rot(self, "exe_fx_sigil_%d" % (int(t * 6.0) % 2), Vector2(288.0, 148.0), t * 0.55, 2.35, shake, Color(1.0, 1.0, 1.0, 0.72))
 		# Floating golden stardust
 		for _st in range(28):
 			var sx_s := fmod(float(_st) * 73.0 + t * 14.0, 576.0)

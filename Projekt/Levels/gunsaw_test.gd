@@ -16,11 +16,11 @@ func _ready() -> void:
 	GameManager.level_finished = false
 	GameManager.is_game_over = false
 	GameManager.health = GameManager.MAX_HEALTH
-	GameManager.shield_charges = 2
-	GameManager.invuln_timer = 0.0
-	if hero and hero.has_method("configure_camera"):
-		hero.configure_camera(ARENA_W, 324)
+	GameManager.has_shield = true
 	if hero:
+		hero.invuln_timer = 0.0
+		if hero.has_method("configure_camera"):
+			hero.configure_camera(ARENA_W, 324)
 		hero.global_position = Vector2(46, FLOOR_Y - 20)
 	AudioManager.play_bgm("level3")
 	_spawn_all_species()
@@ -78,9 +78,11 @@ func _draw() -> void:
 		draw_rect(Rect2(cx - 46, 86, 92, FLOOR_Y - 86), Color(col.r, col.g, col.b, 0.05))
 		draw_rect(Rect2(cx - 46, 86, 92, 2), Color(col.r, col.g, col.b, 0.45))
 		draw_line(Vector2(cx - 46, 86), Vector2(cx - 46, FLOOR_Y), Color(col.r, col.g, col.b, 0.14), 1.0)
-		draw_string(font, Vector2(cx - 42, 102), "#%02d %s" % [i + 1, str(spec["name"])], HORIZONTAL_ALIGNMENT_CENTER, 84, 9, col)
-		draw_string(font, Vector2(cx - 42, 114), "%s · HP %d" % [str(spec["role"]), int(spec["hp"])], HORIZONTAL_ALIGNMENT_CENTER, 84, 7, Color(0.76, 0.80, 0.90, 0.8))
-		draw_string(font, Vector2(cx - 44, 126), "ATK: %s" % str(spec.get("ability", "Pistol")), HORIZONTAL_ALIGNMENT_CENTER, 88, 6, Color(1.0, 0.90, 0.54, 0.9))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.5, 0.5))
+		draw_string(font, Vector2((cx - 44.0) * 2.0, 102.0 * 2.0), "#%02d %s" % [i + 1, str(spec["name"])], HORIZONTAL_ALIGNMENT_CENTER, 176.0, 17, col)
+		draw_string(font, Vector2((cx - 44.0) * 2.0, 114.0 * 2.0), "%s · HP %d" % [str(spec["role"]), int(spec["hp"])], HORIZONTAL_ALIGNMENT_CENTER, 176.0, 13, Color(0.82, 0.86, 0.96, 0.92))
+		draw_string(font, Vector2((cx - 46.0) * 2.0, 126.0 * 2.0), "ATK: %s" % str(spec.get("ability", "Pistol")), HORIZONTAL_ALIGNMENT_CENTER, 184.0, 12, Color(1.0, 0.90, 0.54, 0.95))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# Floor slab
 	draw_rect(Rect2(0, FLOOR_Y, ARENA_W, 56), Color(0.14, 0.16, 0.22, 1.0))

@@ -12,6 +12,7 @@ const BGM_VOLUME_DB := {
 	"exe_chase": -20.5,     # MP3s are ~10 dB hotter than synthesized WAVs; leveled smoothly (~70% target)
 	"exe_choke": -20.5,
 	"exe_last_life": -21.0,
+	"gunsaw_boss": -20.5,
 }
 const DEFAULT_BGM_DB := -12.6 # ~70% linear amplitude of previous -9.5 dB
 
@@ -23,7 +24,7 @@ const SFX_NAMES := [
 	"continue_yes", "death_fall", "death_spikes", "death_enemy", "life_lost",
 	"text_blip", "lightning", "boss_laugh", "intro_sting",
 	"exe_teleport", "exe_deflect", "exe_hit", "exe_static", "dropkick", "orange_drop", "taunt",
-	"parry", "shockwave", "glory_kill",
+	"parry", "shockwave", "glory_kill", "neck_snap", "tx_screech",
 ]
 
 const SFX_MP3_NAMES := ["exe_laugh"]
@@ -47,7 +48,10 @@ func _ready() -> void:
 	for sfx_id in SFX_NAMES:
 		var path := "res://Assets/Audio/%s.wav" % sfx_id
 		if ResourceLoader.exists(path):
-			sfx_streams[sfx_id] = load(path)
+			var wst: Resource = load(path)
+			if wst is AudioStreamWAV:
+				wst.loop_mode = AudioStreamWAV.LOOP_DISABLED
+			sfx_streams[sfx_id] = wst
 	for sfx_id in SFX_MP3_NAMES:
 		var mpath := "res://Assets/Audio/%s.mp3" % sfx_id
 		if ResourceLoader.exists(mpath):
@@ -98,6 +102,21 @@ func play_sfx(sfx_name: String, pitch: float = 1.0, volume_db: float = 999.0) ->
 	fallback.play()
 
 
+func stop_sfx(sfx_name: String) -> void:
+	if not sfx_streams.has(sfx_name):
+		return
+	var target: Resource = sfx_streams[sfx_name]
+	for p in sfx_players:
+		if p.playing and p.stream == target:
+			p.stop()
+
+
+func stop_all_sfx() -> void:
+	for p in sfx_players:
+		if p.playing:
+			p.stop()
+
+
 func _start_bgm_with_fade(bgm_name: String, offset: float) -> void:
 	if bgm_tween and bgm_tween.is_valid():
 		bgm_tween.kill()
@@ -119,7 +138,7 @@ func play_bgm(bgm_name: String, start_offset: float = -1.0) -> void:
 			bgm_tween.kill()
 		bgm_player.stop()
 		return
-	var off := start_offset if start_offset >= 0.0 else float(BGM_LOOP_OFFSETS.get(bgm_name, 0.0))
+	var off: float = start_offset if start_offset >= 0.0 else float(BGM_LOOP_OFFSETS.get(bgm_name, 0.0))
 	_start_bgm_with_fade(bgm_name, off)
 
 

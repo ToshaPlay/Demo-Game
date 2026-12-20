@@ -169,7 +169,7 @@
     "tick", "continue_yes", "lamp_off",
     "text_blip", "lightning", "boss_laugh", "intro_sting",
     "exe_teleport", "exe_deflect", "exe_hit", "exe_static", "dropkick", "orange_drop", "taunt",
-    "parry", "shockwave", "glory_kill",
+    "parry", "shockwave", "glory_kill", "neck_snap", "tx_screech",
   ];
   const sfxBuffers = {};
   let audioCtx = null;
@@ -230,14 +230,14 @@
     } catch (_) {}
   }
 
-  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life"]);
+  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss"]);
   const BGM_OFFSETS = { exe_last_life: 25 };
   const BGM_VOLUMES = {
     continue: 0.24,       // ~70% of prior 0.34
     exe_chase: 0.11,      // MP3s are mastered ~10 dB louder than WAVs -> leveled so no sudden jump
     exe_choke: 0.11,
     exe_last_life: 0.10,
-    gunsaw_boss: 0.22,
+    gunsaw_boss: 0.11,
   };
   let bgmFadeTimer = null;
 
@@ -441,6 +441,50 @@
     "exe_spikes", "exe_orb_0", "exe_orb_1", "exe_orb_2",
     "exe_wave_0", "exe_wave_1", "exe_bolt_warn", "exe_bolt_0", "exe_bolt_1",
     "exe_grab_hold_0", "exe_grab_hold_1", "exe_throw",
+    "exe_fx_blast_red_0", "exe_fx_blast_red_1", "exe_fx_blast_red_2",
+    "exe_fx_blast_gold_0", "exe_fx_blast_gold_1", "exe_fx_blast_gold_2",
+    "exe_fx_spark_red_0", "exe_fx_spark_red_1",
+    "exe_fx_spark_gold_0", "exe_fx_spark_gold_1",
+    "exe_fx_ember_0", "exe_fx_ember_1",
+    "exe_fx_slash_0", "exe_fx_slash_1",
+    "exe_fx_arc_red_0", "exe_fx_arc_red_1",
+    "exe_fx_arc_gold_0", "exe_fx_arc_gold_1",
+    "exe_fx_halo_gold_0", "exe_fx_halo_gold_1",
+    "exe_fx_sigil_0", "exe_fx_sigil_1",
+    "exe_fx_reticle_0", "exe_fx_reticle_1",
+    "exe_fx_beam_gold_0", "exe_fx_beam_gold_1",
+    "exe_fx_aura_laugh_0", "exe_fx_aura_laugh_1",
+		"exe_fx_crater", "exe_fx_heal_aura", "exe_fx_dawn_ring", "exe_fx_crack_overlay",
+		"exe_fx_mist_0", "exe_fx_mist_1", "exe_fx_mist_2",
+    "tx_bg_blood", "tx_spikes", "tx_palm_0", "tx_palm_1",
+    "tx_flower_0", "tx_flower_1", "tx_flower_2", "tx_flower_3",
+    "tx_tail_proj", "tx_phantom_grey", "tx_phantom_fade",
+    ...[0,1,2].map((i) => `tx_idle_${i}`),
+    ...[0,1,2].map((i) => `tx_appear_${i}`),
+    ...[0,1].map((i) => `tx_jump_${i}`),
+    ...[0,1].map((i) => `tx_chase_${i}`),
+    ...[0,1,2,3].map((i) => `tx_fly_${i}`),
+    ...[0,1,2,3].map((i) => `tx_lunge_${i}`),
+    ...[0,1,2,3,4].map((i) => `tx_loop_${i}`),
+    ...[0,1,2,3,4].map((i) => `tx_taunt_a_${i}`),
+    ...[0,1,2,3,4,5,6,7].map((i) => `tx_taunt_b_${i}`),
+    ...[0,1,2,3,4,5,6,7].map((i) => `tx_taunt_c_${i}`),
+    ...[0,1,2,3,4,5].map((i) => `tx_death_${i}`),
+    "hero_dec_head", "hero_dec_body", "tx_fx_blood_puddle",
+    ...[0,1,2].map((i) => `tx_fx_orb_${i}`),
+    ...[0,1].map((i) => `tx_fx_blood_drop_${i}`),
+    ...[0,1,2].map((i) => `tx_fx_seed_${i}`),
+    ...[0,1,2].map((i) => `tx_fx_shockwave_${i}`),
+    ...[0,1,2].map((i) => `tx_fx_geyser_col_${i}`),
+    ...[0,1].map((i) => `tx_fx_geyser_base_${i}`),
+    ...[0,1].map((i) => `tx_fx_beam_red_${i}`),
+    ...[0,1,2].map((i) => `tx_fx_slash_${i}`),
+    ...[0,1].map((i) => `tx_fx_vortex_${i}`),
+    ...[0,1].map((i) => `tx_fx_warn_col_${i}`),
+    ...[0,1,2].map((i) => `tx_fx_blood_burst_${i}`),
+    ...[0,1].map((i) => `tx_fx_bone_crack_${i}`),
+    ...[0,1].map((i) => `tx_fx_eye_flash_${i}`),
+    ...[0,1,2].map((i) => `tx_fx_ring_blast_${i}`),
     "power_shield", "power_speed", "power_magnet", "power_feather", "power_1up",
     "knight_red_idle", "knight_red_run_0", "knight_red_run_1", "knight_red_run_2", "knight_red_run_3",
     "knight_red_dead_0", "knight_red_dead_1",
@@ -662,6 +706,12 @@
       ggKeys.add(code);
       if (!e.repeat) handleGunsawGauntletKey(code);
       return;
+    }
+    if (mode === "tails_exe") {
+      if (code === "Escape") { stopBgm(); playSfx("click"); returnToDev ? enterDevRoom() : openMenu(); return; }
+      if (tx && tx.endScreen && (code === "KeyR" || code === "Enter" || code === "Space")) {
+        playSfx("click"); enterTailsExe(returnToDev); return;
+      }
     }
     if (mode === "gunsaw_test") {
       if (code === "KeyR") { spawnGunsawTestRoster(); playSfx("click", 1.1); return; }
@@ -1753,32 +1803,22 @@
         if (a.realm === "void_ring") exitVoidRingRealm(a);
         if ($("exeHpBox")) $("exeHpBox").style.display = "none";
         stopBgm();
-        if (a.godMode) {
-          a.bstate = "god_exec_rise";
-          a.bt = 1.45;
-          a.godExecHeroX = Math.max(76, Math.min(440, a.px));
-          a.godExecHeroY = Math.min(236, a.py);
-          a.bx = 288;
-          a.by = 92;
-          a.bdir = 1;
-          a.cinemaSub = "ТЫ ОСМЕЛИЛСЯ БРОСИТЬ ВЫЗОВ БОГУ...";
-          a.staticT = 0.50;
-          a.flash = Math.max(a.flash, 0.90);
-          playSfx("exe_static");
-          playSfx("exe_teleport", 0.65);
-          updateExeHud();
-          return;
-        }
-        // Trigger classic Sonic.exe grab-and-throw onto spikes sequence!
-        a.bstate = "grab_approach";
-        a.bt = 0.36;
-        a.cinemaSub = "ОН ТЕБЯ ДОГНАЛ...";
-        a.grabHeroX = Math.max(76, Math.min(440, a.px));
-        a.grabHeroY = Math.min(238, a.py);
-        a.bx = a.grabHeroX + 24;
-        a.by = a.grabHeroY - 4;
-        a.bdir = -1;
-        playSfx("exe_teleport");
+        a.throwSfxPlayed = false;
+        a.grabHeroX = Math.max(42, Math.min(466, a.px));
+        a.grabHeroY = Math.max(92, Math.min(240, a.py));
+        a.grabExeStartX = a.bx;
+        a.grabExeStartY = a.by;
+        a.grabFlyP = 0;
+        const sideOff = a.bx < a.grabHeroX ? -24 : 24;
+        const dist = Math.hypot(a.grabHeroX + sideOff - a.bx, a.grabHeroY - 4 - a.by);
+        a.grabFlyDur = Math.max(0.28, Math.min(0.56, dist / 540));
+        a.bdir = a.grabHeroX >= a.bx ? 1 : -1;
+        a.bstate = "grab_fly_in";
+        a.bt = a.grabFlyDur;
+        a.cinemaSub = a.godMode ? "ТЫ ОСМЕЛИЛСЯ БРОСИТЬ ВЫЗОВ БОГУ..." : "СТОЙ НА МЕСТЕ...";
+        a.staticT = a.godMode ? 0.34 : 0.18;
+        a.flash = Math.max(a.flash, a.godMode ? 0.65 : 0.42);
+        playSfx(a.godMode ? "exe_static" : "exe_teleport", a.godMode ? 0.72 : 1.18);
         updateExeHud();
         return;
       }
@@ -1985,6 +2025,18 @@
     if (a.bstate.startsWith("god_exec_")) {
       a.bt -= dt;
       a.cinemaBar = Math.min(36, a.cinemaBar + dt * 110);
+      if (!a.godMist) a.godMist = [];
+      for (let i = a.godMist.length - 1; i >= 0; i--) {
+        const mp = a.godMist[i];
+        mp.x += mp.vx * dt + Math.sin(animTime * 4.2 + mp.ph) * 16 * dt;
+        mp.y += mp.vy * dt;
+        mp.vx *= 1 - Math.min(1, dt * 1.15);
+        mp.vy -= 18 * dt;
+        mp.rot += mp.rv * dt;
+        mp.sz += dt * 24;
+        mp.life -= dt;
+        if (mp.life <= 0) a.godMist.splice(i, 1);
+      }
       if (a.bstate === "god_exec_rise") {
         a.cinemaZoom = Math.min(1.24, a.cinemaZoom + dt * 0.22);
         a.godExecHeroX += (288 - a.godExecHeroX) * Math.min(1, dt * 3.2);
@@ -2002,21 +2054,42 @@
         a.shake = Math.max(a.shake, 0.18 + (1.55 - Math.max(0, a.bt)) * 0.14);
         if (a.bt <= 0) {
           a.bstate = "god_exec_smite";
-          a.bt = 1.55;
-          a.flash = 1.6;
-          a.shake = 0.85;
-          a.cinemaSub = "КОНЕЦ СМЕРТНОГО.";
-          a.godExecHeroY = 242;
-          a.blastRings.push({ x: 288, y: 210, r: 12, maxR: 190, life: 0.65, maxLife: 0.65, col: "#ffffff" });
-          a.blastRings.push({ x: 288, y: 210, r: 8, maxR: 160, life: 0.55, maxLife: 0.55, col: "#ffd13d" });
-          a.blastRings.push({ x: 288, y: 210, r: 6, maxR: 130, life: 0.48, maxLife: 0.48, col: "#ff294c" });
-          for (let gk = 0; gk < 52; gk++) {
+          a.bt = 1.65;
+          a.flash = 1.75;
+          a.shake = 0.88;
+          a.cinemaSub = "ИСПЕПЕЛЁН. НИ ПРАХА, НИ СЛЕДА.";
+          const vx0 = a.godExecHeroX, vy0 = a.godExecHeroY;
+          a.godExecHeroY = 210;
+          a.godMist = [];
+          a.godMistCd = 0.05;
+          a.blastRings.push({ x: vx0, y: vy0, r: 12, maxR: 200, life: 0.65, maxLife: 0.65, col: "#ffffff" });
+          a.blastRings.push({ x: vx0, y: vy0, r: 8, maxR: 170, life: 0.58, maxLife: 0.58, col: "#ff294c" });
+          a.blastRings.push({ x: vx0, y: vy0, r: 6, maxR: 140, life: 0.52, maxLife: 0.52, col: "#ffd13d" });
+          for (let mk = 0; mk < 38; mk++) {
+            const angM = Math.random() * Math.PI * 2;
+            const spdM = 18 + Math.random() * 155;
+            const mLife = 1.15 + Math.random() * 1.2;
+            a.godMist.push({
+              x: vx0 + (Math.random() - 0.5) * 32,
+              y: vy0 + (Math.random() - 0.5) * 36,
+              vx: Math.cos(angM) * spdM,
+              vy: Math.sin(angM) * spdM * 0.85 - (18 + Math.random() * 50),
+              sz: 18 + Math.random() * 20,
+              rot: Math.random() * Math.PI * 2,
+              rv: (Math.random() - 0.5) * 3.6,
+              ph: Math.random() * Math.PI * 2,
+              life: mLife,
+              maxLife: mLife,
+              f: Math.floor(Math.random() * 3),
+            });
+          }
+          for (let gk = 0; gk < 56; gk++) {
             a.sparks.push({
-              x: 288 + (Math.random() - 0.5) * 32,
-              y: 210 + (Math.random() - 0.5) * 32,
+              x: vx0 + (Math.random() - 0.5) * 32,
+              y: vy0 + (Math.random() - 0.5) * 32,
               vx: (Math.random() - 0.5) * 580,
               vy: -320 + Math.random() * 460,
-              life: 0.55 + Math.random() * 0.70,
+              life: 0.55 + Math.random() * 0.75,
             });
           }
           playSfx("death_spikes");
@@ -2025,6 +2098,24 @@
         }
       } else if (a.bstate === "god_exec_smite") {
         a.cinemaZoom = Math.max(1.14, a.cinemaZoom - dt * 0.20);
+        a.godMistCd = (a.godMistCd || 0) - dt;
+        if (a.godMistCd <= 0) {
+          a.godMistCd = 0.08;
+          const wl = 0.95 + Math.random() * 0.7;
+          a.godMist.push({
+            x: 288 + (Math.random() - 0.5) * 56,
+            y: 232 + (Math.random() - 0.5) * 20,
+            vx: (Math.random() - 0.5) * 60,
+            vy: -(24 + Math.random() * 34),
+            sz: 18 + Math.random() * 14,
+            rot: Math.random() * Math.PI * 2,
+            rv: (Math.random() - 0.5) * 2.8,
+            ph: Math.random() * Math.PI * 2,
+            life: wl,
+            maxLife: wl,
+            f: Math.floor(Math.random() * 3),
+          });
+        }
         if (a.bt <= 0) {
           a.bstate = "god_exec_fade";
           a.bt = 0.95;
@@ -2209,18 +2300,60 @@
     if (a.bstate.startsWith("grab_") || a.bstate === "spike_impact") {
       a.bt -= dt;
       a.cinemaBar = Math.min(38, a.cinemaBar + dt * 115);
-      if (a.bstate === "grab_approach") {
+      if (a.bstate === "grab_fly_in") {
+        a.grabFlyP = Math.min(1, a.grabFlyP + dt / Math.max(0.12, a.grabFlyDur));
+        const easeP = 1 - Math.pow(1 - a.grabFlyP, 2.4);
+        const sideOff = a.grabExeStartX < a.grabHeroX ? -24 : 24;
+        const cx = a.grabHeroX + sideOff;
+        const cy = a.grabHeroY - 4;
+        a.bx = a.grabExeStartX + (cx - a.grabExeStartX) * easeP;
+        a.by = a.grabExeStartY + (cy - a.grabExeStartY) * easeP - 18 * Math.sin(a.grabFlyP * Math.PI);
+        a.bdir = a.grabHeroX >= a.bx ? 1 : -1;
+        a.cinemaZoom = Math.min(1.26, a.cinemaZoom + dt * 0.52);
+        if (Math.floor(animTime * 28) % 2 === 0) a.afterimages.push({ x: a.bx, y: a.by, dir: a.bdir, s: "exe_lunge_1", a: 0.62 });
+        if (a.grabFlyP >= 1) {
+          a.bx = cx;
+          a.by = cy;
+          a.flash = 0.72;
+          a.shake = 0.36;
+          a.blastRings.push({ x: a.grabHeroX, y: a.grabHeroY, r: 6, maxR: 68, life: 0.34, maxLife: 0.34, col: "#ff384c" });
+          playSfx("exe_hit", 0.92);
+          if (a.godMode) {
+            a.bstate = "god_exec_rise";
+            a.bt = 1.45;
+            a.godExecHeroX = a.grabHeroX;
+            a.godExecHeroY = a.grabHeroY;
+            a.bx = 288;
+            a.by = 92;
+            a.bdir = 1;
+            a.staticT = 0.45;
+            a.flash = Math.max(a.flash, 0.90);
+            playSfx("exe_static");
+            playSfx("exe_teleport", 0.65);
+          } else {
+            a.bstate = "grab_approach";
+            a.bt = 0.30;
+            a.cinemaSub = "ПОПАЛСЯ!";
+          }
+        }
+      } else if (a.bstate === "grab_approach") {
         a.cinemaZoom = Math.min(1.38, a.cinemaZoom + dt * 1.1);
+        a.grabHeroX = a.bx + 24 * a.bdir;
+        a.grabHeroY = a.by - 3;
         if (a.bt <= 0) {
           a.bstate = "grab_taunt";
           a.bt = 1.65;
           a.bdir = 1;
+          a.grabTauntBaseX = Math.max(76, Math.min(392, a.bx));
+          a.grabTauntBaseY = Math.min(224, a.by);
           a.cinemaSub = "ХА-ХА-ХА... ПРЯМО НА ШИПЫ!";
           playSfx("exe_laugh");
           setExePopup("ХА-ХА-ХА! НА ШИПЫ!", "#ff3846", 1.5);
         }
       } else if (a.bstate === "grab_taunt") {
         a.bdir = 1;
+        a.bx += (a.grabTauntBaseX - a.bx) * Math.min(1, dt * 3.8);
+        a.by += (a.grabTauntBaseY - a.by) * Math.min(1, dt * 3.8);
         a.cinemaZoom = Math.min(1.48, a.cinemaZoom + dt * 0.16);
         a.grabHeroX = a.bx + 24;
         a.grabHeroY = a.by - 3 + Math.sin(animTime * 28) * 3;
@@ -2231,7 +2364,10 @@
           a.throwStartX = a.grabHeroX;
           a.throwStartY = a.grabHeroY;
           a.cinemaSub = "ПРОЩАЙ.";
-          playSfx("death_fall", 1.15);
+          if (!a.throwSfxPlayed) {
+            a.throwSfxPlayed = true;
+            playSfx("death_fall", 1.15);
+          }
         }
       } else if (a.bstate === "grab_throw") {
         a.throwP = Math.min(1, a.throwP + dt / 0.62);
@@ -2528,13 +2664,17 @@
         a.bt = 0.62;
         a.bvx = a.bdir * 465;
         a.dashLeft -= 1;
-        playSfx("death_fall", 1.48);
+        playSfx("dropkick", 0.98);
       }
     } else if (a.bstate === "double_lunge") {
       a.bx = Math.max(40, Math.min(472, a.bx + a.bvx * dt));
       a.afterimages.push({ x: a.bx, y: a.by, dir: a.bdir, s: "exe_lunge_1", a: 0.62 });
       if (a.bt <= 0 || a.bx <= 42 || a.bx >= 470) {
         a.waves.push({ x: a.bx, vx: a.bx > 250 ? -225 : 225, t: 2.0 });
+        a.blastRings.push({ x: a.bx, y: a.by, r: 6, maxR: 78, life: 0.30, maxLife: 0.30, col: "#ff4f6e" });
+        for (let dk = 0; dk < 12; dk++) {
+          a.sparks.push({ x: a.bx, y: a.by, vx: -190 + Math.random() * 380, vy: -210 + Math.random() * 260, life: 0.24 + Math.random() * 0.28 });
+        }
         playSfx("crumble", 1.25);
         if (a.dashLeft > 0) {
           a.bstate = "double_lunge_warn";
@@ -3061,14 +3201,21 @@
       }
     }
 
-    // Ambient glowing hellfire embers / ash rising across the arena!
+    // Ambient glowing Sega Genesis hellfire ember sprites rising across the arena!
+    const emIm = imgs[(a.phase === 2 || a.lightsOut) ? "exe_fx_ember_1" : "exe_fx_ember_0"];
     for (const em of a.embers) {
-      const ea = 0.35 + 0.35 * Math.sin(animTime * 5 + em.ph);
-      const rgb = a.lightsOut ? "255, 42, 92" : (a.phase === 2 ? "255, 62, 82" : "255, 144, 52");
-      ctx.fillStyle = `rgba(${rgb}, ${ea * 0.26})`;
-      ctx.beginPath(); ctx.arc(em.x, em.y, em.sz * 1.9, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = `rgba(${rgb}, ${ea})`;
-      ctx.fillRect(em.x - em.sz * 0.5, em.y - em.sz * 0.5, em.sz, em.sz);
+      const ea = 0.55 + 0.40 * Math.sin(animTime * 5 + em.ph);
+      if (emIm) {
+        const es = em.sz * 3.4;
+        ctx.save();
+        ctx.globalAlpha = ea;
+        ctx.drawImage(emIm, Math.round(em.x - es / 2), Math.round(em.y - es / 2), es, es);
+        ctx.restore();
+      } else {
+        const rgb = a.lightsOut ? "255, 42, 92" : (a.phase === 2 ? "255, 62, 82" : "255, 144, 52");
+        ctx.fillStyle = `rgba(${rgb}, ${ea})`;
+        ctx.fillRect(em.x - em.sz * 0.5, em.y - em.sz * 0.5, em.sz, em.sz);
+      }
     }
 
     // Diegetic crimson laser telegraph showing rush trajectory before lunge!
@@ -3109,22 +3256,31 @@
       }
     }
 
-    // Glowing collectible HEALING GOLDEN RING in Void Ring Arena!
+    // Glowing collectible HEALING GOLDEN RING in Void Ring Arena (Sega emerald halo sprite!)
     if (a.realm === "void_ring" && a.healRing && a.healRing.active) {
       const rx = a.healRing.x;
       const ry = a.healRing.y + Math.sin(a.healRing.bob) * 5;
-      ctx.fillStyle = `rgba(82, 255, 174, ${0.10 + 0.05 * Math.sin(animTime * 6)})`;
-      ctx.fillRect(rx - 16, 0, 32, 260);
-      ctx.fillStyle = "rgba(72, 255, 158, 0.28)";
-      ctx.beginPath(); ctx.arc(rx, ry, 28 + Math.sin(animTime * 7) * 4, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(255, 224, 76, 0.96)";
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(rx, ry, 16, 0, Math.PI * 2); ctx.stroke();
+      if (imgs.exe_fx_heal_aura) {
+        ctx.save();
+        ctx.translate(rx, ry);
+        ctx.rotate(animTime * 1.4);
+        const hs = 54 + Math.sin(animTime * 7) * 4;
+        ctx.drawImage(imgs.exe_fx_heal_aura, -hs / 2, -hs / 2, hs, hs);
+        ctx.restore();
+      }
       if (imgs.hp_ring_3) ctx.drawImage(imgs.hp_ring_3, rx - 14, ry - 14, 28, 28);
     }
 
-    // Vulnerable golden halo when laughing / menacing red glow (especially in Last Life blackout!)
-    if (a.godMode && a.bstate !== "dying" && !a.bstate.startsWith("secret_")) {
+    // Vulnerable golden halo / God Mode Sega halo sprite!
+    if (a.godMode && a.bstate !== "dying" && !a.bstate.startsWith("secret_") && imgs[`exe_fx_halo_gold_${Math.floor(animTime * 10) % 2}`]) {
+      const him = imgs[`exe_fx_halo_gold_${Math.floor(animTime * 10) % 2}`];
+      const hs = 96 + Math.sin(animTime * 9) * 6;
+      ctx.save();
+      ctx.translate(a.bx, drawY - 4);
+      ctx.rotate(animTime * 0.9);
+      ctx.drawImage(him, -hs / 2, -hs / 2, hs, hs);
+      ctx.restore();
+    } else if (a.godMode && a.bstate !== "dying" && !a.bstate.startsWith("secret_")) {
       ctx.fillStyle = "rgba(255, 144, 42, 0.18)";
       ctx.beginPath(); ctx.arc(a.bx, drawY - 4, 52 + Math.sin(animTime * 9) * 6, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(255, 210, 72, 0.76)";
@@ -3173,6 +3329,7 @@
     // Sonic.exe sprite (4-frame animated laughing taunt!)
     let sp = imgs.exe_idle_0;
     if (a.bstate === "appear" || a.bstate === "grab_approach") sp = imgs[`exe_appear_${Math.floor(animTime * 10) % 3}`];
+    else if (a.bstate === "grab_fly_in") sp = imgs.exe_lunge_1 || imgs[`exe_chase_${Math.floor(animTime * 16) % 2}`];
     else if (a.bstate === "chase") sp = imgs[`exe_chase_${Math.floor(animTime * 9) % 2}`];
     else if (a.bstate === "lunge_warn" || a.bstate === "double_lunge_warn") sp = imgs.exe_lunge_0;
     else if (a.bstate === "lunge" || a.bstate === "double_lunge") sp = imgs[`exe_lunge_${Math.floor(animTime * 14) % 2}`];
@@ -3258,10 +3415,38 @@
       }
       const ek = a.bstate === "god_exec_smite" ? imgs[`exe_twitch_${Math.floor(animTime * 14) % 3}`] : imgs[`exe_taunt_${Math.floor(animTime * 16) % 3}`];
       if (ek) ctx.drawImage(ek, a.bx - ek.width / 2, a.by - ek.height / 2);
-      const hk = (a.bstate === "god_exec_smite" || a.bstate === "god_exec_fade") ? imgs.hero_ko : imgs.hero_grabbed;
-      if (hk) {
-        const jx = Math.sin(animTime * 42) * (a.bstate === "god_exec_sigil" ? 4 : 1.5);
-        ctx.drawImage(skinImg(hk), a.godExecHeroX + jx - hk.width / 2, a.godExecHeroY - hk.height / 2);
+      if (a.bstate === "god_exec_rise" || a.bstate === "god_exec_sigil") {
+        if (imgs.hero_grabbed) {
+          const jx = Math.sin(animTime * 42) * (a.bstate === "god_exec_sigil" ? 4 : 1.5);
+          ctx.drawImage(skinImg(imgs.hero_grabbed), a.godExecHeroX + jx - imgs.hero_grabbed.width / 2, a.godExecHeroY - imgs.hero_grabbed.height / 2);
+        }
+      } else if (a.bstate === "god_exec_smite" && a.bt > 1.48 && imgs.hero_grabbed) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, (a.bt - 1.48) / 0.17));
+        ctx.filter = "brightness(3) sepia(1) hue-rotate(-50deg) saturate(5)";
+        ctx.drawImage(skinImg(imgs.hero_grabbed), a.godExecHeroX - imgs.hero_grabbed.width / 2, a.godExecHeroY - imgs.hero_grabbed.height / 2);
+        ctx.restore();
+      }
+      if (a.bstate === "god_exec_smite" || a.bstate === "god_exec_fade") {
+        ctx.fillStyle = "rgba(184, 14, 34, 0.24)";
+        ctx.beginPath(); ctx.arc(288, 214, 64 + Math.sin(animTime * 7) * 8, 0, Math.PI * 2); ctx.fill();
+      }
+      if (a.godMist) {
+        for (const mp of a.godMist) {
+          const ma = Math.max(0, Math.min(1, mp.life / Math.max(0.01, mp.maxLife)));
+          const mim = imgs[`exe_fx_mist_${mp.f}`];
+          if (mim) {
+            ctx.save();
+            ctx.globalAlpha = ma * 0.92;
+            ctx.translate(mp.x, mp.y);
+            ctx.rotate(mp.rot);
+            ctx.drawImage(mim, -mp.sz / 2, -mp.sz / 2, mp.sz, mp.sz);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = `rgba(216, 22, 46, ${ma * 0.72})`;
+            ctx.beginPath(); ctx.arc(mp.x, mp.y, mp.sz * 0.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
       }
       for (const br of a.blastRings) {
         const ka = Math.max(0, Math.min(1, br.life / Math.max(0.01, br.maxLife)));
@@ -3402,7 +3587,13 @@
         ctx.fillStyle = gh;
         ctx.beginPath(); ctx.arc(a.grabHeroX, a.grabHeroY, 38, 0, Math.PI * 2); ctx.fill();
       }
-      const hm = a.bstate === "spike_impact" ? imgs.hero_ko : imgs.hero_grabbed;
+      if (a.bstate === "grab_fly_in") {
+        const lockR = 42 + (20 - 42) * a.grabFlyP;
+        ctx.strokeStyle = "rgba(255, 56, 76, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(a.grabHeroX, a.grabHeroY, lockR, 0, Math.PI * 2); ctx.stroke();
+      }
+      const hm = a.bstate === "spike_impact" ? imgs.hero_ko : (a.bstate === "grab_fly_in" ? (imgs.hero_hurt || imgs.hero_idle_0) : imgs.hero_grabbed);
       if (hm) {
         ctx.save();
         ctx.translate(Math.round(a.grabHeroX), Math.round(a.grabHeroY));
@@ -3452,22 +3643,43 @@
       }
     }
 
-    // Expanding blast shockwave rings (fake-life traps + spike impact!)
+    // Expanding Sega blast shockwave sprites (fake-life traps, lunge slams, spike impact!)
     for (const br of a.blastRings) {
       const ka = Math.max(0, Math.min(1, br.life / Math.max(0.01, br.maxLife)));
-      ctx.save();
-      ctx.globalAlpha = ka;
-      ctx.strokeStyle = br.col;
-      ctx.lineWidth = 3.5 * ka + 1;
-      ctx.beginPath(); ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
+      const fi = Math.min(2, Math.floor((1 - ka) * 3));
+      const isGold = /#ffe|#ffd|#fff|#32|#52/i.test(br.col || "");
+      const bim = imgs[`exe_fx_blast_${isGold ? "gold" : "red"}_${fi}`];
+      if (bim) {
+        const diam = Math.max(24, br.r * 2.2);
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ka * 1.25);
+        ctx.drawImage(bim, Math.round(br.x - diam / 2), Math.round(br.y - diam / 2), diam, diam);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalAlpha = ka;
+        ctx.strokeStyle = br.col;
+        ctx.lineWidth = 3.5 * ka + 1;
+        ctx.beginPath(); ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    // Spike impact crimson sparks
+    // Sega pixel-art spark flares
+    const spkIm = imgs[`exe_fx_spark_${a.godMode ? "gold" : "red"}_${Math.floor(animTime * 20) % 2}`];
     for (const spk of a.sparks) {
-      ctx.globalAlpha = Math.max(0, spk.life / 0.8);
-      ctx.fillStyle = "#ff2438";
-      ctx.fillRect(Math.round(spk.x), Math.round(spk.y), 3, 3);
+      const sa = Math.max(0, spk.life / 0.8);
+      if (spkIm) {
+        const ss = 9 + 5 * sa;
+        ctx.save();
+        ctx.globalAlpha = sa;
+        ctx.drawImage(spkIm, Math.round(spk.x - ss / 2), Math.round(spk.y - ss / 2), ss, ss);
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = sa;
+        ctx.fillStyle = "#ff2438";
+        ctx.fillRect(Math.round(spk.x), Math.round(spk.y), 3, 3);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -3495,8 +3707,8 @@
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     // Radial Sega/Anime speed lines during intense attacks, Phase 2 chase & hit flashes!
-    const actionHot = a.bstate === "lunge" || a.bstate === "double_lunge" || a.bstate === "storm" || a.bstate === "ring_barrage" || (p2f && a.bstate === "chase") || a.flash > 0.25;
-    if (actionHot && !hideCineWash) {
+    const actionHot = a.bstate === "lunge" || a.bstate === "double_lunge" || a.bstate === "storm" || a.bstate === "ring_barrage" || a.bstate === "grab_fly_in" || a.bstate === "god_x_slash" || a.bstate === "god_spiral_nova" || a.bstate === "god_meteor_rain" || a.bstate === "god_exec_sigil" || a.bstate === "god_exec_smite" || (p2f && a.bstate === "chase") || a.flash > 0.25;
+    if (actionHot && (!hideCineWash || a.bstate === "god_exec_sigil" || a.bstate === "god_exec_smite")) {
       const slA = 0.28 + ((a.bstate === "lunge" || a.bstate === "double_lunge" || a.flash > 0.25) ? 0.24 : 0);
       ctx.strokeStyle = a.flash > 0.25 ? `rgba(255, 224, 184, ${slA * 0.72})` : `rgba(255, 42, 68, ${slA})`;
       for (let sl = 0; sl < 18; sl++) {
@@ -4163,6 +4375,10 @@
     }
     if (mode === "gunsaw_gauntlet") {
       updateGunsawGauntlet(dt);
+      return;
+    }
+    if (mode === "tails_exe") {
+      updateTailsExe(dt);
       return;
     }
     if (mode === "gunsaw_test") {
@@ -5369,6 +5585,10 @@
     }
     if (mode === "gunsaw_gauntlet") {
       renderGunsawGauntlet();
+      return;
+    }
+    if (mode === "tails_exe") {
+      renderTailsExe();
       return;
     }
     if (mode === "gunsaw_test") {
@@ -7489,7 +7709,8 @@
       ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     }
 
-    const hKey = gg.hp <= 0 ? "hero_ko" : gg.kickT > 0 ? "hero_dropkick_0" : !gg.onGround ? "hero_jump_0" : Math.abs(gg.vx) > 8 ? `hero_run_${Math.floor(gg.t * 11) % 4}` : `hero_idle_${Math.floor(gg.t * 5) % 2}`;
+    const crouchHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
+    const hKey = gg.hp <= 0 ? "hero_ko" : gg.kickT > 0 ? "hero_dropkick_0" : !gg.onGround ? "hero_jump_0" : Math.abs(gg.vx) > 8 ? `hero_run_${Math.floor(gg.t * 11) % 4}` : crouchHeld ? "hero_crouch" : `hero_idle_${Math.floor(gg.t * 5) % 2}`;
     if (gg.dashT > 0) { ctx.fillStyle = "rgba(115,245,255,0.42)"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 16, 0, Math.PI * 2); ctx.fill(); }
     const hAlpha = gg.invuln > 0 && Math.floor(gg.t * 20) % 2 === 0 ? 0.45 : 1.0;
     drawGGSpr(skinImg(imgs[hKey]), gg.px, gg.py, gg.facing < 0, 1.0, hAlpha);
@@ -7575,7 +7796,975 @@
     ctx.restore();
   }
 
+  // ============================ TAILS.EXE BOSS ARENA ============================
+  const TX_MAX_HP = 15;
+  const TX_FLOOR_Y = 256;
+  const TX_HERO_Y = 238;
+  const TX_P1_ATTACKS = ["swoop_dive", "twin_tail_boomerang", "spike_erupt", "helix_orbs", "propeller_drop", "fake_blink"];
+  const TX_P2_ATTACKS = ["blood_geyser", "twin_phantoms", "tail_whip_fan", "mirror_swoop", "flower_barrage", "shadow_spike_wave", "crouch_ambush"];
+  const TX_P3_ATTACKS = ["triple_phantom_rush", "blood_rain", "void_cross_slash", "eruption_prison", "spiral_eyes", "predator_feint", "eyeball_storm"];
+  const TX_FLOWERS = [
+    { x: 64, k: "tx_flower_0", y: TX_FLOOR_Y },
+    { x: 182, k: "tx_flower_1", y: TX_FLOOR_Y },
+    { x: 394, k: "tx_flower_3", y: TX_FLOOR_Y },
+    { x: 512, k: "tx_flower_2", y: TX_FLOOR_Y },
+  ];
+  let tx = null;
+
+  function txUpdateMusic() {
+    if (!tx || tx.endScreen || tx.state.startsWith("exec_") || tx.state === "win_seq") return;
+    if (tx.lives <= 1) playBgm("exe_last_life");
+    else if (tx.phase >= 2) playBgm("exe_choke");
+    else playBgm("exe_chase");
+  }
+
+  function enterTailsExe(fromDev = true) {
+    stopWellDoneVideo();
+    mode = "tails_exe";
+    returnToDev = !!fromDev;
+    showOverlay(null);
+    hudEl.classList.remove("show");
+    bossBar.classList.remove("show");
+    touchControls.classList.remove("playing");
+    const startLives = debugLivesOverride > 0 ? debugLivesOverride : Math.max(START_LIVES, 3);
+    tx = {
+      t: 0, hp: TX_MAX_HP, phase: 1,
+      lives: startLives, heroHp: 3, heroInvuln: 0,
+      px: 96, py: TX_HERO_Y, vx: 0, vy: 0, facing: 1, onGround: true, jumpsLeft: 2,
+      dropkickT: 0, dropkickCd: 0, dropkickUsedAir: false, hurtT: 0,
+      bx: 420, by: 168, bvx: 0, bvy: 0, bdir: -1, balpha: 0,
+      state: "appear", stateT: 1.2, subStep: 0, subT: 0, lastAttack: "",
+      targetX: 120, targetY: TX_HERO_Y, vulnerable: false, hitInvuln: 0,
+      hitStop: 0, shake: 0, flashA: 0, flashCol: "#ffffff", glitchT: 0,
+      bgScroll: 0, flowerGlow: 0, lastLifeActive: false,
+      popup: "TAILS.EXE  •  ФАЗА 1", popupCol: "#ff8f29", popupT: 1.9,
+      projs: [], spikes: [], geysers: [], phantoms: [], beams: [], shockwaves: [],
+      afterimages: [], rings: [], sparks: [], mist: [], bursts: [], slashes: [], ash: [],
+      cinemaBar: 0, cinemaZoom: 1, cinemaFX: 288, cinemaFY: 162, cinemaFade: 0, cinemaSub: "",
+      execHX: 288, execHY: TX_HERO_Y, execHFace: 1, execHRot: 0,
+      execTX: 240, execTY: TX_HERO_Y, execTA: 0, execSnapDone: false, execSnapFlash: 0, execLaugh: false,
+      execHeadX: 288, execHeadY: TX_HERO_Y - 10, execHeadVX: 0, execHeadVY: 0, execHeadRot: 0, execHeadBounces: 0,
+      execBodyX: 288, execBodyY: TX_HERO_Y + 6, execBodyVX: 0, execBodyVY: 0, execBodyRot: 0, execPuddleA: 0,
+      endScreen: "",
+    };
+    for (let i = 0; i < 28; i++) {
+      tx.ash.push({ x: Math.random() * CAM_W, y: Math.random() * CAM_H, vx: (Math.random() - 0.5) * 30, vy: 14 + Math.random() * 28, sz: 1.5 + Math.random() * 2, a: 0.18 + Math.random() * 0.35 });
+    }
+    txUpdateMusic();
+  }
+
+  function txShowPopup(msg, col, dur = 1.6) {
+    tx.popup = msg; tx.popupCol = col; tx.popupT = dur;
+  }
+
+  function txClearHazards() {
+    tx.projs = []; tx.spikes = []; tx.geysers = []; tx.phantoms = []; tx.beams = []; tx.shockwaves = [];
+  }
+
+  function txSpawnMist(x, y, count, spread = 120) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, s = 26 + Math.random() * spread;
+      tx.mist.push({ x: x + (Math.random() - 0.5) * 16, y: y + (Math.random() - 0.5) * 16, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 32, sz: 16 + Math.random() * 22, rot: Math.random() * 6.28, rv: (Math.random() - 0.5) * 5, life: 0.55 + Math.random() * 0.7, maxLife: 1.25, f: i % 3 });
+    }
+  }
+
+  function txSpawnBurst(x, y, sc = 1, dur = 0.28) {
+    tx.bursts.push({ x, y, sc, life: dur, maxLife: dur });
+  }
+
+  function txSpawnSlash(x, y, rot = 0, flip = false, sc = 1.15, dur = 0.22) {
+    tx.slashes.push({ x, y, rot, flip, sc, life: dur, maxLife: dur });
+  }
+
+  function txPickAttack() {
+    const pool = tx.phase === 1 ? TX_P1_ATTACKS : tx.phase === 2 ? TX_P2_ATTACKS : TX_P3_ATTACKS;
+    const ch = pool.filter((s) => s !== tx.lastAttack);
+    const pick = ch[Math.floor(Math.random() * ch.length)] || pool[0];
+    tx.lastAttack = pick;
+    return pick;
+  }
+
+  function txStartAttack(atk) {
+    tx.state = atk; tx.subStep = 0; tx.subT = 0; tx.vulnerable = false; tx.balpha = 1;
+    tx.targetX = tx.px; tx.targetY = tx.py;
+    tx.bdir = tx.px < tx.bx ? -1 : 1;
+    switch (atk) {
+      case "swoop_dive":
+        tx.stateT = 2.6; tx.bx = Math.max(60, Math.min(516, tx.px + (tx.px < 288 ? 180 : -180))); tx.by = 86;
+        playSfx("exe_teleport", 1.1, 0.55); break;
+      case "twin_tail_boomerang":
+        tx.stateT = 2.2; tx.bx = 288 + (tx.px < 288 ? 160 : -160); tx.by = 186;
+        playSfx("dropkick", 1.05, 0.55); break;
+      case "spike_erupt":
+        tx.stateT = 2.4; tx.bx = 288; tx.by = 112; playSfx("lightning", 0.9, 0.5); break;
+      case "helix_orbs":
+        tx.stateT = 2.5; tx.bx = tx.px < 288 ? 496 : 80; tx.by = 178; tx.bdir = tx.px < 288 ? -1 : 1;
+        playSfx("exe_static", 1.0, 0.5); break;
+      case "propeller_drop":
+        tx.stateT = 2.6; tx.bx = Math.max(70, Math.min(506, tx.px)); tx.by = 64; playSfx("jump", 1.35, 0.45); break;
+      case "fake_blink":
+        tx.stateT = 2.4; playSfx("exe_teleport", 0.92, 0.5);
+        tx.phantoms.push({ x: tx.bx, y: tx.by, vx: 0, vy: 0, dir: tx.bdir, life: 1.15, maxLife: 1.15, s: "tx_phantom_fade", a: 0.9 });
+        tx.bx = Math.max(48, Math.min(528, tx.px + (tx.px < 288 ? 112 : -112))); tx.by = 224; tx.bdir = tx.px < tx.bx ? -1 : 1; tx.balpha = 0; break;
+      case "blood_geyser":
+        tx.stateT = 2.8; tx.bx = 288; tx.by = 96; playSfx("tx_screech", 1.15, 0.35); break;
+      case "twin_phantoms":
+        tx.stateT = 2.6; tx.bx = 288; tx.by = 108; playSfx("exe_teleport", 0.85, 0.5);
+        tx.phantoms.push({ x: -24, y: 224, vx: 235, vy: 0, dir: 1, life: 2.8, maxLife: 2.8, s: "tx_phantom_grey", a: 0.9 });
+        tx.phantoms.push({ x: 600, y: 166, vx: -225, vy: 0, dir: -1, life: 2.8, maxLife: 2.8, s: "tx_phantom_grey", a: 0.9 }); break;
+      case "tail_whip_fan":
+        tx.stateT = 2.8; tx.bx = 288; tx.by = 118; playSfx("dropkick", 1.2, 0.55); break;
+      case "mirror_swoop":
+        tx.stateT = 2.9; tx.bx = 54; tx.by = 220; tx.bdir = 1; playSfx("exe_teleport", 1.08, 0.5); break;
+      case "flower_barrage":
+        tx.stateT = 2.5; tx.flowerGlow = 1; tx.bx = 288; tx.by = 92; playSfx("exe_static", 1.2, 0.45); break;
+      case "shadow_spike_wave":
+        tx.stateT = 2.6; tx.bx = tx.px < 288 ? 490 : 86; tx.by = 110; playSfx("lightning", 0.82, 0.45); break;
+      case "crouch_ambush":
+        tx.stateT = 2.6; playSfx("exe_teleport", 0.8, 0.5); tx.balpha = 0; break;
+      case "triple_phantom_rush":
+        tx.stateT = 3.0; tx.glitchT = 0.45; playSfx("tx_screech", 0.96, 0.4);
+        [226, 174, 130].forEach((ly, li) => {
+          const fl = li % 2 === 0;
+          tx.phantoms.push({ x: fl ? -36 - li * 48 : 612 + li * 48, y: ly, vx: fl ? 285 : -285, vy: 0, dir: fl ? 1 : -1, life: 3.4, maxLife: 3.4, s: "tx_phantom_grey", a: 0.95 });
+        });
+        tx.bx = tx.px > 288 ? 48 : 528; tx.by = 224; tx.bdir = tx.px > 288 ? 1 : -1; break;
+      case "blood_rain":
+        tx.stateT = 3.1; tx.bx = 288; tx.by = 76; playSfx("lightning", 0.72, 0.45); break;
+      case "void_cross_slash":
+        tx.stateT = 2.8; tx.bx = 288; tx.by = 152; playSfx("tx_screech", 0.88, 0.36);
+        for (let ai = 0; ai < 4; ai++) tx.beams.push({ x: tx.bx, y: tx.by, ang: ai * Math.PI * 0.25, warn: 0.85, life: 1.45 });
+        break;
+      case "eruption_prison":
+        tx.stateT = 2.9; tx.bx = 288; tx.by = 92; playSfx("lightning", 0.65, 0.45);
+        tx.spikes.push({ x: 42, warn: 0.25, life: 2.4, h: 0, maxH: 68 });
+        tx.spikes.push({ x: 534, warn: 0.25, life: 2.4, h: 0, maxH: 68 }); break;
+      case "spiral_eyes":
+        tx.stateT = 2.8; tx.bx = 288; tx.by = 146; playSfx("exe_static", 0.95, 0.45); break;
+      case "predator_feint":
+        tx.stateT = 2.7; playSfx("exe_teleport", 1.25, 0.5); tx.balpha = 0; break;
+      case "eyeball_storm":
+        tx.stateT = 3.4; tx.flowerGlow = 1; tx.bx = 288; tx.by = 108; playSfx("tx_screech", 1.05, 0.36); break;
+    }
+  }
+
+  function txEnterPhase(np) {
+    tx.phase = np; txClearHazards();
+    tx.hitStop = 0.14; tx.glitchT = 0.75; tx.shake = 12; tx.flashA = 0.85;
+    tx.flashCol = np === 2 ? "#ff404c" : "#ff1e2e";
+    playSfx("tx_screech", np === 2 ? 1.0 : 0.78, 0.62);
+    txShowPopup(np === 2 ? "ФАЗА 2: КУКЛА ПРОСНУЛАСЬ" : "ФАЗА 3: СЛОМАННЫЙ МИР", np === 2 ? "#ff6b42" : "#ff2e42", 2.4);
+    tx.flowerGlow = 1;
+    txUpdateMusic();
+    txSpawnBurst(tx.bx, tx.by, 1.85, 0.40);
+    txSpawnSlash(tx.bx, tx.by, 0, false, 1.9, 0.30);
+    tx.rings.push({ x: tx.bx, y: tx.by, r: 12, maxR: 190, life: 0.65, maxLife: 0.65, col: "#ff474d" });
+    for (let k = 0; k < 24; k++) tx.sparks.push({ x: tx.bx, y: tx.by, vx: (Math.random() - 0.5) * 520, vy: (Math.random() - 0.6) * 420, life: 0.3 + Math.random() * 0.42, col: k % 2 === 0 ? "#ff7340" : "#dcdce8" });
+  }
+
+  function txStartExec() {
+    txClearHazards(); tx.afterimages = [];
+    tx.state = "exec_fade"; tx.stateT = 1.45; tx.vulnerable = false; tx.balpha = 1;
+    stopBgm(); playSfx("exe_static", 0.62, 0.55);
+    tx.execHX = Math.max(96, Math.min(480, tx.px)); tx.execHY = TX_HERO_Y; tx.execHFace = tx.facing; tx.execHRot = 0;
+    tx.execTX = tx.bx; tx.execTY = tx.by; tx.execTA = 1;
+    tx.execSnapDone = false; tx.execSnapFlash = 0; tx.execLaugh = false;
+    tx.cinemaFX = tx.execHX; tx.cinemaFY = tx.execHY; tx.cinemaSub = "...Он исчез?";
+  }
+
+  function txDamageHero(srcX, knockY = -210) {
+    if (!tx || tx.heroInvuln > 0 || tx.state.startsWith("exec_") || tx.state === "win_seq" || tx.endScreen) return;
+    tx.heroHp -= 1;
+    tx.heroInvuln = 1.05; tx.hurtT = 0.25;
+    tx.vx = (tx.px >= srcX ? 1 : -1) * 145; tx.vy = knockY; tx.onGround = false;
+    tx.shake = Math.max(tx.shake, 6.5); tx.flashA = 0.32; tx.flashCol = "#ff1f2d";
+    playSfx("hurt", 1.0, 0.68);
+    if (tx.heroHp <= 0) {
+      if (tx.lives <= 1) { tx.lives = 0; txStartExec(); }
+      else {
+        tx.lives -= 1; tx.heroHp = 3; tx.heroInvuln = 1.65;
+        if (tx.lives === 1) {
+          tx.lastLifeActive = true; txUpdateMusic();
+          txShowPopup("ПОСЛЕДНЯЯ ЖИЗНЬ  •  СЕРОЕ ЗАТМЕНИЕ", "#f2404d", 2.4);
+          playSfx("tx_screech", 0.72, 0.45);
+        }
+      }
+    }
+  }
+
+  function updateTailsExe(dt) {
+    if (!tx) return;
+    tx.t += dt;
+    tx.bgScroll = (tx.bgScroll + dt * (12 + tx.phase * 9)) % 96;
+    tx.shake = Math.max(0, tx.shake - dt * 24);
+    tx.flashA = Math.max(0, tx.flashA - dt * 2.1);
+    tx.glitchT = Math.max(0, tx.glitchT - dt);
+    tx.flowerGlow = Math.max(0, tx.flowerGlow - dt * 0.6);
+    tx.execSnapFlash = Math.max(0, tx.execSnapFlash - dt * 2.8);
+    if (tx.hitInvuln > 0) tx.hitInvuln -= dt;
+    if (tx.heroInvuln > 0) tx.heroInvuln -= dt;
+    if (tx.hurtT > 0) tx.hurtT -= dt;
+    if (tx.dropkickCd > 0) tx.dropkickCd -= dt;
+    if (tx.dropkickT > 0) tx.dropkickT -= dt;
+    if (tx.popupT > 0) tx.popupT -= dt;
+
+    const nowLast = tx.lives === 1 && !tx.endScreen && !tx.state.startsWith("exec_");
+    if (nowLast && !tx.lastLifeActive) { tx.lastLifeActive = true; txUpdateMusic(); }
+    else if (!nowLast) tx.lastLifeActive = false;
+
+    for (const a of tx.ash) {
+      a.x += a.vx * dt; a.y += a.vy * dt;
+      if (a.y > CAM_H + 4) { a.y = -4; a.x = Math.random() * CAM_W; }
+      if (a.x < -6) a.x = CAM_W + 6; else if (a.x > CAM_W + 6) a.x = -6;
+    }
+    for (let i = tx.afterimages.length - 1; i >= 0; i--) { tx.afterimages[i].a -= dt * 2.8; if (tx.afterimages[i].a <= 0) tx.afterimages.splice(i, 1); }
+    for (let i = tx.rings.length - 1; i >= 0; i--) {
+      const r = tx.rings[i]; r.life -= dt;
+      r.r = 8 + (r.maxR - 8) * (1 - Math.max(0, r.life / r.maxLife));
+      if (r.life <= 0) tx.rings.splice(i, 1);
+    }
+    for (let i = tx.sparks.length - 1; i >= 0; i--) {
+      const s = tx.sparks[i]; s.life -= dt; s.vy += 420 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.life <= 0) tx.sparks.splice(i, 1);
+    }
+    for (let i = tx.mist.length - 1; i >= 0; i--) {
+      const m = tx.mist[i]; m.life -= dt; m.vx *= (1 - dt * 1.4); m.vy -= 18 * dt; m.x += m.vx * dt; m.y += m.vy * dt; m.rot += m.rv * dt;
+      if (m.life <= 0) tx.mist.splice(i, 1);
+    }
+    for (let i = tx.bursts.length - 1; i >= 0; i--) { tx.bursts[i].life -= dt; if (tx.bursts[i].life <= 0) tx.bursts.splice(i, 1); }
+    for (let i = tx.slashes.length - 1; i >= 0; i--) { tx.slashes[i].life -= dt; if (tx.slashes[i].life <= 0) tx.slashes.splice(i, 1); }
+    if (tx.hitStop > 0) { tx.hitStop -= dt; jumpPressedThisFrame = false; return; }
+
+    // Execution cutscene
+    if (tx.state.startsWith("exec_")) {
+      tx.cinemaBar = Math.min(1, tx.cinemaBar + dt * 2.6);
+      tx.stateT -= dt;
+      if (tx.state === "exec_fade") {
+        const p = 1 - Math.max(0, Math.min(1, tx.stateT / 1.45));
+        tx.execTA = Math.max(0, 1 - p * 1.25);
+        if (Math.random() < 0.34 && tx.execTA > 0.05) txSpawnMist(tx.execTX, tx.execTY, 1, 58);
+        tx.cinemaZoom = 1 + 0.15 * p; tx.cinemaFX = tx.execHX; tx.cinemaFY = tx.execHY;
+        if (tx.stateT <= 0) { tx.state = "exec_sit"; tx.stateT = 1.65; tx.execTA = 0; tx.execPuddleA = 0; tx.cinemaSub = "Тишина... Неужели всё кончилось?"; }
+      } else if (tx.state === "exec_sit") {
+        const p = 1 - Math.max(0, Math.min(1, tx.stateT / 1.65));
+        tx.cinemaZoom = 1.15 + 0.33 * p; tx.cinemaFY = tx.execHY - 8;
+        if (tx.stateT <= 0) {
+          tx.state = "exec_creep"; tx.stateT = 1.45;
+          tx.execTX = tx.execHX - tx.execHFace * 42; tx.execTY = TX_HERO_Y - 2; tx.bdir = tx.execHFace; tx.execTA = 0;
+          playSfx("exe_static", 0.45, 0.4); tx.cinemaSub = "...НЕ ОБОРАЧИВАЙСЯ.";
+        }
+      } else if (tx.state === "exec_creep") {
+        const p = 1 - Math.max(0, Math.min(1, tx.stateT / 1.45));
+        tx.execTA = Math.min(1, p * 1.35);
+        tx.execTX = tx.execHX - tx.execHFace * (42 - 28 * p);
+        tx.cinemaZoom = 1.48 + 0.14 * p;
+        if (tx.stateT <= 0) { tx.state = "exec_snap"; tx.stateT = 1.15; tx.execSnapDone = false; tx.execTX = tx.execHX - tx.execHFace * 8; tx.execTY = TX_HERO_Y - 4; tx.cinemaSub = ""; }
+      } else if (tx.state === "exec_snap") {
+        if (!tx.execSnapDone && tx.stateT <= 0.94) {
+          tx.execSnapDone = true; tx.execSnapFlash = 1; tx.execPuddleA = 0.65; tx.shake = 18; tx.hitStop = 0.14;
+          tx.execHRot = tx.execHFace * 1.18;
+          playSfx("neck_snap", 1.0, 0.95);
+          tx.cinemaSub = "ХРУСТЬ.";
+          txSpawnMist(tx.execHX, tx.execHY - 8, 22, 165);
+          txSpawnBurst(tx.execHX, tx.execHY - 9, 1.35, 0.34);
+          txSpawnSlash(tx.execHX, tx.execHY - 8, 0.15, tx.execHFace < 0, 1.35, 0.24);
+          tx.rings.push({ x: tx.execHX, y: tx.execHY - 10, r: 10, maxR: 130, life: 0.45, maxLife: 0.45, col: "#ff2433" });
+          for (let k = 0; k < 28; k++) tx.sparks.push({ x: tx.execHX, y: tx.execHY - 10, vx: (Math.random() - 0.5) * 520, vy: (Math.random() - 0.7) * 360, life: 0.32 + Math.random() * 0.4, col: k % 2 === 0 ? "#ff2e38" : "#ffffff" });
+        }
+        if (tx.stateT <= 0) {
+          tx.state = "exec_rip_toss"; tx.stateT = 1.95; tx.execPuddleA = 1;
+          tx.shake = 14; tx.flashA = 0.52; tx.flashCol = "#f21424";
+          tx.cinemaSub = "...И ГОЛОВА С ПЛЕЧ.";
+          playSfx("exe_hit", 0.78, 0.85); playSfx("dropkick", 1.15, 0.75);
+          tx.execHeadX = tx.execHX; tx.execHeadY = tx.execHY - 10;
+          tx.execHeadVX = tx.execHFace * 275; tx.execHeadVY = -245; tx.execHeadRot = 0; tx.execHeadBounces = 0;
+          tx.execBodyX = tx.execHX; tx.execBodyY = tx.execHY + 6;
+          tx.execBodyVX = -tx.execHFace * 42; tx.execBodyVY = -95; tx.execBodyRot = 0;
+          txSpawnMist(tx.execHX, tx.execHY - 6, 26, 175);
+          txSpawnBurst(tx.execHX, tx.execHY - 8, 1.65, 0.36);
+          txSpawnSlash(tx.execHX + tx.execHFace * 8, tx.execHY - 10, -0.35 * tx.execHFace, tx.execHFace < 0, 1.65, 0.28);
+        }
+      } else if (tx.state === "exec_rip_toss") {
+        const pr = 1 - Math.max(0, Math.min(1, tx.stateT / 1.95));
+        const bm = Math.min(1, pr * 1.4);
+        tx.cinemaZoom = 1.62 + (1.06 - 1.62) * Math.min(1, pr * 1.35);
+        tx.cinemaFX = tx.execHX + (288 - tx.execHX) * bm;
+        tx.cinemaFY = (tx.execHY - 8) + (162 - (tx.execHY - 8)) * bm;
+        tx.execHeadVY += 520 * dt;
+        tx.execHeadX += tx.execHeadVX * dt; tx.execHeadY += tx.execHeadVY * dt;
+        tx.execHeadRot += tx.execHFace * 14.5 * dt;
+        if (tx.execHeadY >= TX_FLOOR_Y - 10 && tx.execHeadVY > 0 && tx.execHeadBounces < 1) {
+          tx.execHeadY = TX_FLOOR_Y - 10; tx.execHeadVY = -175; tx.execHeadVX *= 1.12; tx.execHeadBounces += 1;
+          txSpawnBurst(tx.execHeadX, tx.execHeadY, 1.05, 0.26); tx.shake = Math.max(tx.shake, 6); playSfx("stomp", 1.25, 0.65);
+        }
+        if (Math.random() < 0.55) txSpawnMist(tx.execHeadX, tx.execHeadY, 1, 48);
+        if (Math.random() < 0.35) tx.sparks.push({ x: tx.execHeadX, y: tx.execHeadY, vx: -tx.execHeadVX * 0.15 + (Math.random() - 0.5) * 70, vy: -50 + Math.random() * 70, life: 0.24 + Math.random() * 0.28, col: "#eb1a29" });
+        tx.execBodyVY += 540 * dt;
+        tx.execBodyX += tx.execBodyVX * dt; tx.execBodyY += tx.execBodyVY * dt;
+        tx.execBodyRot -= tx.execHFace * 4.8 * dt;
+        if (tx.execBodyY < TX_FLOOR_Y + 60 && Math.random() < 0.45) txSpawnMist(tx.execBodyX, tx.execBodyY - 8, 1, 40);
+        if (tx.stateT <= 0) {
+          tx.state = "exec_collapse"; tx.stateT = 1.95;
+          tx.execTX = tx.execHX - tx.execHFace * 18; tx.execTY = TX_HERO_Y;
+          tx.cinemaSub = "ГОЛОВА В ТЕМНОТЕ. ТЫ — СЛЕДУЮЩИЙ.";
+          if (!tx.execLaugh) { tx.execLaugh = true; playSfx("exe_laugh", 1.0, 0.35); }
+        }
+      } else if (tx.state === "exec_collapse") {
+        const p = 1 - Math.max(0, Math.min(1, tx.stateT / 1.95));
+        tx.cinemaZoom = 1.06 - 0.06 * p;
+        tx.cinemaFade = Math.max(0, Math.min(1, (p - 0.52) / 0.48));
+        if (tx.stateT <= 0) { tx.endScreen = "gameover"; tx.cinemaFade = 0; }
+      }
+      jumpPressedThisFrame = false;
+      return;
+    }
+
+    if (tx.state === "win_seq") {
+      tx.stateT -= dt; tx.cinemaBar = Math.min(1, tx.cinemaBar + dt * 1.6); tx.by += Math.sin(tx.t * 24) * 18 * dt;
+      if (Math.random() < 0.35) txSpawnMist(tx.bx, tx.by, 2, 120);
+      if (tx.stateT <= 0) { tx.endScreen = "win"; playBgm("ending_true"); }
+      jumpPressedThisFrame = false;
+      return;
+    }
+    if (tx.endScreen) { jumpPressedThisFrame = false; return; }
+
+    // --- Hero movement ---
+    const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (tx.dropkickT > 0) {
+      tx.vx = tx.facing * 265;
+    } else if (tx.hurtT <= 0) {
+      if (dir !== 0) { tx.vx = dir * 165; tx.facing = dir; }
+      else tx.vx *= Math.pow(0.001, dt);
+    }
+    if (jumpPressedThisFrame && tx.jumpsLeft > 0) {
+      tx.vy = tx.onGround ? -305 : -270;
+      tx.onGround = false; tx.jumpsLeft -= 1;
+      playSfx("jump", tx.jumpsLeft === 0 ? 1.18 : 1.0, 0.45);
+    }
+    jumpPressedThisFrame = false;
+    if (!keys.jump && tx.vy < -120 && tx.dropkickT <= 0) tx.vy *= 0.65;
+    if (!tx.onGround && keys.down && tx.dropkickCd <= 0 && tx.dropkickT <= 0 && !tx.dropkickUsedAir && tx.hurtT <= 0) {
+      tx.dropkickT = 0.24; tx.dropkickCd = 0.55; tx.dropkickUsedAir = true; tx.vy = Math.min(tx.vy, 30);
+      playSfx("dropkick", 1.0, 0.6);
+    }
+    const prevY = tx.py;
+    tx.vy = Math.min(480, tx.vy + 760 * dt);
+    tx.px = Math.max(24, Math.min(552, tx.px + tx.vx * dt));
+    tx.py += tx.vy * dt;
+    tx.onGround = false;
+    const plats = [{ x: 68, y: 187, w: 88 }, { x: 420, y: 187, w: 88 }];
+    if (tx.phase >= 2) plats.push({ x: 244, y: 143, w: 88 });
+    if (tx.vy >= 0 && !keys.down) {
+      for (const pl of plats) {
+        if (tx.px > pl.x - 8 && tx.px < pl.x + pl.w + 8 && prevY + 18 <= pl.y + 4 && tx.py + 18 >= pl.y) {
+          tx.py = pl.y - 18; tx.vy = 0; tx.onGround = true; tx.jumpsLeft = 2; tx.dropkickUsedAir = false;
+        }
+      }
+    }
+    if (tx.py >= TX_HERO_Y) { tx.py = TX_HERO_Y; tx.vy = 0; tx.onGround = true; tx.jumpsLeft = 2; tx.dropkickUsedAir = false; }
+
+    // --- Boss AI ---
+    tx.stateT -= dt; tx.subT += dt;
+    const hx = tx.px, hy = tx.py;
+    if (tx.state === "appear") {
+      tx.by = 148 + Math.sin(tx.t * 3) * 12; tx.balpha = Math.min(1, 1 - tx.stateT / 1.2);
+      if (tx.stateT <= 0) txStartAttack(txPickAttack());
+    } else if (tx.state === "taunt_open") {
+      tx.vulnerable = true; tx.by += (224 - tx.by) * Math.min(1, dt * 7); tx.bdir = hx < tx.bx ? -1 : 1;
+      if (tx.stateT <= 0) { tx.vulnerable = false; txStartAttack(txPickAttack()); }
+    } else if (tx.state === "hurt") {
+      tx.vulnerable = false; tx.bx = Math.max(48, Math.min(528, tx.bx - tx.bdir * 95 * dt));
+      if (tx.stateT <= 0) {
+        if (tx.hp === 10 && tx.phase === 1) { txEnterPhase(2); tx.state = "taunt_open"; tx.stateT = 0.35; tx.vulnerable = false; }
+        else if (tx.hp === 5 && tx.phase === 2) { txEnterPhase(3); tx.state = "taunt_open"; tx.stateT = 0.35; tx.vulnerable = false; }
+        else txStartAttack(txPickAttack());
+      }
+    } else if (tx.state === "swoop_dive") {
+      if (tx.subStep === 0) {
+        tx.by = 84 + Math.sin(tx.t * 8) * 5; tx.targetX = hx; tx.targetY = TX_HERO_Y; tx.bdir = hx < tx.bx ? -1 : 1;
+        if (tx.subT >= 0.62) {
+          tx.subStep = 1; tx.subT = 0; const dx = tx.targetX - tx.bx, dy = tx.targetY - tx.by, ln = Math.hypot(dx, dy) || 1;
+          tx.bvx = (dx / ln) * 310; tx.bvy = (dy / ln) * 310; playSfx("dropkick", 1.1, 0.5);
+        }
+      } else if (tx.subStep === 1) {
+        tx.bx += tx.bvx * dt; tx.by += tx.bvy * dt;
+        if (Math.random() < 0.6) tx.afterimages.push({ x: tx.bx, y: tx.by, dir: tx.bdir, s: `tx_fly_${Math.floor(tx.t * 16) % 4}`, a: 0.55, g: false });
+        if (tx.by >= 224) { tx.by = 224; tx.bvx = tx.bdir * 215; tx.subStep = 2; tx.subT = 0; tx.shake = Math.max(tx.shake, 4.5); playSfx("stomp", 0.85, 0.5); }
+      } else {
+        tx.bx = Math.max(48, Math.min(528, tx.bx + tx.bvx * dt)); tx.bvx *= (1 - dt * 2.2); tx.vulnerable = tx.subT > 0.25;
+      }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.45; }
+    } else if (tx.state === "twin_tail_boomerang") {
+      if (tx.subStep === 0 && tx.subT >= 0.35) {
+        tx.subStep = 1; const sd = hx < tx.bx ? -1 : 1;
+        tx.projs.push({ x: tx.bx, y: tx.by, vx: sd * 240, vy: -35, life: 2.4, kind: "tail", rot: 0, grav: 0, r: 11, col: "#ffa626", ret: true, hx: tx.bx });
+        tx.projs.push({ x: tx.bx, y: tx.by - 18, vx: sd * 210, vy: 35, life: 2.4, kind: "tail", rot: 1.6, grav: 0, r: 11, col: "#ffa626", ret: true, hx: tx.bx });
+        playSfx("exe_deflect", 1.1, 0.55);
+      }
+      tx.vulnerable = tx.subT > 0.9;
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.4; }
+    } else if (tx.state === "spike_erupt") {
+      if (tx.subStep === 0 && tx.subT >= 0.25) {
+        tx.subStep = 1;
+        [-96, 0, 96].forEach((off) => tx.spikes.push({ x: Math.max(36, Math.min(540, hx + off)), warn: 0.68, life: 1.8, h: 0, maxH: 48 }));
+        playSfx("exe_static", 1.15, 0.45);
+      }
+      tx.vulnerable = tx.subT > 1.25; tx.by += ((tx.vulnerable ? 224 : 112) - tx.by) * Math.min(1, dt * 5);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.4; }
+    } else if (tx.state === "helix_orbs") {
+      if (tx.subStep < 5 && tx.subT >= 0.24 * (tx.subStep + 1)) {
+        tx.subStep += 1;
+        tx.projs.push({ x: tx.bx, y: 190 + Math.sin(tx.subStep * 1.45) * 46, vx: tx.bdir * 185, vy: 0, life: 3.4, kind: "orb", rot: 0, grav: 0, r: 8, col: "#ff4738", ret: false, hx: tx.bx });
+        playSfx("tick", 0.9 + tx.subStep * 0.1, 0.45);
+      }
+      tx.vulnerable = tx.subStep >= 5;
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.35; }
+    } else if (tx.state === "propeller_drop") {
+      if (tx.subStep === 0) {
+        tx.bx += (hx - tx.bx) * Math.min(1, dt * 4.5); tx.by = 66;
+        if (tx.subT >= 0.82) { tx.subStep = 1; tx.subT = 0; tx.bvy = 390; playSfx("dropkick", 0.86, 0.5); }
+      } else if (tx.subStep === 1) {
+        tx.by += tx.bvy * dt;
+        if (tx.by >= 224) {
+          tx.by = 224; tx.subStep = 2; tx.subT = 0; tx.shake = 8.5; tx.flashA = 0.28; playSfx("stomp", 0.72, 0.65);
+          txSpawnBurst(tx.bx, TX_FLOOR_Y - 8, 1.4, 0.30); txSpawnSlash(tx.bx, TX_FLOOR_Y - 14, -Math.PI * 0.5, false, 1.3, 0.22);
+          tx.rings.push({ x: tx.bx, y: TX_FLOOR_Y - 6, r: 10, maxR: 120, life: 0.42, maxLife: 0.42, col: "#ff7333" });
+          tx.shockwaves.push({ x: tx.bx, vx: 195 }, { x: tx.bx, vx: -195 });
+        }
+      } else tx.vulnerable = true;
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.55; }
+    } else if (tx.state === "fake_blink") {
+      if (tx.subStep === 0) {
+        tx.balpha = Math.min(1, tx.subT / 0.55);
+        if (tx.subT >= 0.65) { tx.subStep = 1; tx.subT = 0; tx.balpha = 1; tx.bvx = (hx >= tx.bx ? 1 : -1) * 285; playSfx("dropkick", 1.18, 0.55); }
+      } else {
+        tx.bx = Math.max(44, Math.min(532, tx.bx + tx.bvx * dt)); tx.bvx *= (1 - dt * 2.4);
+        if (Math.random() < 0.55) tx.afterimages.push({ x: tx.bx, y: tx.by, dir: tx.bdir, s: "tx_lunge_2", a: 0.55, g: true });
+        tx.vulnerable = tx.subT > 0.35;
+      }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.4; }
+    } else if (tx.state === "blood_geyser") {
+      if (tx.subStep < 2 && tx.subT >= tx.subStep * 0.95) {
+        tx.subStep += 1;
+        const xs = tx.subStep === 1 ? [84, 200, 316, 432, 512] : [140, 256, 372, 476];
+        xs.forEach((gx) => tx.geysers.push({ x: gx, warn: 0.68, life: 1.32, w: 30 }));
+        playSfx("exe_static", 0.92, 0.45);
+      }
+      tx.vulnerable = tx.subT > 1.85; tx.by += ((tx.vulnerable ? 224 : 96) - tx.by) * Math.min(1, dt * 5);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.35; }
+    } else if (tx.state === "twin_phantoms") {
+      tx.by = 108 + Math.sin(tx.t * 7) * 8;
+      if (tx.subStep === 0 && tx.subT >= 1.2) { tx.subStep = 1; tx.vulnerable = true; tx.by = 224; playSfx("exe_teleport", 1.15, 0.55); }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.4; }
+    } else if (tx.state === "tail_whip_fan") {
+      if (tx.subStep === 0 && tx.subT >= 0.48) {
+        tx.subStep = 1;
+        for (let fi = 0; fi < 5; fi++) {
+          const ang = Math.PI * (0.16 + (0.68 * fi) / 4);
+          tx.projs.push({ x: tx.bx, y: tx.by, vx: Math.cos(ang) * 205, vy: Math.sin(ang) * 195, life: 2.6, kind: "tail", rot: fi, grav: 0, r: 10, col: "#ff8f29", ret: false, hx: tx.bx });
+        }
+        playSfx("exe_deflect", 0.95, 0.55);
+      }
+      tx.vulnerable = tx.subT > 1.1; if (tx.vulnerable) tx.by += (224 - tx.by) * Math.min(1, dt * 6);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.65; }
+    } else if (tx.state === "mirror_swoop") {
+      if (tx.subStep === 0) {
+        tx.bx += 340 * dt;
+        if (Math.random() < 0.65) tx.afterimages.push({ x: tx.bx, y: tx.by, dir: tx.bdir, s: `tx_chase_${Math.floor(tx.t * 16) % 2}`, a: 0.5, g: false });
+        if (tx.bx > 550) { tx.subStep = 1; tx.bx = 548; tx.by = 168; tx.bdir = -1; playSfx("dropkick", 1.12, 0.55); }
+      } else {
+        tx.bx -= 355 * dt;
+        if (Math.random() < 0.65) tx.afterimages.push({ x: tx.bx, y: tx.by, dir: tx.bdir, s: `tx_chase_${Math.floor(tx.t * 16) % 2}`, a: 0.5, g: false });
+        if (tx.bx < 46) { tx.bx = 46; tx.by = 224; tx.vulnerable = true; }
+      }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.35; }
+    } else if (tx.state === "flower_barrage") {
+      if (tx.subStep === 0 && tx.subT >= 0.45) {
+        tx.subStep = 1; tx.flowerGlow = 1;
+        TX_FLOWERS.forEach((fl) => {
+          const fy = TX_FLOOR_Y - 46, dx = hx - fl.x, dy = hy - fy, ln = Math.hypot(dx, dy) || 1;
+          tx.projs.push({ x: fl.x, y: fy, vx: (dx / ln) * 175, vy: (dy / ln) * 175, life: 3.0, kind: "seed", rot: 0, grav: 0, r: 7, col: "#e0e6f5", ret: false, hx: fl.x });
+        });
+        playSfx("exe_hit", 1.35, 0.45);
+      }
+      tx.vulnerable = tx.subT > 1.1; tx.by += ((tx.vulnerable ? 224 : 92) - tx.by) * Math.min(1, dt * 5);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.35; }
+    } else if (tx.state === "shadow_spike_wave") {
+      if (tx.subStep < 8 && tx.subT >= tx.subStep * 0.16) {
+        const sx = 70 + tx.subStep * 62;
+        if (Math.abs(sx - 288) > 36) tx.spikes.push({ x: sx, warn: 0.48, life: 1.15, h: 0, maxH: 54 });
+        tx.subStep += 1; playSfx("tick", 1 + tx.subStep * 0.06, 0.45);
+      }
+      tx.vulnerable = tx.subT > 1.4; tx.by += ((tx.vulnerable ? 224 : 110) - tx.by) * Math.min(1, dt * 5);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.35; }
+    } else if (tx.state === "crouch_ambush") {
+      if (tx.subStep === 0 && tx.subT >= 0.65) {
+        tx.subStep = 1; tx.subT = 0; tx.balpha = 1; const r = hx < 288;
+        tx.bx = r ? 464 : 112; tx.by = 174; tx.bdir = r ? -1 : 1; playSfx("exe_teleport", 1.0, 0.5);
+      } else if (tx.subStep === 1 && tx.subT >= 0.42) {
+        tx.subStep = 2; tx.subT = 0; tx.bvx = tx.bdir * 320; tx.bvy = 120; playSfx("dropkick", 1.02, 0.55);
+      } else if (tx.subStep === 2) {
+        tx.bx = Math.max(44, Math.min(532, tx.bx + tx.bvx * dt)); tx.by = Math.min(224, tx.by + tx.bvy * dt);
+        if (Math.random() < 0.65) tx.afterimages.push({ x: tx.bx, y: tx.by, dir: tx.bdir, s: "tx_taunt_c_0", a: 0.55, g: false });
+        tx.vulnerable = tx.subT > 0.35;
+      }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.3; }
+    } else if (tx.state === "triple_phantom_rush") {
+      if (tx.subStep === 0 && tx.subT >= 0.85) { tx.subStep = 1; tx.subT = 0; tx.bvx = tx.bdir * 375; playSfx("dropkick", 0.92, 0.55); }
+      else if (tx.subStep === 1) {
+        tx.bx = Math.max(42, Math.min(534, tx.bx + tx.bvx * dt));
+        if (Math.random() < 0.7) tx.afterimages.push({ x: tx.bx, y: tx.by, dir: tx.bdir, s: "tx_lunge_3", a: 0.55, g: false });
+        tx.vulnerable = tx.subT > 0.6;
+      }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.25; }
+    } else if (tx.state === "blood_rain") {
+      if (tx.subStep < 10 && tx.subT >= tx.subStep * 0.22) {
+        tx.subStep += 1; const rx = 38 + Math.random() * 500;
+        const isTail = tx.subStep % 3 === 0;
+        tx.projs.push({ x: rx, y: 46, vx: (Math.random() - 0.5) * 110, vy: 215, life: 2.4, kind: isTail ? "tail" : "drop", rot: 0, grav: 45, r: isTail ? 10 : 7, col: "#ff2933", ret: false, hx: rx });
+        playSfx("tick", 0.78 + Math.random() * 0.28, 0.38);
+      }
+      tx.vulnerable = tx.subT > 2.2; tx.by += ((tx.vulnerable ? 224 : 78) - tx.by) * Math.min(1, dt * 4.5);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.25; }
+    } else if (tx.state === "void_cross_slash") {
+      tx.beams.forEach((b) => { b.ang += dt * 0.45; });
+      tx.vulnerable = tx.subT > 1.75;
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.25; }
+    } else if (tx.state === "eruption_prison") {
+      if (tx.subStep < 3 && tx.subT >= 0.48 * (tx.subStep + 1)) {
+        tx.subStep += 1; tx.geysers.push({ x: Math.max(82, Math.min(494, hx)), warn: 0.62, life: 1.15, w: 36 });
+        playSfx("exe_static", 1.1, 0.45);
+      }
+      tx.vulnerable = tx.subT > 1.85; tx.by += ((tx.vulnerable ? 224 : 94) - tx.by) * Math.min(1, dt * 5);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.3; }
+    } else if (tx.state === "spiral_eyes") {
+      if (tx.subStep < 10 && tx.subT >= tx.subStep * 0.14) {
+        const aa = tx.subStep * 0.68 + tx.t * 2;
+        tx.projs.push({ x: tx.bx, y: tx.by, vx: Math.cos(aa) * 180, vy: Math.sin(aa) * 180, life: 3.2, kind: "orb", rot: 0, grav: 0, r: 7.5, col: "#ff383d", ret: false, hx: tx.bx });
+        tx.subStep += 1; playSfx("tick", 1.18, 0.35);
+      }
+      tx.vulnerable = tx.subStep >= 10; if (tx.vulnerable) tx.by += (224 - tx.by) * Math.min(1, dt * 6);
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.3; }
+    } else if (tx.state === "predator_feint") {
+      if (tx.subStep === 0 && tx.subT >= 0.42) {
+        tx.subStep = 1; tx.subT = 0;
+        tx.phantoms.push({ x: Math.max(48, Math.min(528, hx - 90)), y: 224, vx: 0, vy: 0, dir: 1, life: 0.7, maxLife: 0.7, s: "tx_phantom_fade", a: 0.9 });
+        playSfx("exe_teleport", 1.28, 0.5);
+      } else if (tx.subStep === 1 && tx.subT >= 0.48) {
+        tx.subStep = 2; tx.subT = 0; tx.balpha = 1; tx.bx = Math.max(46, Math.min(530, hx + (hx < 288 ? 150 : -150))); tx.by = 224;
+        tx.bdir = hx < tx.bx ? -1 : 1; tx.bvx = tx.bdir * 420; playSfx("dropkick", 1.25, 0.55);
+      } else if (tx.subStep === 2) {
+        tx.bx = Math.max(40, Math.min(536, tx.bx + tx.bvx * dt)); tx.bvx *= (1 - dt * 2.1);
+        if (Math.random() < 0.72) tx.afterimages.push({ x: tx.bx, y: tx.by, dir: tx.bdir, s: "tx_lunge_2", a: 0.55, g: true });
+        tx.vulnerable = tx.subT > 0.38;
+      }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.35; }
+    } else if (tx.state === "eyeball_storm") {
+      if (tx.subStep === 0 && tx.subT >= 0.35) {
+        tx.subStep = 1; tx.flowerGlow = 1;
+        TX_FLOWERS.forEach((fl) => {
+          const fy = TX_FLOOR_Y - 46, dx = hx - fl.x, dy = hy - fy, ln = Math.hypot(dx, dy) || 1;
+          tx.projs.push({ x: fl.x, y: fy, vx: (dx / ln) * 190, vy: (dy / ln) * 190, life: 3.0, kind: "seed", rot: 0, grav: 0, r: 7, col: "#ff4d5c", ret: false, hx: fl.x });
+        });
+        tx.projs.push({ x: 560, y: 224, vx: -245, vy: 0, life: 3.0, kind: "tail", rot: 0, grav: 0, r: 11, col: "#ffa626", ret: false, hx: 560 });
+        tx.projs.push({ x: 16, y: 174, vx: 235, vy: 0, life: 3.0, kind: "tail", rot: 1.2, grav: 0, r: 11, col: "#ffa626", ret: false, hx: 16 });
+        playSfx("exe_deflect", 0.9, 0.55);
+      } else if (tx.subStep === 1 && tx.subT >= 1.45) {
+        tx.subStep = 2; tx.bx = 288; tx.by = 224; tx.vulnerable = true; tx.shake = 6.5; playSfx("stomp", 0.78, 0.65);
+      }
+      if (tx.stateT <= 0) { tx.state = "taunt_open"; tx.stateT = 1.65; }
+    }
+
+    // --- Update Hazards ---
+    for (let i = tx.projs.length - 1; i >= 0; i--) {
+      const p = tx.projs[i]; p.life -= dt; p.vy += p.grav * dt;
+      if (p.ret && p.life < 1.55) p.vx += Math.sign(p.hx - p.x) * 420 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 14;
+      if (p.life <= 0 || p.x < -30 || p.x > CAM_W + 30 || p.y > CAM_H + 30) tx.projs.splice(i, 1);
+      else if (p.kind === "drop" && p.y >= TX_FLOOR_Y - 2) { txSpawnBurst(p.x, TX_FLOOR_Y - 6, 0.72, 0.22); tx.projs.splice(i, 1); }
+      else if (Math.hypot(tx.px - p.x, tx.py - p.y) < p.r + 8) { txSpawnBurst(p.x, p.y, 0.9, 0.24); txDamageHero(p.x, -210); tx.projs.splice(i, 1); }
+    }
+    for (let i = tx.spikes.length - 1; i >= 0; i--) {
+      const sp = tx.spikes[i];
+      if (sp.warn > 0) {
+        sp.warn -= dt;
+        if (sp.warn <= 0) { txSpawnBurst(sp.x, TX_FLOOR_Y - 8, 0.95, 0.26); tx.shake = Math.max(tx.shake, 3.2); }
+      } else {
+        sp.life -= dt; sp.h = Math.min(sp.maxH, sp.h + 380 * dt);
+        if (Math.abs(tx.px - sp.x) < 18 && tx.py > TX_FLOOR_Y - sp.h - 8) txDamageHero(sp.x, -235);
+        if (sp.life <= 0) tx.spikes.splice(i, 1);
+      }
+    }
+    for (let i = tx.geysers.length - 1; i >= 0; i--) {
+      const g = tx.geysers[i];
+      if (g.warn > 0) {
+        g.warn -= dt;
+        if (g.warn <= 0) { txSpawnBurst(g.x, TX_FLOOR_Y - 12, 1.35, 0.30); txSpawnMist(g.x, TX_FLOOR_Y - 10, 4, 95); tx.shake = Math.max(tx.shake, 5.2); }
+      } else {
+        g.life -= dt;
+        if (Math.abs(tx.px - g.x) < g.w * 0.52 && tx.py > 102) txDamageHero(g.x, -240);
+        if (g.life <= 0) tx.geysers.splice(i, 1);
+      }
+    }
+    for (let i = tx.phantoms.length - 1; i >= 0; i--) {
+      const ph = tx.phantoms[i]; ph.life -= dt; ph.x += ph.vx * dt; ph.y += ph.vy * dt;
+      if (Math.hypot(ph.vx, ph.vy) > 10 && Math.hypot(tx.px - ph.x, tx.py - ph.y) < 20) txDamageHero(ph.x, -210);
+      if (ph.life <= 0) tx.phantoms.splice(i, 1);
+    }
+    for (let i = tx.beams.length - 1; i >= 0; i--) {
+      const b = tx.beams[i];
+      if (b.warn > 0) {
+        b.warn -= dt;
+        if (b.warn <= 0) { tx.shake = Math.max(tx.shake, 7.5); tx.flashA = Math.max(tx.flashA, 0.35); playSfx("lightning", 1.15, 0.55); }
+      } else {
+        b.life -= dt;
+        const dx = tx.px - b.x, dy = tx.py - b.y;
+        const dperp = Math.abs(dx * Math.sin(b.ang) - dy * Math.cos(b.ang));
+        if (dperp < 12) txDamageHero(b.x, -220);
+        if (b.life <= 0) tx.beams.splice(i, 1);
+      }
+    }
+    for (let i = tx.shockwaves.length - 1; i >= 0; i--) {
+      const sw = tx.shockwaves[i]; sw.x += sw.vx * dt;
+      if (sw.x < -20 || sw.x > CAM_W + 20) tx.shockwaves.splice(i, 1);
+      else if (Math.abs(tx.px - sw.x) < 14 && Math.abs(tx.py - 242) < 18) txDamageHero(sw.x, -210);
+    }
+
+    // --- Hero vs Tails.exe collision ---
+    if (tx.hitInvuln <= 0 && tx.balpha > 0.45 && Math.hypot(tx.bx - tx.px, tx.by - tx.py) < 28) {
+      const isDk = tx.dropkickT > 0;
+      const isStomp = (tx.vy >= -10 && tx.py + 4 < tx.by) || isDk;
+      if (tx.vulnerable && isStomp) {
+        tx.hp -= 1; tx.hitInvuln = 0.55;
+        if (isDk) { tx.dropkickT = 0; tx.vx = -tx.facing * 140; tx.vy = -245; tx.dropkickUsedAir = false; tx.jumpsLeft = 1; }
+        else { tx.vy = -280; tx.onGround = false; tx.jumpsLeft = 1; }
+        tx.flashA = 0.72; tx.flashCol = "#ffe059"; tx.shake = isDk ? 8.5 : 6.8; tx.hitStop = isDk ? 0.07 : 0.05; tx.glitchT = 0.25;
+        playSfx("exe_hit", 1.0, 0.75);
+        txSpawnBurst(tx.bx, tx.by, isDk ? 1.35 : 1.05, 0.28);
+        txSpawnSlash(tx.bx, tx.by, -0.45, false, isDk ? 1.25 : 0.95, 0.20);
+        tx.rings.push({ x: tx.bx, y: tx.by, r: 8, maxR: 96, life: 0.38, maxLife: 0.38, col: "#ffc23d" });
+        for (let k = 0; k < 16; k++) tx.sparks.push({ x: tx.bx, y: tx.by, vx: (Math.random() - 0.5) * 480, vy: (Math.random() - 0.65) * 350, life: 0.24 + Math.random() * 0.32, col: k % 2 === 0 ? "#ffa638" : "#ffffff" });
+        if (tx.hp <= 0) {
+          tx.state = "win_seq"; tx.stateT = 2.6; txClearHazards(); tx.vulnerable = false;
+          stopBgm(); playSfx("boss_defeat", 1.0, 0.8);
+          tx.rings.push({ x: tx.bx, y: tx.by, r: 12, maxR: 210, life: 0.75, maxLife: 0.75, col: "#ffd959" });
+        } else { tx.state = "hurt"; tx.stateT = 0.38; }
+      } else if (!tx.vulnerable) txDamageHero(tx.bx, -210);
+    }
+  }
+
+  function txGetSpriteKey() {
+    const t = tx.t;
+    switch (tx.state) {
+      case "appear": return `tx_appear_${Math.min(2, Math.floor(t * 6) % 3)}`;
+      case "hurt": return Math.floor(t * 20) % 2 === 0 ? "tx_taunt_a_3" : "tx_death_0";
+      case "win_seq": return `tx_death_${Math.min(5, Math.floor((2.6 - tx.stateT) * 2.5))}`;
+      case "taunt_open":
+        if (tx.phase === 3) return `tx_taunt_c_${Math.floor(t * 10) % 8}`;
+        if (tx.phase === 2) return `tx_taunt_b_${Math.floor(t * 8) % 8}`;
+        return `tx_idle_${Math.floor(t * 7) % 3}`;
+      case "swoop_dive": case "mirror_swoop": return tx.subStep === 1 ? `tx_fly_${Math.floor(t * 14) % 4}` : `tx_chase_${Math.floor(t * 14) % 2}`;
+      case "propeller_drop": case "tail_whip_fan": case "spiral_eyes": return `tx_loop_${Math.floor(t * 18) % 5}`;
+      case "fake_blink": case "predator_feint": return tx.subStep >= 1 ? `tx_lunge_${Math.floor(t * 12) % 4}` : "tx_taunt_a_1";
+      case "crouch_ambush": return tx.subStep >= 1 ? `tx_taunt_c_${Math.floor(t * 12) % 4}` : "tx_taunt_b_0";
+      case "void_cross_slash": return "tx_death_5";
+      case "twin_phantoms": case "triple_phantom_rush": return tx.subStep === 0 ? `tx_taunt_b_${Math.floor(t * 10) % 4}` : `tx_lunge_${Math.floor(t * 14) % 4}`;
+      case "blood_rain": case "blood_geyser": case "eruption_prison": return Math.floor(t * 8) % 2 === 0 ? "tx_taunt_c_3" : "tx_taunt_a_4";
+      case "spike_erupt": case "shadow_spike_wave": return `tx_jump_${Math.floor(t * 8) % 2}`;
+      case "helix_orbs": case "twin_tail_boomerang": return "tx_taunt_a_4";
+      case "flower_barrage": case "eyeball_storm": return Math.floor(t * 10) % 2 === 0 ? "tx_death_4" : "tx_idle_2";
+      case "exec_fade": { const p = 1 - Math.max(0, Math.min(1, tx.stateT / 1.45)); return p < 0.35 ? "tx_taunt_a_0" : p < 0.7 ? "tx_taunt_a_1" : "tx_taunt_a_3"; }
+      case "exec_creep": { const p = 1 - Math.max(0, Math.min(1, tx.stateT / 1.55)); return p < 0.45 ? "tx_phantom_fade" : "tx_taunt_b_0"; }
+      case "exec_snap": return tx.execSnapDone ? "tx_taunt_c_3" : "tx_lunge_2";
+      case "exec_rip_toss": return tx.stateT > 1.45 ? "tx_lunge_3" : "tx_taunt_c_0";
+      case "exec_collapse": return `tx_taunt_c_${Math.floor(t * 10) % 8}`;
+      default: return `tx_idle_${Math.floor(t * 6) % 3}`;
+    }
+  }
+
+  function txDrawSpr(k, x, y, flipH = false, sc = 1, alpha = 1, rot = 0) {
+    const im = imgs[k]; if (!im || !im.complete) return;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(flipH ? -sc : sc, sc);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(im, -im.width * 0.5, -im.height * 0.5);
+    ctx.restore();
+  }
+
+  function renderTailsExe() {
+    if (!tx) return;
+    const t = tx.t;
+    ctx.imageSmoothingEnabled = false;
+    const sx = (Math.random() - 0.5) * 2 * tx.shake;
+    const sy = (Math.random() - 0.5) * 2 * tx.shake;
+    ctx.save();
+    if (tx.state.startsWith("exec_") && tx.cinemaZoom > 1.001) {
+      ctx.translate(CAM_W * 0.5 + sx, CAM_H * 0.5 + sy);
+      ctx.scale(tx.cinemaZoom, tx.cinemaZoom);
+      ctx.translate(-tx.cinemaFX, -tx.cinemaFY);
+    } else ctx.translate(sx, sy);
+
+    ctx.fillStyle = "#140305"; ctx.fillRect(-32, -32, CAM_W + 64, CAM_H + 64);
+    if (imgs.tx_bg_blood && imgs.tx_bg_blood.complete) {
+      ctx.drawImage(imgs.tx_bg_blood, 0, 14, CAM_W, 248);
+      if (tx.phase >= 2) { ctx.fillStyle = tx.phase === 2 ? "rgba(180,20,30,0.18)" : "rgba(210,12,24,0.34)"; ctx.fillRect(0, 14, CAM_W, 248); }
+    }
+    const op = 0.16 + 0.08 * Math.sin(t * 3.5);
+    ctx.fillStyle = `rgba(242,30,40,${op})`;
+    for (let ri = 0; ri < 5; ri++) {
+      const ry = 198 + ri * 11;
+      for (let rx = ((tx.bgScroll * (1 + ri * 0.25)) % 96) - 96; rx < CAM_W; rx += 96) ctx.fillRect(rx, ry, 42, 2);
+    }
+    if (imgs.tx_palm_1 && imgs.tx_palm_1.complete) ctx.drawImage(imgs.tx_palm_1, -10, 102, 71, 156);
+    if (imgs.tx_palm_0 && imgs.tx_palm_0.complete) ctx.drawImage(imgs.tx_palm_0, 514, 156, 71, 100);
+    for (const fl of TX_FLOWERS) {
+      const fim = imgs[fl.k]; if (!fim || !fim.complete) continue;
+      ctx.drawImage(fim, fl.x - fim.width * 0.5, fl.y - fim.height);
+      const ey = fl.y - fim.height + (fim.height < 60 ? 13 : 18);
+      const dx = tx.px - fl.x, dy = tx.py - ey, ln = Math.hypot(dx, dy) || 1;
+      ctx.fillStyle = (tx.flowerGlow > 0.15 || tx.lastLifeActive || tx.phase >= 3) ? "#ff1424" : "#14050a";
+      ctx.beginPath(); ctx.arc(fl.x + (dx / ln) * 2.5, ey + (dy / ln) * 2.5, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "#1c141a"; ctx.fillRect(0, TX_FLOOR_Y, CAM_W, 68);
+    for (let gx = 0; gx < CAM_W; gx += 24) {
+      for (let gy = 0; gy < 3; gy++) {
+        ctx.fillStyle = ((gx / 24 + gy) % 2 === 0) ? "#0f0d0f" : "#3d383d";
+        ctx.fillRect(gx, TX_FLOOR_Y + gy * 14, 24, 14);
+      }
+    }
+    ctx.fillStyle = "#db1f2e"; ctx.fillRect(0, TX_FLOOR_Y, CAM_W, 3);
+    const plats = [{ x: 68, y: 187, w: 88 }, { x: 420, y: 187, w: 88 }];
+    if (tx.phase >= 2) plats.push({ x: 244, y: 143, w: 88 });
+    for (const pl of plats) {
+      ctx.fillStyle = "#2e2933"; ctx.fillRect(pl.x, pl.y, pl.w, 10);
+      ctx.fillStyle = "#d13842"; ctx.fillRect(pl.x, pl.y, pl.w, 2.5);
+    }
+    for (const g of tx.geysers) {
+      if (g.warn > 0) {
+        const wf = imgs[`tx_fx_warn_col_${Math.floor(t * 14) % 2}`];
+        if (wf && wf.complete) {
+          ctx.globalAlpha = 0.75;
+          for (let wy = 42 + ((t * 95) % 48) - 48; wy < TX_FLOOR_Y; wy += 48) ctx.drawImage(wf, g.x - g.w * 0.5, wy, g.w, 48);
+          ctx.globalAlpha = 1;
+        }
+      } else {
+        const gf = imgs[`tx_fx_geyser_col_${Math.floor(t * 18) % 3}`];
+        if (gf && gf.complete) {
+          for (let cy = TX_FLOOR_Y - 48 + ((t * 210) % 48); cy > 32; cy -= 48) {
+            const topY = Math.max(42, cy), botY = Math.min(TX_FLOOR_Y, cy + 48);
+            if (botY > topY) ctx.drawImage(gf, 0, 0, 36, 48, g.x - 18, topY, 36, botY - topY);
+          }
+        }
+        const bf = imgs[`tx_fx_geyser_base_${Math.floor(t * 16) % 2}`];
+        if (bf && bf.complete) ctx.drawImage(bf, g.x - 22, TX_FLOOR_Y - 18, 44, 20);
+      }
+    }
+    for (const b of tx.beams) {
+      const ca = Math.cos(b.ang) * 420, sa = Math.sin(b.ang) * 420;
+      if (b.warn > 0) {
+        ctx.beginPath(); ctx.moveTo(b.x - ca, b.y - sa); ctx.lineTo(b.x + ca, b.y + sa);
+        ctx.strokeStyle = `rgba(255,60,66,${0.48 + 0.42 * Math.sin(t * 30)})`; ctx.lineWidth = 2.5; ctx.stroke();
+      } else {
+        const bk = `tx_fx_beam_red_${Math.floor(t * 22) % 2}`;
+        const ux = Math.cos(b.ang), uy = Math.sin(b.ang);
+        for (let seg = -8; seg <= 8; seg++) txDrawSpr(bk, b.x + ux * seg * 46, b.y + uy * seg * 46, false, 1, 1, b.ang);
+      }
+    }
+    for (const sp of tx.spikes) {
+      if (sp.warn > 0) {
+        const wf = imgs[`tx_fx_warn_col_${Math.floor(t * 14) % 2}`];
+        if (wf && wf.complete) { ctx.globalAlpha = 0.82; ctx.drawImage(wf, sp.x - 18, TX_FLOOR_Y - 48, 36, 48); ctx.globalAlpha = 1; }
+      } else if (imgs.tx_spikes && imgs.tx_spikes.complete) {
+        ctx.drawImage(imgs.tx_spikes, 0, 0, 36, 36, sp.x - 18, TX_FLOOR_Y - sp.h, 36, sp.h);
+      }
+    }
+    for (const sw of tx.shockwaves) txDrawSpr(`tx_fx_shockwave_${Math.floor(t * 18) % 3}`, sw.x, TX_FLOOR_Y - 12, sw.vx < 0, 1.15);
+    for (const af of tx.afterimages) txDrawSpr(af.s, af.x, af.y, af.dir > 0, 1, af.a * 0.75);
+    for (const ph of tx.phantoms) txDrawSpr(ph.s, ph.x, ph.y, ph.dir > 0, 1, Math.max(0, ph.life / ph.maxLife) * ph.a);
+    for (const p of tx.projs) {
+      if (p.kind === "tail" && imgs.tx_tail_proj && imgs.tx_tail_proj.complete) txDrawSpr("tx_tail_proj", p.x, p.y, false, 1.25, 1, p.rot);
+      else if (p.kind === "drop") txDrawSpr(`tx_fx_blood_drop_${Math.floor(t * 14) % 2}`, p.x, p.y, false, 1.15);
+      else if (p.kind === "seed") txDrawSpr(`tx_fx_seed_${Math.floor(t * 16) % 3}`, p.x, p.y, false, 1.1, 1, p.rot * 0.25);
+      else txDrawSpr(`tx_fx_orb_${Math.floor(t * 16) % 3}`, p.x, p.y, false, 1.15);
+    }
+
+    if (tx.execPuddleA > 0.02 && tx.state.startsWith("exec_")) {
+      txDrawSpr("tx_fx_blood_puddle", tx.execHX, TX_FLOOR_Y - 2, false, 1.15, tx.execPuddleA);
+    }
+
+    if (tx.state.startsWith("exec_")) {
+      if (tx.state === "exec_rip_toss" || tx.state === "exec_collapse") {
+        if (tx.execBodyY < CAM_H + 64 && imgs.hero_dec_body && imgs.hero_dec_body.complete) {
+          const sb = skinImg(imgs.hero_dec_body);
+          ctx.save(); ctx.translate(tx.execBodyX, tx.execBodyY); ctx.rotate(tx.execBodyRot);
+          if (tx.execHFace < 0) ctx.scale(-1, 1);
+          ctx.drawImage(sb, -sb.width * 0.5, -sb.height * 0.5); ctx.restore();
+        }
+        if (tx.execHeadX > -48 && tx.execHeadX < CAM_W + 48 && tx.execHeadY < CAM_H + 48 && imgs.hero_dec_head && imgs.hero_dec_head.complete) {
+          const sh = skinImg(imgs.hero_dec_head);
+          ctx.save(); ctx.translate(tx.execHeadX, tx.execHeadY); ctx.rotate(tx.execHeadRot);
+          ctx.scale(tx.execHFace < 0 ? -1.05 : 1.05, 1.05);
+          ctx.drawImage(sh, -sh.width * 0.5, -sh.height * 0.5); ctx.restore();
+        }
+      } else {
+        let hk = `hero_sad_sit_${Math.floor(t * 2.5) % 2}`, hyo = 0;
+        if (tx.state === "exec_snap" && tx.execSnapDone) { hk = "hero_hurt"; hyo = -3; }
+        const him = imgs[hk]; if (him && him.complete) {
+          const sh = skinImg(him);
+          ctx.save(); ctx.translate(tx.execHX, tx.execHY + hyo); ctx.rotate(tx.state === "exec_snap" ? tx.execHRot : 0);
+          if (tx.execHFace < 0) ctx.scale(-1, 1);
+          ctx.drawImage(sh, -sh.width * 0.5, -sh.height * 0.5); ctx.restore();
+        }
+      }
+      if (tx.execTA > 0.02) {
+        txDrawSpr(txGetSpriteKey(), tx.execTX, tx.execTY, tx.bdir > 0, 1.05, tx.execTA);
+        if (tx.state === "exec_creep") txDrawSpr(`tx_fx_eye_flash_${Math.floor(t * 10) % 2}`, tx.execTX + tx.bdir * 4, tx.execTY - 9, false, 1.05, tx.execTA);
+      }
+      if (tx.state === "exec_snap" && tx.execSnapDone && tx.execSnapFlash > 0.05) {
+        txDrawSpr(`tx_fx_bone_crack_${tx.execSnapFlash > 0.5 ? 0 : 1}`, tx.execHX, tx.execHY - 8, false, 1.35, tx.execSnapFlash);
+      }
+    } else {
+      // Draw Hero
+      const blink = tx.heroInvuln > 0 && Math.floor(t * 20) % 2 === 0;
+      if (!blink) {
+        const sp = pickHeroSprite({
+          vx: tx.vx, vy: tx.vy, onGround: tx.onGround, hurt: tx.hurtT > 0,
+          panic: tx.lastLifeActive, dropkick: tx.dropkickT > 0, doubleJumping: tx.jumpsLeft === 0 && !tx.onGround,
+          victory: tx.endScreen === "win", noCrouch: !tx.onGround,
+        });
+        if (sp && sp.complete) {
+          const sh = skinImg(sp);
+          ctx.save(); ctx.translate(tx.px, tx.py); if (tx.facing < 0) ctx.scale(-1, 1);
+          ctx.drawImage(sh, -sh.width * 0.5, -sh.height * 0.5); ctx.restore();
+        }
+      }
+      if ((tx.state === "swoop_dive" && tx.subStep === 0) || (tx.state === "predator_feint" && tx.subStep === 1)) {
+        txDrawSpr(`exe_fx_reticle_${Math.floor(t * 10) % 2}`, tx.px, tx.py, false, 1, 0.85);
+      }
+      if (tx.state === "propeller_drop" && tx.subStep === 0) {
+        const wf = imgs[`tx_fx_warn_col_${Math.floor(t * 14) % 2}`];
+        if (wf && wf.complete) {
+          ctx.globalAlpha = 0.65;
+          for (let wy = tx.by + 12; wy < TX_FLOOR_Y; wy += 48) ctx.drawImage(wf, tx.bx - 16, wy, 32, Math.min(48, TX_FLOOR_Y - wy));
+          ctx.globalAlpha = 1;
+        }
+      }
+      if (tx.flowerGlow > 0.15) {
+        const fgk = `tx_fx_eye_flash_${Math.floor(t * 12) % 2}`;
+        for (const fl of TX_FLOWERS) {
+          const fy = fl.y - (fl.k === "tx_flower_0" || fl.k === "tx_flower_2" ? 56 : 38);
+          txDrawSpr(fgk, fl.x, fy, false, 0.9, tx.flowerGlow);
+        }
+      }
+      if (tx.balpha > 0.02 && tx.endScreen !== "win") {
+        if (["propeller_drop", "tail_whip_fan", "spiral_eyes", "swoop_dive"].includes(tx.state)) {
+          txDrawSpr(`tx_fx_vortex_${Math.floor(t * 18) % 2}`, tx.bx, tx.by + 14, false, 1, 0.85 * tx.balpha);
+        }
+        if (tx.vulnerable) {
+          const vp = 0.72 + 0.28 * Math.sin(t * 18);
+          txDrawSpr(`tx_fx_ring_blast_${Math.floor(t * 10) % 3}`, tx.bx, tx.by, false, 1.05, 0.55 * vp);
+        }
+        txDrawSpr(txGetSpriteKey(), tx.bx, tx.by, tx.bdir > 0, 1, tx.balpha);
+        if (["swoop_dive", "mirror_swoop", "fake_blink", "crouch_ambush", "predator_feint", "triple_phantom_rush"].includes(tx.state) && tx.subStep >= 1) {
+          txDrawSpr(`tx_fx_slash_${Math.floor(t * 16) % 3}`, tx.bx + tx.bdir * 16, tx.by, tx.bdir < 0, 1.05, 0.85);
+        }
+        if (tx.state === "win_seq") {
+          ctx.fillStyle = `rgba(255,240,198,${0.45 + 0.35 * Math.sin(t * 32)})`;
+          ctx.fillRect(tx.bx - 10, 0, 20, TX_FLOOR_Y);
+        }
+      }
+    }
+
+    for (const r of tx.rings) {
+      const pr = 1 - Math.max(0, r.life / r.maxLife);
+      txDrawSpr(`tx_fx_ring_blast_${Math.min(2, Math.floor(pr * 3))}`, r.x, r.y, false, Math.max(0.4, r.r / 18), 1 - pr);
+    }
+    for (const sl of tx.slashes) {
+      const ps = 1 - Math.max(0, sl.life / sl.maxLife);
+      txDrawSpr(`tx_fx_slash_${Math.min(2, Math.floor(ps * 3))}`, sl.x, sl.y, sl.flip, sl.sc, 1 - ps * 0.7, sl.rot);
+    }
+    for (const bt of tx.bursts) {
+      const pb = 1 - Math.max(0, bt.life / bt.maxLife);
+      txDrawSpr(`tx_fx_blood_burst_${Math.min(2, Math.floor(pb * 3))}`, bt.x, bt.y, false, bt.sc, 1 - pb * 0.35);
+    }
+    for (const m of tx.mist) txDrawSpr(`exe_fx_mist_${m.f}`, m.x, m.y, false, m.sz / 28, Math.max(0, m.life / m.maxLife) * 0.85, m.rot);
+    for (const s of tx.sparks) { ctx.fillStyle = s.col; ctx.fillRect(s.x - 2, s.y - 2, 4, 4); }
+    ctx.restore();
+
+    // --- Overlays (Last-Life Monochrome Eclipse, HUD, Subtitles, End screens) ---
+    if (tx.lastLifeActive) {
+      const hb = 0.5 + 0.5 * Math.sin(t * 6.5);
+      ctx.fillStyle = "rgba(36,36,42,0.38)"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+      ctx.fillStyle = "rgba(0,0,0,0.24)";
+      for (let sy = 0; sy < CAM_H; sy += 3) ctx.fillRect(0, sy, CAM_W, 1);
+      if (Math.random() < 0.32) { ctx.fillStyle = "rgba(216,216,230,0.18)"; ctx.fillRect(0, 24 + Math.random() * 270, CAM_W, 2 + Math.random() * 5); }
+      const vc = `rgba(192,14,26,${0.32 + hb * 0.22})`;
+      ctx.fillStyle = vc; ctx.fillRect(0, 0, CAM_W, 22); ctx.fillRect(0, CAM_H - 22, CAM_W, 22); ctx.fillRect(0, 0, 26, CAM_H); ctx.fillRect(CAM_W - 26, 0, 26, CAM_H);
+      for (const a of tx.ash) { ctx.fillStyle = `rgba(220,220,232,${a.a})`; ctx.fillRect(a.x, a.y, a.sz, a.sz); }
+      if (Math.sin(t * 2.1) > 0.92) txDrawSpr("tx_phantom_fade", Math.floor(t) % 2 === 0 ? 48 : 528, 202, false, 1, 0.24);
+    }
+    if (tx.glitchT > 0) {
+      ctx.fillStyle = "rgba(242,56,66,0.22)";
+      for (let gi = 0; gi < 5; gi++) ctx.fillRect(0, Math.random() * CAM_H, CAM_W, 2 + Math.random() * 8);
+    }
+    if (tx.flashA > 0.01) { ctx.globalAlpha = tx.flashA; ctx.fillStyle = tx.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1; }
+    if (tx.execSnapFlash > 0.02) { ctx.fillStyle = `rgba(255,42,46,${tx.execSnapFlash * 0.72})`; ctx.fillRect(0, 0, CAM_W, CAM_H); }
+
+    // Top bar & Boss HP bar
+    if (!tx.state.startsWith("exec_") && !tx.endScreen) {
+      ctx.fillStyle = "rgba(14,8,12,0.82)"; ctx.fillRect(0, 0, CAM_W, 28);
+      const rk = tx.lives <= 1 ? "hp_ring_exe" : `hp_ring_${Math.max(0, Math.min(3, tx.heroHp))}`;
+      if (imgs[rk] && imgs[rk].complete) ctx.drawImage(imgs[rk], 10, 3, 22, 22);
+      ctx.font = "bold 12px monospace"; ctx.fillStyle = "#e0e8ff"; ctx.textAlign = "left";
+      ctx.fillText(`×${Math.max(0, tx.lives)}`, 36, 18);
+      ctx.fillStyle = "#ff8f29"; ctx.textAlign = "center";
+      ctx.fillText("TAILS.EXE", CAM_W * 0.5, 18);
+      ctx.fillStyle = "rgba(200,210,235,0.75)"; ctx.font = "10px monospace"; ctx.textAlign = "right";
+      ctx.fillText("ESC — выход", CAM_W - 10, 17);
+
+      ctx.fillStyle = "rgba(14,8,12,0.82)"; ctx.fillRect(156, CAM_H - 30, 264, 22);
+      ctx.fillStyle = "#3a161c"; ctx.fillRect(162, CAM_H - 21, 252, 9);
+      ctx.fillStyle = tx.phase === 3 ? "#ff2636" : tx.phase === 2 ? "#ff6830" : "#ff992e";
+      ctx.fillRect(162, CAM_H - 21, 252 * Math.max(0, tx.hp / TX_MAX_HP), 9);
+      ctx.font = "bold 9px monospace"; ctx.fillStyle = "#fff0e0"; ctx.textAlign = "center";
+      ctx.fillText(`ФАЗА ${tx.phase}/3  •  HP ${Math.max(0, tx.hp)}/${TX_MAX_HP}${tx.vulnerable ? "  •  УДАРЬ!" : ""}`, CAM_W * 0.5, CAM_H - 23);
+
+      if (tx.popupT > 0) {
+        ctx.font = "bold 13px monospace"; ctx.fillStyle = tx.popupCol; ctx.textAlign = "center";
+        ctx.fillText(tx.popup, CAM_W * 0.5, 48);
+      }
+    }
+
+    if (tx.cinemaBar > 0.01) {
+      const bh = 42 * tx.cinemaBar;
+      ctx.fillStyle = "#000000"; ctx.fillRect(0, 0, CAM_W, bh); ctx.fillRect(0, CAM_H - bh, CAM_W, bh);
+    }
+    if (tx.cinemaSub && !tx.endScreen) {
+      ctx.font = "bold 13px monospace"; ctx.fillStyle = "#ffe0e0"; ctx.textAlign = "center";
+      ctx.fillText(tx.cinemaSub, CAM_W * 0.5, CAM_H - 16);
+    }
+    if (tx.cinemaFade > 0.01) { ctx.fillStyle = `rgba(0,0,0,${tx.cinemaFade})`; ctx.fillRect(0, 0, CAM_W, CAM_H); }
+
+    if (tx.endScreen === "win") {
+      ctx.fillStyle = "rgba(15,10,5,0.75)"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+      ctx.textAlign = "center"; ctx.font = "bold 24px monospace"; ctx.fillStyle = "#ffd147";
+      ctx.fillText("TAILS.EXE УНИЧТОЖЕН!", CAM_W * 0.5, 118);
+      ctx.font = "12px monospace"; ctx.fillStyle = "#ffffff";
+      ctx.fillText("Кровавое море затихло. Все 3 фазы пройдены!", CAM_W * 0.5, 152);
+      ctx.font = "11px monospace"; ctx.fillStyle = "#d9e6ff";
+      ctx.fillText("R — реванш   •   ESC — в Dev Room", CAM_W * 0.5, 210);
+    } else if (tx.endScreen === "gameover") {
+      ctx.fillStyle = "rgba(10,0,3,0.88)"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+      ctx.textAlign = "center"; ctx.font = "bold 26px monospace"; ctx.fillStyle = "#ff2938";
+      ctx.fillText("ШЕЯ СЛОМАНА", CAM_W * 0.5, 112);
+      ctx.font = "12px monospace"; ctx.fillStyle = "#ebdcdc";
+      ctx.fillText("Голова улетела в темноту, а тело поглотило море...", CAM_W * 0.5, 148);
+      ctx.font = "11px monospace"; ctx.fillStyle = "#d9e0f2";
+      ctx.fillText("R / ENTER — ещё раз   •   ESC — в Dev Room", CAM_W * 0.5, 210);
+    }
+  }
+
   $("btnDevExe").onclick = () => triggerDevAction("exe_secret");
+  $("btnDevTailsExe").onclick = () => { playSfx("tx_screech", 1.0, 0.45); unlockAudio(); enterTailsExe(true); };
   $("btnDevExe2").onclick = () => { playSfx("exe_teleport"); returnToDev = true; unlockAudio(); enterExeArena(true); };
   $("btnDevExeUT").onclick = () => { playSfx("exe_teleport"); unlockAudio(); enterExeUT(true); };
   $("btnDevGunsaw").onclick = () => { playSfx("click"); unlockAudio(); enterGunsawTest(); };

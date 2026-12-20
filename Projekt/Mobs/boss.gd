@@ -19,11 +19,57 @@ var dir: float = -1.0
 var state_timer: float = 1.2
 var invuln_timer: float = 0.0
 var active: bool = false
+var speech_box: PanelContainer = null
+var speech_lbl: Label = null
+var speech_t: float = 0.0
 
 
 func _ready() -> void:
 	hp = max_hp
 	anim.play("idle")
+	_build_speech_bubble()
+
+
+func _build_speech_bubble() -> void:
+	speech_box = PanelContainer.new()
+	speech_box.z_index = 25
+	speech_box.scale = Vector2(0.5, 0.5)
+	speech_box.position = Vector2(-72, -52)
+	speech_box.custom_minimum_size = Vector2(288, 36)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.04, 0.06, 0.94)
+	sb.border_width_left = 2
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = Color(1.0, 0.42, 0.36, 1.0)
+	sb.corner_radius_top_left = 6
+	sb.corner_radius_top_right = 6
+	sb.corner_radius_bottom_right = 6
+	sb.corner_radius_bottom_left = 6
+	sb.content_margin_left = 8.0
+	sb.content_margin_top = 4.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_bottom = 4.0
+	speech_box.add_theme_stylebox_override("panel", sb)
+	speech_lbl = Label.new()
+	speech_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	speech_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	speech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	speech_lbl.custom_minimum_size = Vector2(268, 24)
+	speech_lbl.add_theme_font_size_override("font_size", 16)
+	speech_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.58, 1.0))
+	speech_box.add_child(speech_lbl)
+	speech_box.visible = false
+	add_child(speech_box)
+
+
+func say(txt: String, dur: float = 2.6) -> void:
+	if speech_lbl and speech_box:
+		speech_lbl.text = txt
+		speech_box.modulate = Color.WHITE
+		speech_box.visible = true
+		speech_t = dur
 
 
 func activate() -> void:
@@ -32,11 +78,18 @@ func activate() -> void:
 	active = true
 	state = State.PATROL
 	state_timer = 1.8
+	say("Я лишь хотел УДЕРЖАТЬ Печать Гансо!", 3.2)
 	AudioManager.play_bgm("boss")
 	GameManager.notify_boss_state(true, hp, max_hp, "Рыцарь-Капитан")
 
 
 func _physics_process(delta: float) -> void:
+	if speech_t > 0.0:
+		speech_t -= delta
+		if speech_box:
+			speech_box.modulate.a = clampf(speech_t / 0.45, 0.0, 1.0)
+			if speech_t <= 0.0:
+				speech_box.visible = false
 	if state == State.DEAD:
 		velocity.y += GRAVITY * delta
 		move_and_slide()
@@ -73,6 +126,7 @@ func _physics_process(delta: float) -> void:
 				state_timer = 0.55 if enraged else 0.78
 				velocity.x = 0.0
 				anim.play("windup")
+				say("Берегись! Разлом на моей стороне!" if enraged else "Назад, защитник Цитруса!", 1.8)
 		State.WINDUP:
 			velocity.x = 0.0
 			# Flash gold warning before dashing
@@ -151,6 +205,7 @@ func take_hit() -> void:
 		stomp_box.set_deferred("monitoring", false)
 		body_col.set_deferred("disabled", true)
 		anim.play("dead")
+		say("Барон... уже идёт за тобой...", 2.4)
 		velocity = Vector2(-dir * 85.0, -240.0)
 		GameManager.notify_boss_defeated()
 		var tw := create_tween()
@@ -159,6 +214,7 @@ func take_hit() -> void:
 		tw.tween_callback(queue_free)
 	else:
 		AudioManager.play_sfx("boss_hit")
+		say("Гррх! Печать не сдержать!" if hp <= 2 else "Неплохой удар!", 1.8)
 		state = State.STUN
 		state_timer = 0.55
 		velocity = Vector2(-dir * 75.0, -110.0)
