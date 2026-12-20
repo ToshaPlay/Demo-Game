@@ -2570,6 +2570,10 @@
       a.afterimages.push({ x: a.bx, y: a.by, dir: a.bdir, s: "exe_lunge_1", a: 0.62 });
       if (a.bt <= 0 || a.bx <= 42 || a.bx >= 470) {
         a.waves.push({ x: a.bx, vx: a.bx > 250 ? -225 : 225, t: 2.0 });
+        a.blastRings.push({ x: a.bx, y: a.by, r: 6, maxR: 78, life: 0.30, maxLife: 0.30, col: "#ff4f6e" });
+        for (let dk = 0; dk < 12; dk++) {
+          a.sparks.push({ x: a.bx, y: a.by, vx: -190 + Math.random() * 380, vy: -210 + Math.random() * 260, life: 0.24 + Math.random() * 0.28 });
+        }
         playSfx("crumble", 1.25);
         if (a.dashLeft > 0) {
           a.bstate = "double_lunge_warn";
@@ -3537,8 +3541,8 @@
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     // Radial Sega/Anime speed lines during intense attacks, Phase 2 chase & hit flashes!
-    const actionHot = a.bstate === "lunge" || a.bstate === "double_lunge" || a.bstate === "storm" || a.bstate === "ring_barrage" || (p2f && a.bstate === "chase") || a.flash > 0.25;
-    if (actionHot && !hideCineWash) {
+    const actionHot = a.bstate === "lunge" || a.bstate === "double_lunge" || a.bstate === "storm" || a.bstate === "ring_barrage" || a.bstate === "grab_fly_in" || a.bstate === "god_x_slash" || a.bstate === "god_spiral_nova" || a.bstate === "god_meteor_rain" || a.bstate === "god_exec_sigil" || a.bstate === "god_exec_smite" || (p2f && a.bstate === "chase") || a.flash > 0.25;
+    if (actionHot && (!hideCineWash || a.bstate === "god_exec_sigil" || a.bstate === "god_exec_smite")) {
       const slA = 0.28 + ((a.bstate === "lunge" || a.bstate === "double_lunge" || a.flash > 0.25) ? 0.24 : 0);
       ctx.strokeStyle = a.flash > 0.25 ? `rgba(255, 224, 184, ${slA * 0.72})` : `rgba(255, 42, 68, ${slA})`;
       for (let sl = 0; sl < 18; sl++) {
