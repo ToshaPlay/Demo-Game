@@ -156,8 +156,12 @@ func _process(delta: float) -> void:
 
 	for i in range(shards.size() - 1, -1, -1):
 		var sh: Dictionary = shards[i]
-		sh["p"] = sh["p"] + sh["v"] * delta
-		sh["v"].y += 220.0 * delta
+		var sp_p: Vector2 = sh["p"]
+		var sp_v: Vector2 = sh["v"]
+		sp_p += sp_v * delta
+		sp_v.y += 220.0 * delta
+		sh["p"] = sp_p
+		sh["v"] = sp_v
 		sh["life"] = float(sh["life"]) - delta
 		if float(sh["life"]) <= 0.0:
 			shards.remove_at(i)
@@ -224,7 +228,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif k in [KEY_Z, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 			_activate_menu(menu_idx)
 	elif phase in ["sub_act", "sub_item", "sub_mercy"]:
-		var max_n := 3 if phase in ["sub_act", "sub_item"] else 2
+		var max_n: int = 3 if phase in ["sub_act", "sub_item"] else 2
 		if k in [KEY_UP, KEY_W]:
 			sub_idx = (sub_idx + max_n - 1) % max_n
 			AudioManager.play_sfx("click")
@@ -274,7 +278,7 @@ func _handle_click(mp: Vector2) -> void:
 					_activate_menu(i)
 				return
 	if phase in ["sub_act", "sub_item", "sub_mercy"]:
-		var max_n := 3 if phase in ["sub_act", "sub_item"] else 2
+		var max_n: int = 3 if phase in ["sub_act", "sub_item"] else 2
 		for i in range(max_n):
 			var r := Rect2(74.0, 146.0 + float(i) * 30.0, 420.0, 26.0)
 			if r.has_point(mp):
@@ -571,6 +575,20 @@ func _exit_to_dev() -> void:
 		GameManager.go_to_menu()
 
 
+func _draw_txt(pos: Vector2, text: String, align: int, width: float, fsize: int, col: Color) -> void:
+	var sc := size.x / LOG_W
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_string(font, pos * sc, text, align, width * sc, int(round(fsize * sc)), col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
+
+
+func _draw_mtxt(pos: Vector2, text: String, align: int, width: float, fsize: int, max_lines: int, col: Color) -> void:
+	var sc := size.x / LOG_W
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_multiline_string(font, pos * sc, text, align, width * sc, int(round(fsize * sc)), max_lines, col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
+
+
 func _draw_heart(p: Vector2, sz: float, col: Color) -> void:
 	var pts := PackedVector2Array([
 		p + Vector2(0.0, sz * 0.95),
@@ -622,13 +640,13 @@ func _draw() -> void:
 	if dmg_t > 0.0 and dmg_text != "":
 		var dy := 44.0 - (0.95 - dmg_t) * 28.0
 		var dc := Color(1.0, 0.90, 0.24, 1.0) if dmg_crit else (Color(0.75, 0.78, 0.85, 1.0) if dmg_text == "МИМО" else Color(1.0, 0.20, 0.26, 1.0))
-		draw_string(font, Vector2(240, dy), dmg_text, HORIZONTAL_ALIGNMENT_CENTER, 96.0, 20, dc)
+		_draw_txt(Vector2(240, dy), dmg_text, HORIZONTAL_ALIGNMENT_CENTER, 96.0, 20, dc)
 
 	# Speech bubble
 	if speech_text != "" and phase == "enemy_talk":
 		draw_rect(Rect2(354, 34, 148, 36), Color(1, 1, 1, 1))
 		draw_colored_polygon(PackedVector2Array([Vector2(354, 48), Vector2(342, 54), Vector2(354, 60)]), Color(1, 1, 1, 1))
-		draw_string(font, Vector2(360, 56), speech_text, HORIZONTAL_ALIGNMENT_CENTER, 136.0, 12, Color(0, 0, 0, 1))
+		_draw_txt(Vector2(360, 56), speech_text, HORIZONTAL_ALIGNMENT_CENTER, 136.0, 12, Color(0, 0, 0, 1))
 
 	# Battle Box
 	if phase not in ["shatter", "gameover"]:
@@ -637,21 +655,21 @@ func _draw() -> void:
 
 	# Battle Box contents
 	if phase in ["menu", "msg", "enemy_talk", "win"]:
-		draw_multiline_string(font, Vector2(cur_box.position.x + 16.0, cur_box.position.y + 34.0), msg_text, HORIZONTAL_ALIGNMENT_LEFT, 432.0, 15, 4, Color(1, 1, 1, 1))
+		_draw_mtxt(Vector2(cur_box.position.x + 16.0, cur_box.position.y + 34.0), msg_text, HORIZONTAL_ALIGNMENT_LEFT, 432.0, 15, 4, Color(1, 1, 1, 1))
 	elif phase == "sub_act":
 		var items := ["* ОСМОТР", "* НАСМЕШКА (%d/3)" % taunt_count, "* ПОЗВАТЬ ЗЕЙКА"]
 		for i in range(items.size()):
 			var yy := 162.0 + float(i) * 30.0
 			if sub_idx == i:
 				_draw_heart(Vector2(82.0, yy - 5.0), 5.5, _soul_color())
-			draw_string(font, Vector2(96.0, yy), items[i], HORIZONTAL_ALIGNMENT_LEFT, 380.0, 15, Color(1, 1, 0.35, 1) if sub_idx == i else Color(1, 1, 1, 1))
+			_draw_txt(Vector2(96.0, yy), items[i], HORIZONTAL_ALIGNMENT_LEFT, 380.0, 15, Color(1, 1, 0.35, 1) if sub_idx == i else Color(1, 1, 1, 1))
 	elif phase == "sub_item":
 		var items := ["* Апельсин (+36 ОЗ) ×%d" % orange_left, "* Золотой сок (+70 ОЗ) ×%d" % juice_left, "* Сломанное кольцо (+14 АТК) ×%d" % ring_left]
 		for i in range(items.size()):
 			var yy := 162.0 + float(i) * 30.0
 			if sub_idx == i:
 				_draw_heart(Vector2(82.0, yy - 5.0), 5.5, _soul_color())
-			draw_string(font, Vector2(96.0, yy), items[i], HORIZONTAL_ALIGNMENT_LEFT, 380.0, 15, Color(1, 1, 0.35, 1) if sub_idx == i else Color(1, 1, 1, 1))
+			_draw_txt(Vector2(96.0, yy), items[i], HORIZONTAL_ALIGNMENT_LEFT, 380.0, 15, Color(1, 1, 0.35, 1) if sub_idx == i else Color(1, 1, 1, 1))
 	elif phase == "sub_mercy":
 		var items := ["* ПОЩАДИТЬ", "* ПОБЕГ"]
 		for i in range(items.size()):
@@ -659,7 +677,7 @@ func _draw() -> void:
 			var mc := Color(1.0, 0.92, 0.25, 1.0) if (i == 0 and mercy_ready) else (Color(1, 1, 0.45, 1) if sub_idx == i else Color(1, 1, 1, 1))
 			if sub_idx == i:
 				_draw_heart(Vector2(82.0, yy - 5.0), 5.5, _soul_color())
-			draw_string(font, Vector2(96.0, yy), items[i], HORIZONTAL_ALIGNMENT_LEFT, 380.0, 15, mc)
+			_draw_txt(Vector2(96.0, yy), items[i], HORIZONTAL_ALIGNMENT_LEFT, 380.0, 15, mc)
 	elif phase == "fight_bar":
 		# Classic Undertale target oval meter!
 		var gx := cur_box.position.x
@@ -669,7 +687,7 @@ func _draw() -> void:
 		draw_rect(Rect2(gx + 132, gy + 16, 200, 80), Color(1.0, 0.85, 0.25, 0.42))
 		draw_rect(Rect2(gx + 210, gy + 16, 44, 80), Color(0.24, 1.0, 0.36, 0.72))
 		draw_rect(Rect2(gx + bar_x - 3.0, gy + 12.0, 6.0, 88.0), Color(1, 1, 1, 1))
-		draw_string(font, Vector2(gx, gy + 106.0), "НАЖМИ Z / ENTER / ПРОБЕЛ!", HORIZONTAL_ALIGNMENT_CENTER, 464.0, 11, Color(1, 0.9, 0.5, 0.85))
+		_draw_txt(Vector2(gx, gy + 106.0), "НАЖМИ Z / ENTER / ПРОБЕЛ!", HORIZONTAL_ALIGNMENT_CENTER, 464.0, 11, Color(1, 0.9, 0.5, 0.85))
 	elif phase == "dodge":
 		for bm in beams:
 			if bool(bm["horiz"]):
@@ -710,30 +728,30 @@ func _draw() -> void:
 	# Game Over / Victory buttons
 	if phase in ["win", "gameover"]:
 		if phase == "gameover":
-			draw_string(font, Vector2(0, 134), "НЕ СДАВАЙСЯ, СМЕРТНЫЙ!", HORIZONTAL_ALIGNMENT_CENTER, LOG_W, 24, Color(1, 1, 1, 1))
-			draw_string(font, Vector2(0, 162), "Сохрани решимость...", HORIZONTAL_ALIGNMENT_CENTER, LOG_W, 14, Color(1, 0.85, 0.35, 1))
+			_draw_txt(Vector2(0, 134), "НЕ СДАВАЙСЯ, СМЕРТНЫЙ!", HORIZONTAL_ALIGNMENT_CENTER, LOG_W, 24, Color(1, 1, 1, 1))
+			_draw_txt(Vector2(0, 162), "Сохрани решимость...", HORIZONTAL_ALIGNMENT_CENTER, LOG_W, 14, Color(1, 0.85, 0.35, 1))
 		for bi in [[Rect2(160, 198, 120, 30), "ЗАНОВО"], [Rect2(296, 198, 120, 30), "В DEV ROOM"]]:
 			draw_rect(bi[0], Color(0, 0, 0, 1))
 			draw_rect(bi[0], Color(1, 0.86, 0.28, 1), false, 2.0)
-			draw_string(font, Vector2(bi[0].position.x, bi[0].position.y + 20.0), bi[1], HORIZONTAL_ALIGNMENT_CENTER, bi[0].size.x, 14, Color(1, 0.9, 0.35, 1))
+			_draw_txt(Vector2(bi[0].position.x, bi[0].position.y + 20.0), bi[1], HORIZONTAL_ALIGNMENT_CENTER, bi[0].size.x, 14, Color(1, 0.9, 0.35, 1))
 
 	# Bottom RPG HUD bar
-	draw_string(font, Vector2(56, 270), "ГЕРОЙ  УР 19", HORIZONTAL_ALIGNMENT_LEFT, 160.0, 13, Color(1, 1, 1, 1))
-	draw_string(font, Vector2(218, 270), "ОЗ", HORIZONTAL_ALIGNMENT_LEFT, 32.0, 13, Color(1, 1, 1, 1))
+	_draw_txt(Vector2(56, 270), "ГЕРОЙ  УР 19", HORIZONTAL_ALIGNMENT_LEFT, 160.0, 13, Color(1, 1, 1, 1))
+	_draw_txt(Vector2(218, 270), "ОЗ", HORIZONTAL_ALIGNMENT_LEFT, 32.0, 13, Color(1, 1, 1, 1))
 	draw_rect(Rect2(246, 258, 92, 13), Color(0.75, 0.08, 0.14, 1.0))
 	draw_rect(Rect2(246, 258, 92.0 * clampf(float(player_hp) / float(PLAYER_MAX_HP), 0.0, 1.0), 13), Color(1.0, 0.92, 0.14, 1.0))
-	draw_string(font, Vector2(346, 270), "%d / %d" % [player_hp, PLAYER_MAX_HP], HORIZONTAL_ALIGNMENT_LEFT, 90.0, 13, Color(1, 1, 1, 1))
+	_draw_txt(Vector2(346, 270), "%d / %d" % [player_hp, PLAYER_MAX_HP], HORIZONTAL_ALIGNMENT_LEFT, 90.0, 13, Color(1, 1, 1, 1))
 	if _is_p2():
-		draw_string(font, Vector2(444, 270), "ФАЗА 2", HORIZONTAL_ALIGNMENT_RIGHT, 76.0, 12, Color(1.0, 0.24, 0.30, 1.0))
+		_draw_txt(Vector2(444, 270), "ФАЗА 2", HORIZONTAL_ALIGNMENT_RIGHT, 76.0, 12, Color(1.0, 0.24, 0.30, 1.0))
 
 	# 4 Action Buttons
 	for i in range(4):
-		var sel := (menu_idx == i and phase in ["menu", "sub_act", "sub_item", "sub_mercy"])
+		var sel: bool = (menu_idx == i and phase in ["menu", "sub_act", "sub_item", "sub_mercy"])
 		var bcol := Color(1.0, 0.92, 0.24, 1.0) if sel else Color(1.0, 0.56, 0.12, 1.0)
 		var r := Rect2(BTN_XS[i], BTN_Y, BTN_W, BTN_H)
 		draw_rect(r, Color(0, 0, 0, 1))
 		draw_rect(r, bcol, false, 2.5)
 		if sel:
 			_draw_heart(Vector2(r.position.x + 14.0, r.position.y + 16.0), 5.0, _soul_color())
-		draw_string(font, Vector2(r.position.x + (12.0 if sel else 0.0), r.position.y + 21.0), BTN_LABELS[i], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - (12.0 if sel else 0.0), 13, bcol)
+		_draw_txt(Vector2(r.position.x + (12.0 if sel else 0.0), r.position.y + 21.0), BTN_LABELS[i], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - (12.0 if sel else 0.0), 13, bcol)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

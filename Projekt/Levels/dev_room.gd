@@ -144,8 +144,8 @@ func _trigger(pid: String) -> void:
 
 
 func _refresh_status() -> void:
-	var dbg_str := ("  •  ДЕБАГ ЖИЗНИ: %d" % GameManager.debug_lives_override) if GameManager.debug_lives_override > 0 else ""
-	status_label.text = "DEV ROOM  •  Уровни: %d/7  •  Звёзды: %d/21  •  Апельсины: %d/210  •  Концовки: %d/3%s" % [
+	var dbg_str := ("  •  Жизни: %d" % GameManager.debug_lives_override) if GameManager.debug_lives_override > 0 else ""
+	status_label.text = "DEV ROOM  •  Ур: %d/7  •  Звёзды: %d/21  •  Ап: %d/210  •  Конц: %d/3%s" % [
 		GameManager.unlocked_level,
 		GameManager.total_stars_earned(),
 		GameManager.total_best_oranges(),

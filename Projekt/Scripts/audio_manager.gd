@@ -119,7 +119,7 @@ func play_bgm(bgm_name: String, start_offset: float = -1.0) -> void:
 			bgm_tween.kill()
 		bgm_player.stop()
 		return
-	var off := start_offset if start_offset >= 0.0 else float(BGM_LOOP_OFFSETS.get(bgm_name, 0.0))
+	var off: float = start_offset if start_offset >= 0.0 else float(BGM_LOOP_OFFSETS.get(bgm_name, 0.0))
 	_start_bgm_with_fade(bgm_name, off)
 
 

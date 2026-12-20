@@ -224,7 +224,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Jump buffer (+ Crouch + Jump => DROPKICK, max 1 per airtime until touching ground!)
-	var holding_down := Input.is_action_pressed("ui_down") or Input.is_key_pressed(KEY_S)
+	var holding_down: bool = Input.is_action_pressed("ui_down") or Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_S)
 	if Input.is_action_just_pressed("jump") and not controls_locked:
 		if holding_down and dropkick_cd <= 0.0 and not dropkick_used_in_air and hurt_timer <= 0.0:
 			dropkick_timer = 0.28
@@ -279,7 +279,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, direction * speed, accel * delta)
 		anim.flip_h = direction < 0.0
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, decel * delta)
+		var stop_decel := decel * 1.45 if (holding_down and on_floor) else decel
+		velocity.x = move_toward(velocity.x, 0.0, stop_decel * delta)
 
 	move_and_slide()
 
@@ -329,7 +330,7 @@ func _update_animation(on_floor: bool) -> void:
 	elif skid_timer > 0.0:
 		anim.position.x = 0.0
 		anim.play("skid")
-	elif Input.is_action_pressed("ui_down") and absf(velocity.x) < 25.0 and not controls_locked:
+	elif (Input.is_action_pressed("ui_down") or Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_S)) and absf(velocity.x) < 48.0 and not controls_locked:
 		anim.position.x = 0.0
 		anim.play("crouch")
 	elif absf(velocity.x) > 12.0:

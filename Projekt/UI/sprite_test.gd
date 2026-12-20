@@ -119,7 +119,7 @@ func _process(delta: float) -> void:
 	if frames.size() <= 1:
 		return
 	t += delta
-	var step := 1.0 / maxf(0.5, float(clip["fps"]))
+	var step: float = 1.0 / maxf(0.5, float(clip["fps"]))
 	if t >= step:
 		t = fmod(t, step)
 		f_idx = (f_idx + 1) % frames.size()

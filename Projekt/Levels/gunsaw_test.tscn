@@ -49,7 +49,7 @@ offset_top = 10.0
 offset_right = 760.0
 offset_bottom = 36.0
 theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
-theme_override_font_size = 18
+theme_override_font_sizes/font_size = 18
 text = "ТЕСТ ВРАГОВ GUNSAW — ВСЕ 14 ВИДОВ + ALBINO (15)"
 
 [node name="Hint" type="Label" parent="UI"]
@@ -58,5 +58,5 @@ offset_top = 34.0
 offset_right = 900.0
 offset_bottom = 56.0
 theme_override_colors/font_color = Color(0.84, 0.88, 0.96, 0.88)
-theme_override_font_size = 13
+theme_override_font_sizes/font_size = 13
 text = "1: IDLE  2: ALERT  3: MOVE  4: ATTACK  0: AUTO  |  Прыжок / C — дропкик  |  R — возродить  |  ESC — Dev Room"

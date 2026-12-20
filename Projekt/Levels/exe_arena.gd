@@ -285,11 +285,15 @@ func _process(delta: float) -> void:
 	# Update crumbling Boss HP Bar shards
 	for i in range(bar_shards.size() - 1, -1, -1):
 		var sh: Dictionary = bar_shards[i]
-		sh["p"] = sh["p"] + sh["v"] * delta
-		sh["v"].y += 460.0 * delta
+		var sp_pos: Vector2 = sh["p"]
+		var sp_vel: Vector2 = sh["v"]
+		sp_pos += sp_vel * delta
+		sp_vel.y += 460.0 * delta
+		sh["p"] = sp_pos
+		sh["v"] = sp_vel
 		sh["rot"] = float(sh["rot"]) + float(sh["rv"]) * delta
 		sh["life"] = float(sh["life"]) - delta
-		if sh["life"] <= 0.0:
+		if float(sh["life"]) <= 0.0:
 			bar_shards.remove_at(i)
 
 	# Keep top/bottom HUD clear during cinematic letterbox cutscenes
@@ -301,28 +305,34 @@ func _process(delta: float) -> void:
 	# Rising ambient hellfire embers / ash
 	var e_spd := 1.65 if exe_hp <= 3 else 1.0
 	for em in embers:
-		em["p"].y += float(em["vy"]) * e_spd * delta
-		em["p"].x += (float(em["vx"]) + sin(t * 2.4 + float(em["ph"])) * 10.0) * delta
-		if em["p"].y < -6.0:
-			em["p"] = Vector2(randf_range(0.0, 576.0), 264.0)
-		if em["p"].x < -6.0:
-			em["p"].x = 582.0
-		elif em["p"].x > 582.0:
-			em["p"].x = -6.0
+		var ep: Vector2 = em["p"]
+		ep.y += float(em["vy"]) * e_spd * delta
+		ep.x += (float(em["vx"]) + sin(t * 2.4 + float(em["ph"])) * 10.0) * delta
+		if ep.y < -6.0:
+			ep = Vector2(randf_range(0.0, 576.0), 264.0)
+		if ep.x < -6.0:
+			ep.x = 582.0
+		elif ep.x > 582.0:
+			ep.x = -6.0
+		em["p"] = ep
 
 	# Fade afterimages
 	for i in range(afterimages.size() - 1, -1, -1):
-		afterimages[i]["a"] -= delta * 2.4
-		if afterimages[i]["a"] <= 0.0:
+		afterimages[i]["a"] = float(afterimages[i]["a"]) - delta * 2.4
+		if float(afterimages[i]["a"]) <= 0.0:
 			afterimages.remove_at(i)
 
 	# Update spike impact sparks
 	for i in range(impact_sparks.size() - 1, -1, -1):
 		var sp: Dictionary = impact_sparks[i]
-		sp["p"] = sp["p"] + sp["v"] * delta
-		sp["v"].y += 420.0 * delta
-		sp["life"] -= delta
-		if sp["life"] <= 0.0:
+		var ip_pos: Vector2 = sp["p"]
+		var ip_vel: Vector2 = sp["v"]
+		ip_pos += ip_vel * delta
+		ip_vel.y += 420.0 * delta
+		sp["p"] = ip_pos
+		sp["v"] = ip_vel
+		sp["life"] = float(sp["life"]) - delta
+		if float(sp["life"]) <= 0.0:
 			impact_sparks.remove_at(i)
 
 	# Last Life Blackout transition + frequent harmless translucent fake Sonic.exe hallucinations!
@@ -373,8 +383,8 @@ func _process(delta: float) -> void:
 	for i in range(blast_rings.size() - 1, -1, -1):
 		var br: Dictionary = blast_rings[i]
 		br["life"] -= delta
-		var p_norm := 1.0 - clampf(br["life"] / maxf(0.01, br["max_life"]), 0.0, 1.0)
-		br["r"] = lerpf(6.0, br["max_r"], p_norm)
+		var p_norm: float = 1.0 - clampf(float(br["life"]) / maxf(0.01, float(br["max_life"])), 0.0, 1.0)
+		br["r"] = lerpf(6.0, float(br["max_r"]), p_norm)
 		if br["life"] <= 0.0:
 			blast_rings.remove_at(i)
 
@@ -421,7 +431,7 @@ func _process(delta: float) -> void:
 	if exe_state.begins_with("god_exec_"):
 		state_t -= delta
 		cinema_bar = minf(36.0, cinema_bar + delta * 110.0)
-		var cam_g := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		var cam_g: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		if cam_g:
 			cam_g.global_position = Vector2(288.0, 166.0)
 			cam_g.zoom = Vector2(2.0 * cinema_zoom, 2.0 * cinema_zoom)
@@ -476,14 +486,18 @@ func _process(delta: float) -> void:
 		state_t -= delta
 		hm_win_fx_t += delta
 		cinema_bar = minf(34.0, cinema_bar + delta * 105.0)
-		var cam_w := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		var cam_w: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		if cam_w:
 			cam_w.global_position = Vector2(288.0, 164.0)
 			cam_w.zoom = Vector2(2.0 * cinema_zoom, 2.0 * cinema_zoom)
 		for i in range(hm_win_shards.size() - 1, -1, -1):
 			var sh: Dictionary = hm_win_shards[i]
-			sh["p"] += sh["v"] * delta
-			sh["v"].y += (120.0 if exe_state in ["hm_win_ascend", "hm_win_dawn"] else 280.0) * delta
+			var ws_pos: Vector2 = sh["p"]
+			var ws_vel: Vector2 = sh["v"]
+			ws_pos += ws_vel * delta
+			ws_vel.y += (120.0 if exe_state in ["hm_win_ascend", "hm_win_dawn"] else 280.0) * delta
+			sh["p"] = ws_pos
+			sh["v"] = ws_vel
 			sh["rot"] = float(sh["rot"]) + float(sh["rv"]) * delta
 			sh["life"] = float(sh["life"]) - delta
 			if float(sh["life"]) <= 0.0:
@@ -558,13 +572,17 @@ func _process(delta: float) -> void:
 	if exe_state.begins_with("secret_"):
 		state_t -= delta
 		cinema_bar = minf(32.0, cinema_bar + delta * 105.0)
-		var cam := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		var cam: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		for i in range(orange_sparks.size() - 1, -1, -1):
 			var sp: Dictionary = orange_sparks[i]
-			sp["p"] += sp["v"] * delta
-			sp["v"].y += 420.0 * delta
-			sp["life"] -= delta
-			if sp["life"] <= 0.0:
+			var op_pos: Vector2 = sp["p"]
+			var op_vel: Vector2 = sp["v"]
+			op_pos += op_vel * delta
+			op_vel.y += 420.0 * delta
+			sp["p"] = op_pos
+			sp["v"] = op_vel
+			sp["life"] = float(sp["life"]) - delta
+			if float(sp["life"]) <= 0.0:
 				orange_sparks.remove_at(i)
 		if cam:
 			cam.global_position = Vector2(288.0, 162.0)
@@ -627,9 +645,9 @@ func _process(delta: float) -> void:
 	if exe_state.begins_with("grab_") or exe_state == "spike_impact":
 		state_t -= delta
 		cinema_bar = minf(38.0, cinema_bar + delta * 115.0)
-		var cam := hero.get_node_or_null("Camera2D") as Camera2D if hero else null
+		var cam: Camera2D = (hero.get_node_or_null("Camera2D") as Camera2D) if hero else null
 		if cam:
-			var focus := grab_hero_pos.lerp(exe_pos, 0.28) if exe_state in ["grab_throw", "spike_impact"] else exe_pos + Vector2(10.0, -8.0)
+			var focus: Vector2 = grab_hero_pos.lerp(exe_pos, 0.28) if exe_state in ["grab_throw", "spike_impact"] else exe_pos + Vector2(10.0, -8.0)
 			cam.global_position = focus
 			cam.zoom = Vector2(2.0 * cinema_zoom, 2.0 * cinema_zoom)
 		match exe_state:
@@ -733,6 +751,7 @@ func _process(delta: float) -> void:
 
 	var p2 := hardmode or exe_hp <= 3
 	var gm := hardmode and exe_hp <= 5
+	var hero_is_dying: bool = bool(hero.get("dying")) or GameManager.is_dying
 	god_mode = gm
 	_update_exe_music()
 	state_t -= delta
@@ -906,7 +925,7 @@ func _process(delta: float) -> void:
 			if god_fire_t <= 0.0:
 				god_fire_t = 0.92
 				var from_l := randf() < 0.5
-				var ry := [238.0, 178.0][randi() % 2]
+				var ry: float = 238.0 if randf() < 0.5 else 178.0
 				orbs.append({"p": Vector2(20.0 if from_l else 556.0, ry), "v": Vector2(185.0 if from_l else -185.0, 0.0), "life": 3.4})
 				AudioManager.play_sfx("exe_teleport", 1.35)
 			if bool(heal_ring["active"]):
@@ -946,7 +965,7 @@ func _process(delta: float) -> void:
 				state_t = 0.38 if p2 else 0.62
 				AudioManager.play_sfx("exe_teleport", 1.2 if p2 else 1.0)
 
-	var hero_is_dying: bool = bool(hero.get("dying")) or GameManager.is_dying
+	hero_is_dying = bool(hero.get("dying")) or GameManager.is_dying
 
 	# Right-corner deadly spikes hurt hero if walked onto directly! (Disabled in Void Ring Healing Arena!)
 	if arena_realm != "void_ring" and not hero_is_dying and hero.global_position.x > SPIKE_X0 - 4.0 and hero.global_position.y > 234.0:
@@ -989,7 +1008,7 @@ func _process(delta: float) -> void:
 
 	# Update ground shockwaves
 	for i in range(shockwaves.size() - 1, -1, -1):
-		var sw := shockwaves[i]
+		var sw: Vector2 = shockwaves[i]
 		sw.x += sw.y * delta
 		shockwaves[i] = sw
 		if sw.x < -16.0 or sw.x > 592.0:
@@ -1000,7 +1019,7 @@ func _process(delta: float) -> void:
 
 	# Update storm lightning bolts
 	for i in range(bolts.size() - 1, -1, -1):
-		var b := bolts[i]
+		var b: Vector2 = bolts[i]
 		b.y -= delta
 		bolts[i] = b
 		if not hero_is_dying and b.y <= 0.5 and b.y > 0.05:
@@ -1296,7 +1315,7 @@ func _draw_last_life_layer() -> void:
 			dark_overlay.draw_texture_rect(hms, Rect2(-hms.get_width() * 0.5, -hms.get_height() * 0.5, hms.get_width(), hms.get_height()), false)
 			dark_overlay.draw_set_transform(shake, 0.0, Vector2.ONE)
 		if exe_state in ["secret_zeike_appear", "secret_orange_drop", "secret_static"]:
-			var zk := "zeike_drop" if exe_state in ["secret_orange_drop", "secret_static"] else ("zeike_hold" if state_t < 1.05 else "zeike_idle_%d" % (int(t * 4.0) % 2))
+			var zk: String = "zeike_drop" if exe_state in ["secret_orange_drop", "secret_static"] else ("zeike_hold" if state_t < 1.05 else "zeike_idle_%d" % (int(t * 4.0) % 2))
 			if tex.has(zk):
 				var ztex: Texture2D = tex[zk]
 				var z_al := clampf(1.0 - maxf(0.0, (state_t - 1.35) / 0.3), 0.0, 1.0) if exe_state == "secret_zeike_appear" else 1.0
@@ -1325,7 +1344,7 @@ func _draw_last_life_layer() -> void:
 	for em in embers:
 		var ep: Vector2 = em["p"]
 		var esz: float = float(em["sz"])
-		var ea := 0.35 + 0.35 * sin(t * 5.0 + float(em["ph"]))
+		var ea: float = 0.35 + 0.35 * sin(t * 5.0 + float(em["ph"]))
 		var ecol := Color(1.0, 0.24, 0.32, ea) if em_p2 else Color(1.0, 0.56, 0.20, ea * 0.85)
 		if lights_out:
 			ecol = Color(1.0, 0.16, 0.36, ea)
@@ -1335,7 +1354,7 @@ func _draw_last_life_layer() -> void:
 	# Render God Mode crimson-gold diagonal laser beams
 	for bm in god_beams:
 		var bp0: Vector2 = bm["p"]
-		var bp1 := bp0 + Vector2.RIGHT.rotated(float(bm["ang"])) * 520.0
+		var bp1: Vector2 = bp0 + Vector2.RIGHT.rotated(float(bm["ang"])) * 520.0
 		if float(bm["warn"]) > 0.0:
 			var lp := 0.45 + 0.55 * sin(t * 42.0)
 			dark_overlay.draw_line(bp0, bp1, Color(1.0, 0.72, 0.22, 0.26 + 0.32 * lp), 6.0)
@@ -1423,7 +1442,7 @@ func _draw_last_life_layer() -> void:
 	# Fake 1UP life traps glowing brightly in Last Life darkness (subtle red glitch blink reveals the trap!)
 	for fl in fake_lives:
 		var fp: Vector2 = fl["p"] + Vector2(0.0, sin(fl["bob"]) * 4.5)
-		var glitch := fmod(t + fl["bob"], 0.95) < 0.09
+		var glitch: bool = fmod(t + float(fl["bob"]), 0.95) < 0.09
 		var glow_col := Color(1.0, 0.16, 0.24, 0.34) if glitch else Color(0.28, 1.0, 0.56, 0.26)
 		dark_overlay.draw_circle(fp, 20.0 + sin(t * 7.0) * 3.0, glow_col)
 		if tex.has("power_1up"):
@@ -1485,9 +1504,9 @@ func _draw_static_overlay() -> void:
 	static_overlay.draw_rect(Rect2(564, 0, 12, 324), Color(0.02, 0.0, 0.03, vig_a * 0.9))
 
 	# Radial Sega/Anime speed lines during intense attacks, Phase 2 chase & impacts!
-	var action_hot := exe_state in ["lunge", "double_lunge", "storm", "ring_barrage", "hurt"] or (p2 and exe_state == "chase") or flash_a > 0.25
+	var action_hot: bool = exe_state in ["lunge", "double_lunge", "storm", "ring_barrage", "hurt"] or (p2 and exe_state == "chase") or flash_a > 0.25
 	if action_hot and not exe_state.begins_with("secret_"):
-		var sl_a := 0.28 + (0.25 if exe_state in ["lunge", "double_lunge", "hurt"] else 0.0)
+		var sl_a: float = 0.28 + (0.25 if exe_state in ["lunge", "double_lunge", "hurt"] else 0.0)
 		var center := Vector2(288.0, 162.0)
 		for _sl in range(18):
 			var ang := randf_range(0.0, TAU)
@@ -1530,7 +1549,9 @@ func _draw_static_overlay() -> void:
 		static_overlay.draw_rect(Rect2(558, 0, 18, 324), Color(0.55, 0.0, 0.08, 0.28))
 		if cinema_sub != "":
 			var sub_col := Color(1.0, 0.88, 0.42, 1.0) if (exe_state.begins_with("secret_") or exe_state.begins_with("hm_win_") or exe_state.begins_with("god_exec_")) else Color(1.0, 0.30, 0.36, 1.0)
-			static_overlay.draw_string(ThemeDB.fallback_font, Vector2(0.0, 324.0 - cinema_bar * 0.5 + 5.0), cinema_sub, HORIZONTAL_ALIGNMENT_CENTER, 576.0, 14, sub_col)
+			static_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2(0.5, 0.5))
+			static_overlay.draw_string(ThemeDB.fallback_font, Vector2(0.0, (324.0 - cinema_bar * 0.5 + 5.0) * 2.0), cinema_sub, HORIZONTAL_ALIGNMENT_CENTER, 1152.0, 28, sub_col)
+			static_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Crumbling Boss HP bar shards drawn above cinema bars
 	for sh in bar_shards:
 		var sa_sh := clampf(float(sh["life"]) / maxf(0.01, float(sh["max_life"])), 0.0, 1.0)

@@ -108,7 +108,7 @@ func _ready() -> void:
 
 func _preload_textures() -> void:
 	for k in ["hero_idle_0", "hero_idle_1", "hero_run_0", "hero_run_1", "hero_run_2", "hero_run_3",
-			  "hero_jump_0", "hero_fall_0", "hero_dropkick_0", "hero_hurt", "hero_ko", "hero_victory_0", "hero_victory_1"]:
+			  "hero_jump_0", "hero_fall_0", "hero_crouch", "hero_dropkick_0", "hero_hurt", "hero_ko", "hero_victory_0", "hero_victory_1"]:
 		var p := "res://Assets/Sprites/%s.png" % k
 		if ResourceLoader.exists(p):
 			tex[k] = load(p)
@@ -274,7 +274,7 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool = false) -> void:
 		e["tongue_t"] = 0.0
 		combo += 1
 		combo_t = 4.0
-		var pts := (200 + int(e["max_hp"]) * 60) * mini(10, combo)
+		var pts: int = (200 + int(e["max_hp"]) * 60) * mini(10, combo)
 		score += pts
 		_spawn_popup(Vector2(e["x"], e["y"] - 24), "+%d ×%d" % [pts, combo], e["spec"]["color"])
 		AudioManager.play_sfx("stomp", minf(1.55, 0.95 + combo * 0.08))
@@ -450,7 +450,7 @@ func _process(delta: float) -> void:
 			var sp_v := float(e["spec"]["chase"]) * (1.35 if e["rage"] else 0.72)
 			e["x"] = clampf(float(e["x"]) + float(e["dir"]) * sp_v * delta + float(e["vx"]) * delta, 56.0, W - 26.0)
 			e["vx"] *= 0.9
-		var gm := 0.48 if (str(e["spec"]["trait"]) == "glide" and float(e["vy"]) > 0.0) else 1.0
+		var gm: float = 0.48 if (str(e["spec"]["trait"]) == "glide" and float(e["vy"]) > 0.0) else 1.0
 		e["vy"] += GRAVITY * gm * delta
 		e["y"] = minf(FLOOR_Y - 14.0, float(e["y"]) + float(e["vy"]) * delta)
 		if float(e["y"]) >= FLOOR_Y - 14.0 and float(e["vy"]) > 0.0: e["vy"] = 0.0
@@ -535,6 +535,18 @@ var last_sc: float = 2.0
 var last_shake: Vector2 = Vector2.ZERO
 
 
+func _draw_txt(pos: Vector2, text: String, align: int, width: float, fsize: int, col: Color) -> void:
+	draw_set_transform(last_shake * last_sc, 0.0, Vector2.ONE)
+	draw_string(ThemeDB.fallback_font, pos * last_sc, text, align, width * last_sc, int(round(fsize * last_sc)), col)
+	draw_set_transform(last_shake * last_sc, 0.0, Vector2(last_sc, last_sc))
+
+
+func _draw_mtxt(pos: Vector2, text: String, align: int, width: float, fsize: int, max_lines: int, col: Color) -> void:
+	draw_set_transform(last_shake * last_sc, 0.0, Vector2.ONE)
+	draw_multiline_string(ThemeDB.fallback_font, pos * last_sc, text, align, width * last_sc, int(round(fsize * last_sc)), max_lines, col)
+	draw_set_transform(last_shake * last_sc, 0.0, Vector2(last_sc, last_sc))
+
+
 func _draw_spr(k: String, pos: Vector2, flip_h: bool = false, sc: float = 1.0, mod: Color = Color.WHITE) -> void:
 	if not tex.has(k): return
 	var im: Texture2D = tex[k]
@@ -562,7 +574,7 @@ func _draw_megaman_bar(x: float, y: float, val: float, max_val: float, c_top: Co
 			draw_rect(Rect2(x + 2, sy + 1, 2, seg_h - 2), Color(1, 1, 1, 0.65))
 		else:
 			draw_rect(Rect2(x + 1, sy, bw - 2, seg_h), Color(0.12, 0.14, 0.22, 0.8))
-	draw_string(ThemeDB.fallback_font, Vector2(x - 4, y - 5), lbl, HORIZONTAL_ALIGNMENT_CENTER, 20, 7, c_top)
+	_draw_txt(Vector2(x - 4, y - 5), lbl, HORIZONTAL_ALIGNMENT_CENTER, 20, 7, c_top)
 
 
 func _draw() -> void:
@@ -600,14 +612,14 @@ func _draw() -> void:
 		var p: Vector2 = cp["p"]
 		draw_circle(p, 7.0, Color(0.32, 0.88, 1.0, 0.32))
 		draw_rect(Rect2(p.x - 5, p.y - 6, 10, 12), Color(0.22, 0.65, 1.0))
-		draw_string(font, Vector2(p.x - 5, p.y + 3), "E", HORIZONTAL_ALIGNMENT_CENTER, 10, 8, Color.WHITE)
+		_draw_txt(Vector2(p.x - 5, p.y + 3), "E", HORIZONTAL_ALIGNMENT_CENTER, 10, 8, Color.WHITE)
 	if shockwave_r >= 0.0:
 		draw_arc(shockwave_p, shockwave_r, 0.0, TAU, 36, Color(1.0, 0.88, 0.28, 0.9), 5.0)
 
 	# Enemies
 	for e in enemies:
-		var st := "death" if e["dead"] else str(e["state"])
-		var k := "gunsaw_%s_%s" % [e["id"], st]
+		var st: String = "death" if bool(e["dead"]) else str(e["state"])
+		var k: String = "gunsaw_%s_%s" % [str(e["id"]), st]
 		var mod := Color(1, 0.4, 0.4) if float(e["flash"]) > 0.0 else Color.WHITE
 		if str(e["spec"]["trait"]) == "cloak": mod.a = 0.55 + 0.35 * sin(t * 4.0)
 		_draw_spr(k, Vector2(e["x"], e["y"]), float(e["dir"]) < 0.0, 1.0, mod)
@@ -625,8 +637,9 @@ func _draw() -> void:
 		draw_circle(p, r + 1.5, Color(pr["col"].r, pr["col"].g, pr["col"].b, 0.35))
 		draw_circle(p, r, pr["col"])
 
-	# Hero
-	var hk := "hero_ko" if hp <= 0 else ("hero_dropkick_0" if kick_t > 0.0 else ("hero_jump_0" if not on_ground else ("hero_run_%d" % (int(t * 11) % 4) if absf(vx) > 8.0 else "hero_idle_%d" % (int(t * 5) % 2))))
+	# Hero (supports crouching on S / Down when standing still!)
+	var crouch_held: bool = Input.is_action_pressed("ui_down") or Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_S)
+	var hk := "hero_ko" if hp <= 0 else ("hero_dropkick_0" if kick_t > 0.0 else ("hero_jump_0" if not on_ground else ("hero_run_%d" % (int(t * 11) % 4) if absf(vx) > 8.0 else ("hero_crouch" if crouch_held else "hero_idle_%d" % (int(t * 5) % 2)))))
 	var hmod := Color(0.55, 0.92, 1.0) if frost_t > 0.0 else Color.WHITE
 	if invuln > 0.0 and int(t * 20) % 2 == 0: hmod.a = 0.45
 	if dash_t > 0.0:
@@ -635,7 +648,7 @@ func _draw() -> void:
 
 	# Popups
 	for pp in popups:
-		draw_string(font, pp["p"] - Vector2(28, 0), str(pp["txt"]), HORIZONTAL_ALIGNMENT_CENTER, 56, 8, pp["col"])
+		_draw_txt(pp["p"] - Vector2(28, 0), str(pp["txt"]), HORIZONTAL_ALIGNMENT_CENTER, 56, 8, pp["col"])
 
 	# Elemental screen rim
 	if frost_t > 0.0: draw_rect(Rect2(0, 0, W, H), Color(0.55, 0.94, 1.0, 0.25), false, 8.0)
@@ -646,11 +659,11 @@ func _draw() -> void:
 	if phase == "fight":
 		_draw_megaman_bar(14, 72, hp_disp, float(MAX_HP), Color(1.0, 0.94, 0.32), Color(1.0, 0.42, 0.14), "HP")
 		_draw_megaman_bar(32, 72, energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN")
-		draw_string(font, Vector2(0, 18), "РАЗЛОМ ГАНСО  •  ВОЛНА %d / 5  •  ОЧКИ: %d" % [wave_idx + 1, score], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.88, 0.45))
-		draw_string(font, Vector2(0, 314), "A/D: Бег  •  SPACE: Прыжок  •  C: Дропкик  •  SHIFT: Рывок/PARRY  •  Q: OVERDRIVE  •  G: Глорикиллы", HORIZONTAL_ALIGNMENT_CENTER, W, 7, Color(0.84, 0.90, 1.0, 0.85))
+		_draw_txt(Vector2(0, 18), "РАЗЛОМ ГАНСО  •  ВОЛНА %d / 5  •  ОЧКИ: %d" % [wave_idx + 1, score], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.88, 0.45))
+		_draw_txt(Vector2(0, 314), "A/D: Бег  •  S/↓: Присед  •  SPACE: Прыжок  •  C: Дропкик  •  SHIFT: PARRY  •  Q: OVERDRIVE  •  G: Глорикиллы", HORIZONTAL_ALIGNMENT_CENTER, W, 7, Color(0.84, 0.90, 1.0, 0.9))
 		if wave_banner_t > 0.0:
 			draw_rect(Rect2(0, 126, W, 38), Color(0, 0, 0, 0.72 * minf(1.0, wave_banner_t)))
-			draw_string(font, Vector2(0, 150), "ВОЛНА %d / 5" % (wave_idx + 1), HORIZONTAL_ALIGNMENT_CENTER, W, 20, Color(1.0, 0.38, 0.56))
+			_draw_txt(Vector2(0, 150), "ВОЛНА %d / 5" % (wave_idx + 1), HORIZONTAL_ALIGNMENT_CENTER, W, 20, Color(1.0, 0.38, 0.56))
 
 	# Cinematic Dialogue Cutscene!
 	if phase == "cutscene":
@@ -660,31 +673,31 @@ func _draw() -> void:
 		var box := Rect2(44, H - 90, W - 88, 76)
 		draw_rect(box, Color(0.05, 0.04, 0.09, 0.95))
 		draw_rect(box, d["col"], false, 2.0)
-		var pk := "hero_idle_0" if d["who"] == "hero" else "gunsaw_%s_alert" % d["who"]
+		var pk: String = "hero_idle_0" if str(d["who"]) == "hero" else "gunsaw_%s_alert" % str(d["who"])
 		_draw_spr(pk, Vector2(82, H - 52), false, 1.9, Color.WHITE)
-		draw_string(font, Vector2(124, H - 70), str(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, 360, 12, d["col"])
-		draw_multiline_string(font, Vector2(124, H - 50), str(d["txt"]).substr(0, int(dlg_chars)), HORIZONTAL_ALIGNMENT_LEFT, 385, 9, 4, Color.WHITE)
-		draw_string(font, Vector2(360, H - 20), "SPACE — далее   •   ESC — в бой", HORIZONTAL_ALIGNMENT_LEFT, 180, 7, Color(0.75, 0.80, 0.92))
+		_draw_txt(Vector2(124, H - 70), str(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, 360, 12, d["col"])
+		_draw_mtxt(Vector2(124, H - 50), str(d["txt"]).substr(0, int(dlg_chars)), HORIZONTAL_ALIGNMENT_LEFT, 385, 9, 4, Color.WHITE)
+		_draw_txt(Vector2(350, H - 20), "SPACE — далее   •   ESC — в бой", HORIZONTAL_ALIGNMENT_LEFT, 180, 7, Color(0.75, 0.80, 0.92))
 
 	if phase == "win":
 		draw_rect(Rect2(0, 0, W, H), Color(0.06, 0.05, 0.02, 0.72))
 		_draw_spr("hero_victory_0", Vector2(288, 128), false, 2.2)
-		draw_string(font, Vector2(0, 186), "РАЗЛОМ ГАНСО ЗАКРЫТ!", HORIZONTAL_ALIGNMENT_CENTER, W, 22, Color(1.0, 0.92, 0.35))
-		draw_string(font, Vector2(0, 212), "Все 15 видов повержены!  Счёт: %d" % score, HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color.WHITE)
-		draw_string(font, Vector2(0, 244), "R — сыграть снова   •   ESC — в Dev Room", HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color(0.85, 0.90, 1.0))
+		_draw_txt(Vector2(0, 186), "РАЗЛОМ ГАНСО ЗАКРЫТ!", HORIZONTAL_ALIGNMENT_CENTER, W, 22, Color(1.0, 0.92, 0.35))
+		_draw_txt(Vector2(0, 212), "Все 15 видов повержены!  Счёт: %d" % score, HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color.WHITE)
+		_draw_txt(Vector2(0, 244), "R — сыграть снова   •   ESC — в Dev Room", HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color(0.85, 0.90, 1.0))
 
 	if phase == "gameover":
 		draw_rect(Rect2(0, 0, W, H), Color(0.08, 0.02, 0.04, 0.80))
 		var gkd: Dictionary = GLORY_KILLS[gk_species]
-		draw_string(font, Vector2(0, 118), "ПОРАЖЕНИЕ", HORIZONTAL_ALIGNMENT_CENTER, W, 24, Color(1.0, 0.25, 0.32))
-		draw_string(font, Vector2(0, 152), "Добивание: %s — %s" % [gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 12, gkd["col"])
-		draw_string(font, Vector2(0, 178), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color.WHITE)
-		draw_string(font, Vector2(0, 232), "R — заново   •   G — все 15 глорикиллов   •   ESC — Dev Room", HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color(0.90, 0.92, 1.0))
+		_draw_txt(Vector2(0, 118), "ПОРАЖЕНИЕ", HORIZONTAL_ALIGNMENT_CENTER, W, 24, Color(1.0, 0.25, 0.32))
+		_draw_txt(Vector2(0, 152), "Добивание: %s — %s" % [gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 12, gkd["col"])
+		_draw_txt(Vector2(0, 178), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color.WHITE)
+		_draw_txt(Vector2(0, 232), "R — заново   •   G — все 15 глорикиллов   •   ESC — Dev Room", HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color(0.90, 0.92, 1.0))
 
 	if phase == "gk_menu":
 		draw_rect(Rect2(36, 42, W - 72, H - 84), Color(0.04, 0.03, 0.08, 0.96))
 		draw_rect(Rect2(36, 42, W - 72, H - 84), Color(1.0, 0.32, 0.56), false, 2.0)
-		draw_string(font, Vector2(0, 68), "ГАЛЕРЕЯ ГЛОРИКИЛЛОВ (ВЫБЕРИ ВРАГА)", HORIZONTAL_ALIGNMENT_CENTER, W, 13, Color(1.0, 0.84, 0.38))
+		_draw_txt(Vector2(0, 68), "ГАЛЕРЕЯ ГЛОРИКИЛЛОВ (ВЫБЕРИ ВРАГА)", HORIZONTAL_ALIGNMENT_CENTER, W, 13, Color(1.0, 0.84, 0.38))
 		for i in range(GunsawDataScript.ORDER.size()):
 			var sid: String = str(GunsawDataScript.ORDER[i])
 			var col_i := i % 5; var row_i := i / 5
@@ -692,8 +705,8 @@ func _draw() -> void:
 			draw_rect(r, Color(0.25, 0.10, 0.18) if i == gk_sel else Color(0.10, 0.10, 0.18))
 			draw_rect(r, Color(1, 0.92, 0.35) if i == gk_sel else Color(0.35, 0.38, 0.55), false, 1.5)
 			_draw_spr("gunsaw_%s_attack" % sid, r.position + Vector2(22, 24), false, 0.9)
-			draw_string(font, r.position + Vector2(36, 28), sid.capitalize().substr(0, 7), HORIZONTAL_ALIGNMENT_LEFT, 48, 7, GLORY_KILLS[sid]["col"])
-		draw_string(font, Vector2(0, H - 54), "Стрелки — выбор  •  ENTER — смотреть глорикилл  •  ESC — назад", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(0.85, 0.90, 1.0))
+			_draw_txt(r.position + Vector2(36, 28), sid.capitalize().substr(0, 7), HORIZONTAL_ALIGNMENT_LEFT, 48, 7, GLORY_KILLS[sid]["col"])
+		_draw_txt(Vector2(0, H - 54), "Стрелки — выбор  •  ENTER — смотреть глорикилл  •  ESC — назад", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(0.85, 0.90, 1.0))
 
 	if flash_a > 0.01:
 		draw_rect(Rect2(0, 0, W, H), Color(flash_col.r, flash_col.g, flash_col.b, flash_a))
@@ -735,5 +748,5 @@ func _draw_glory_kill(font: Font) -> void:
 	var h_key := "hero_hurt" if p < 0.62 else "hero_ko"
 	_draw_spr("gunsaw_%s_%s" % [gk_species, "attack" if p < 0.68 else "idle"], Vector2(ax, 152), false, 3.0)
 	_draw_spr(h_key, Vector2(hx, 158 if p < 0.62 else 174), true, 2.7, Color(1, 0.55, 0.55) if p < 0.62 else Color(0.7, 0.6, 0.6))
-	draw_string(font, Vector2(0, 30), "GLORY KILL  —  %s" % gkd["name"], HORIZONTAL_ALIGNMENT_CENTER, W, 13, col)
-	draw_string(font, Vector2(0, H - 36), "%s: \"%s\"" % [gk_species.to_upper(), gkd["line"]], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color.WHITE)
+	_draw_txt(Vector2(0, 30), "GLORY KILL  —  %s" % gkd["name"], HORIZONTAL_ALIGNMENT_CENTER, W, 13, col)
+	_draw_txt(Vector2(0, H - 36), "%s: \"%s\"" % [gk_species.to_upper(), gkd["line"]], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color.WHITE)

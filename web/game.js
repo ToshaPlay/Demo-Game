@@ -7489,7 +7489,8 @@
       ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     }
 
-    const hKey = gg.hp <= 0 ? "hero_ko" : gg.kickT > 0 ? "hero_dropkick_0" : !gg.onGround ? "hero_jump_0" : Math.abs(gg.vx) > 8 ? `hero_run_${Math.floor(gg.t * 11) % 4}` : `hero_idle_${Math.floor(gg.t * 5) % 2}`;
+    const crouchHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
+    const hKey = gg.hp <= 0 ? "hero_ko" : gg.kickT > 0 ? "hero_dropkick_0" : !gg.onGround ? "hero_jump_0" : Math.abs(gg.vx) > 8 ? `hero_run_${Math.floor(gg.t * 11) % 4}` : crouchHeld ? "hero_crouch" : `hero_idle_${Math.floor(gg.t * 5) % 2}`;
     if (gg.dashT > 0) { ctx.fillStyle = "rgba(115,245,255,0.42)"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 16, 0, Math.PI * 2); ctx.fill(); }
     const hAlpha = gg.invuln > 0 && Math.floor(gg.t * 20) % 2 === 0 ? 0.45 : 1.0;
     drawGGSpr(skinImg(imgs[hKey]), gg.px, gg.py, gg.facing < 0, 1.0, hAlpha);
