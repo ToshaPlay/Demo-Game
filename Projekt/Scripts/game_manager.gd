@@ -523,6 +523,21 @@ func go_to_tails_exe_arena(from_dev: bool = true) -> void:
 	get_tree().change_scene_to_file("res://Levels/tails_exe_arena.tscn")
 
 
+func go_to_bee_hive(from_dev: bool = true) -> void:
+	return_to_dev = from_dev
+	exe_arena_active = false
+	exe_defeat_grab_pending = false
+	is_playing = true
+	is_paused = false
+	is_intro = false
+	is_dying = false
+	is_game_over = false
+	level_finished = false
+	boss_active = false
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://Levels/bee_hive.tscn")
+
+
 func unlock_all_progress() -> void:
 	unlocked_level = LEVELS.size()
 	for lv in LEVELS:

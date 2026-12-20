@@ -25,6 +25,7 @@ const SFX_NAMES := [
 	"text_blip", "lightning", "boss_laugh", "intro_sting",
 	"exe_teleport", "exe_deflect", "exe_hit", "exe_static", "dropkick", "orange_drop", "taunt",
 	"parry", "shockwave", "glory_kill", "neck_snap", "tx_screech",
+	"bee_buzz", "bee_sting", "bee_honk",
 ]
 
 const SFX_MP3_NAMES := ["exe_laugh"]

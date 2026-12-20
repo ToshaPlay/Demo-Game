@@ -242,6 +242,9 @@ func _on_btn_gunsaw_test() -> void:
 func _on_btn_gauntlet() -> void:
 	AudioManager.play_sfx("glory_kill")
 	GameManager.go_to_gunsaw_gauntlet(true)
+func _on_btn_bee_hive() -> void:
+	AudioManager.play_sfx("bee_honk")
+	GameManager.go_to_bee_hive(true)
 func _on_btn_sprites() -> void:
 	AudioManager.play_sfx("click")
 	GameManager.go_to_sprite_test()

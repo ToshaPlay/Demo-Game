@@ -170,6 +170,7 @@
     "text_blip", "lightning", "boss_laugh", "intro_sting",
     "exe_teleport", "exe_deflect", "exe_hit", "exe_static", "dropkick", "orange_drop", "taunt",
     "parry", "shockwave", "glory_kill", "neck_snap", "tx_screech",
+    "bee_buzz", "bee_sting", "bee_honk",
   ];
   const sfxBuffers = {};
   let audioCtx = null;
@@ -485,6 +486,9 @@
     ...[0,1].map((i) => `tx_fx_bone_crack_${i}`),
     ...[0,1].map((i) => `tx_fx_eye_flash_${i}`),
     ...[0,1,2].map((i) => `tx_fx_ring_blast_${i}`),
+    "bee_worker_0", "bee_worker_1", "bee_guard_0", "bee_guard_1",
+    "bee_queen_0", "bee_queen_1", "bee_stinger", "bee_honey_glob",
+    "bee_jar", "bee_hex_plat", "bee_bg_cell",
     "power_shield", "power_speed", "power_magnet", "power_feather", "power_1up",
     "knight_red_idle", "knight_red_run_0", "knight_red_run_1", "knight_red_run_2", "knight_red_run_3",
     "knight_red_dead_0", "knight_red_dead_1",
@@ -711,6 +715,11 @@
       if (!e.repeat) handleGunsawGauntletKey(code);
       return;
     }
+    if (mode === "bee_hive") {
+      bhKeys.add(code);
+      if (!e.repeat) handleBeeHiveKey(code);
+      return;
+    }
     if (mode === "tails_exe") {
       if (exeGoVideoActive) {
         if (code === "Escape" || code === "Space" || code === "Enter") finishExeGoVideo();
@@ -787,6 +796,7 @@
   window.addEventListener("keyup", (e) => {
     utKeys.delete(e.code);
     ggKeys.delete(e.code);
+    bhKeys.delete(e.code);
     const code = e.code;
     if (code === "ArrowLeft" || code === "KeyA") setKey("left", false);
     if (code === "ArrowRight" || code === "KeyD") setKey("right", false);
@@ -4432,6 +4442,10 @@
       updateGunsawGauntlet(dt);
       return;
     }
+    if (mode === "bee_hive") {
+      updateBeeHive(dt);
+      return;
+    }
     if (mode === "tails_exe") {
       updateTailsExe(dt);
       return;
@@ -5642,6 +5656,10 @@
       renderGunsawGauntlet();
       return;
     }
+    if (mode === "bee_hive") {
+      renderBeeHive();
+      return;
+    }
     if (mode === "tails_exe") {
       renderTailsExe();
       return;
@@ -6311,6 +6329,13 @@
   }
 
   canvas.addEventListener("pointerdown", (e) => {
+    if (mode === "bee_hive" && bh) {
+      unlockAudio();
+      if (bh.phase === "intro") handleBeeHiveKey("Space");
+      else if (bh.phase === "play") triggerBeeKick();
+      else handleBeeHiveKey("Enter");
+      return;
+    }
     if (mode === "gunsaw_gauntlet" && gg) {
       unlockAudio();
       const rc = canvas.getBoundingClientRect();
@@ -6689,80 +6714,80 @@
   ];
   const GUNSAW_SPECIES = {
     experiment: { name: "Experiment", role: "Basic", ability: "Burst Pistol", notice: 150, atkRange: 175, atkCd: 1.9, color: "#ffcd91", hp: 2, speed: 46, chase: 70, trait: "normal",
-      alert: ["Did you hear that?", "This isn't good.", "Got my eyes open..."],
-      spot: ["I found them!", "Show me what you got!", "Uh oh."],
-      reload: ["Reloading!", "This thing's jammed!"],
-      death: ["M... Medic...?", "I'm... down..."] },
+      alert: ["Ты это слышал?", "Дело дрянь.", "Глаза открыты..."],
+      spot: ["Нашёл их!", "Покажи, на что способен!", "Ой-ой."],
+      reload: ["Перезарядка!", "Эту штуку заклинило!"],
+      death: ["М... Медик...?", "Я... готов..."] },
     albino: { name: "Albino", role: "Rare · Notice+", ability: "Aimed Shot", notice: 210, atkRange: 210, atkCd: 2.3, color: "#f7f0e0", hp: 2, speed: 34, chase: 54, trait: "slow",
-      alert: ["Did you hear that?", "Got my eyes open..."],
-      spot: ["I found them!", "Uh oh."],
-      reload: ["Reloading!", "This thing's jammed!"],
-      death: ["M... Medic...?", "I'm... down..."] },
+      alert: ["Ты это слышал?", "Глаза открыты..."],
+      spot: ["Нашёл их!", "Ой-ой."],
+      reload: ["Перезарядка!", "Эту штуку заклинило!"],
+      death: ["М... Медик...?", "Я... готов..."] },
     orange: { name: "Orange", role: "Durable", ability: "Heavy Double", notice: 170, atkRange: 165, atkCd: 2.3, color: "#e8cea3", hp: 4, speed: 38, chase: 58, trait: "tank",
-      alert: ["I smell something!", "I hate loud noises."],
-      spot: ["I SEE YOU!", "I'll rip you apart!", "Prepare thyself!"],
-      reload: ["MY GUN ISN'T SHOOTING.", "How are you still alive?!"],
-      death: ["MY SPLEEN!", "I need... a nap..."] },
+      alert: ["Чем-то пахнет!", "Ненавижу громкие звуки."],
+      spot: ["Я ТЕБЯ ВИЖУ!", "Порву на куски!", "Готовься к концу!"],
+      reload: ["МОЯ ПУШКА НЕ СТРЕЛЯЕТ.", "Как ты ещё жив?!"],
+      death: ["МОЯ СЕЛЕЗЁНКА!", "Мне бы... вздремнуть..."] },
     milky: { name: "Milky", role: "Tactical · Regen", ability: "3-Round Burst", notice: 180, atkRange: 195, atkCd: 2.4, color: "#dbdbdb", hp: 2, speed: 54, chase: 80, trait: "regen",
-      alert: ["Unknown presence...", "Audio anomaly."],
-      spot: ["Hostile inbound!", "Requesting 03 protocol...", "Visual on target."],
-      reload: ["Switching mag!", "Protocol 7."],
-      death: ["Sector... overrun.", "Article... 12..."] },
+      alert: ["Неизвестное присутствие...", "Звуковая аномалия."],
+      spot: ["Враг приближается!", "Запрашиваю протокол 03...", "Визуальный контакт."],
+      reload: ["Меняю магазин!", "Протокол 7."],
+      death: ["Сектор... захвачен.", "Статья... 12..."] },
     leapy: { name: "Leapy", role: "Sprinter · Leap", ability: "Jump-Shot", notice: 165, atkRange: 175, atkCd: 1.8, color: "#dee269", hp: 2, speed: 64, chase: 92, trait: "leap",
-      alert: ["...Showtime?", "I'm ready for action."],
-      spot: ["Showtime!", "Cameras ready?", "Wanna dance?!"],
-      reload: ["Wait! Brb.", "Ain't big enough!"],
-      death: ["P-plan... B...", "I'm dead!"] },
+      alert: ["...Время шоу?", "Я готов к экшену."],
+      spot: ["Время шоу!", "Камеры готовы?", "Потанцуем?!"],
+      reload: ["Стой! Ща вернусь.", "Маловат калибр!"],
+      death: ["П-план... Б...", "Я труп!"] },
     chompy: { name: "Chompy", role: "Aquatic", ability: "Bubble + Lunge", notice: 160, atkRange: 165, atkCd: 2.1, color: "#828fdb", hp: 3, speed: 42, chase: 68, trait: "aquatic",
-      alert: ["Strange noises...", "Road on the show!"],
-      spot: ["This will be FUN!", "Dingus, halt there!", "Let's dance!"],
-      reload: ["Playtime's over!", "You goober!"],
-      death: ["Good... Fight...", "I need... a hug..."] },
+      alert: ["Странные звуки...", "Погнали представление!"],
+      spot: ["Будет ВЕСЕЛО!", "Балбес, стоять!", "Потанцуем!"],
+      reload: ["Игры кончились!", "Вот ты дуралей!"],
+      death: ["Хороший... бой...", "Мне нужны... обнимашки..."] },
     roza: { name: "Roza", role: "Frost", ability: "Cryo Bullet", notice: 175, atkRange: 190, atkCd: 2.0, color: "#b3f8ff", hp: 2, speed: 50, chase: 74, trait: "frost",
-      alert: ["Not too cool.", "Don't freak out..."],
-      spot: ["Hold it, idiot!", "Oh, damn it!", "Not ready to die!"],
-      reload: ["Lapse in judgment!", "Stupid gun! C'mon!"],
-      death: ["It's... too cold..", "Not paid enough..."] },
+      alert: ["Не особо круто.", "Не паникуй..."],
+      spot: ["Стоять, идиот!", "Ох, чёрт!", "Я не готова умирать!"],
+      reload: ["Промах в расчётах!", "Тупая пушка! Давай же!"],
+      death: ["Слишком... холодно..", "Мало платят за такое..."] },
     voyager: { name: "Voyager", role: "Cloak · Agile", ability: "Cloak Ambush", notice: 190, atkRange: 185, atkCd: 2.4, color: "#b85994", hp: 2, speed: 58, chase: 88, trait: "cloak",
-      alert: ["...", "Prey..."],
-      spot: ["Prey...", "Amusing!"],
-      reload: ["Inadequate!", "Hither to your death!"],
-      death: ["Well done... prey...", "I'll... be back..."] },
+      alert: ["...", "Добыча..."],
+      spot: ["Добыча...", "Забавно!"],
+      reload: ["Недостаточно!", "Подойди к своей смерти!"],
+      death: ["Хорошая работа... добыча...", "Я... ещё вернусь..."] },
     baron: { name: "Baron", role: "Heavy Tank", ability: "Royal Fan + Kick", notice: 225, atkRange: 200, atkCd: 2.5, color: "#db4038", hp: 5, speed: 32, chase: 50, trait: "tank",
-      alert: ["Could it be a breach?", "How inappropriate."],
-      spot: ["Halt, I say!", "Show me your honor!", "Surrender!"],
-      reload: ["Hark, I am reloading!", "My patience lasts!"],
-      death: ["That was... no picnic...", "I gave it... my all..."] },
+      alert: ["Неужели прорыв?", "Какое неприличие."],
+      spot: ["Стой, говорю!", "Покажи свою честь!", "Сдавайся!"],
+      reload: ["Внемли, я перезаряжаюсь!", "Мое терпение на исходе!"],
+      death: ["Это была... не прогулка...", "Я отдал... всё..."] },
     chik: { name: "Chik", role: "Glide · Air", ability: "Hover Twin-Burst", notice: 175, atkRange: 185, atkCd: 2.1, color: "#ce5899", hp: 2, speed: 58, chase: 82, trait: "glide",
-      alert: ["Workplace incident...", "Shenanigans..."],
-      spot: ["INTRUDER ALERT!", "You can't hide!", "Sick em, guys!"],
-      reload: ["Damn firearm!", "Needs more lead..."],
-      death: ["Regret my choices...", "Just a flesh wound..."] },
+      alert: ["Производственная травма...", "Опять проделки..."],
+      spot: ["ТРЕВОГА, НАРУШИТЕЛЬ!", "Не спрячешься!", "Фас, ребята!"],
+      reload: ["Чёртов ствол!", "Нужно больше свинца..."],
+      death: ["Жалею о своём выборе...", "Всего лишь царапина..."] },
     crystal: { name: "Crystal", role: "Grappler", ability: "Sticky Tongue", notice: 170, atkRange: 145, atkCd: 2.4, color: "#66ff89", hp: 3, speed: 46, chase: 70, trait: "grappler",
-      alert: ["Don't make me cranky!", "Who's asking?"],
-      spot: ["Hey! Meanie!", "Here and now :33", "Fold you like a chair!"],
-      reload: ["Bullets go here!", "Stupid, stupid gun!"],
-      death: ["Meanie...", "I've... fallen..."] },
+      alert: ["Не зли меня!", "А кто спрашивает?"],
+      spot: ["Эй! Злюка!", "Здесь и сейчас :33", "Сложу как стульчик!"],
+      reload: ["Пули лезут сюда!", "Тупая, тупая пушка!"],
+      death: ["Злюка...", "Я... упала..."] },
     velvet: { name: "Velvet", role: "Arthropod · Web", ability: "Cobweb Trap", notice: 195, atkRange: 190, atkCd: 2.6, color: "#ff3838", hp: 3, speed: 48, chase: 76, trait: "regen",
-      alert: ["In my web...", "Hide and seek?~"],
-      spot: ["You look... delicious!", "Feed my children...", "Play a game~"],
-      reload: ["Hard to get?~", "Hissssss!"],
-      death: ["My... children...", "Strong... prey..."] },
+      alert: ["В моей паутине...", "Прятки?~"],
+      spot: ["Выглядишь... аппетитно!", "Покорми моих деток...", "Сыграем~"],
+      reload: ["Недотрога?~", "Шшшшш!"],
+      death: ["Мои... детки...", "Сильная... добыча..."] },
     icke: { name: "Icke", role: "Rage · Jumper", ability: "Rage Kick", notice: 180, atkRange: 160, atkCd: 1.65, color: "#d18587", hp: 3, speed: 58, chase: 94, trait: "rage",
-      alert: ["Spoiling for a fight.", "Come out, prick!"],
-      spot: ["I'll break your legs!", "Fight me!", "Stronger & faster!"],
-      reload: ["Insurance won't cover!", "Try harder!"],
-      death: ["Ch... Cheater...", "Can't feel my legs..."] },
+      alert: ["Руки чешутся подраться.", "Выходи, колючка!"],
+      spot: ["Я сломаю тебе ноги!", "Сразись со мной!", "Сильнее и быстрее!"],
+      reload: ["Страховка не покроет!", "Старайся лучше!"],
+      death: ["Ч... Читер...", "Не чувствую ног..."] },
     shelly: { name: "Shelly", role: "Armored · Tank", ability: "Acid Spit", notice: 175, atkRange: 180, atkCd: 2.6, color: "#bcff00", hp: 5, speed: 26, chase: 42, trait: "armor",
-      alert: ["...?", "*chitter*"],
-      spot: ["!!!", "*chatter*"],
-      reload: [". . .", "*chitter*"],
-      death: ["Krrk...", "*cheddar*"] },
+      alert: ["...?", "*стрекот*"],
+      spot: ["!!!", "*клацанье*"],
+      reload: [". . .", "*стрекот*"],
+      death: ["Кррк...", "*щелчок*"] },
     dune: { name: "Dune", role: "Hunter · Regen", ability: "Hunter Pounce", notice: 210, atkRange: 180, atkCd: 1.95, color: "#c78f8f", hp: 3, speed: 56, chase: 86, trait: "regen",
-      alert: ["Ggrrgh.."],
-      spot: ["Ggrrgh.. Cave.. Grey.."],
+      alert: ["Грррх.."],
+      spot: ["Грррх.. Пещера.. Серый.."],
       reload: ["..."],
-      death: ["Gh..."] },
+      death: ["Кх..."] },
   };
   function getGunsawSpec(id) {
     return GUNSAW_SPECIES[id] || GUNSAW_SPECIES.experiment;
@@ -7287,21 +7312,21 @@
     { who: "baron", name: "BARON", col: "#ffc747", txt: "Смелые слова. Пятнадцать бойцов. Пять волн. ПОКАЖИ НАМ СВОЮ ЧЕСТЬ!" },
   ];
   const GG_GLORY_KILLS = {
-    experiment: { name: "POINT-BLANK EXECUTION", line: "Nothing personal... I'm down— wait, YOU'RE down!", col: "#ffcc91" },
-    albino: { name: "WHITE FLASH SNIPER", line: "Got my eyes open... target down.", col: "#f7f0e0" },
-    orange: { name: "HEAVY SLAM & VOLLEY", line: "TODAY AIN'T YOUR DAY, PAL!", col: "#f2bf73" },
-    milky: { name: "PROTOCOL 03 PURGE", line: "Protocol 03 complete. Hostile neutralized.", col: "#dcdcdc" },
-    leapy: { name: "SHOWTIME DIVE", line: "SHOWTIME! Cameras got that?!", col: "#e0e66b" },
-    chompy: { name: "ABYSSAL CHOMP", line: "That was FUN! Need a hug?", col: "#8294eb" },
-    roza: { name: "ABSOLUTE ZERO SHATTER", line: "It's... too cold for you.", col: "#a6f5ff" },
-    voyager: { name: "SHADOW FLURRY", line: "Well done... prey...", col: "#d15cb8" },
-    baron: { name: "ROYAL DECREE KICK", line: "Honor... is served.", col: "#f55242" },
-    chik: { name: "BLADE DIVE SLASH", line: "Another workplace incident!", col: "#d95ca3" },
-    crystal: { name: "TONGUE SLAM", line: "Folded you like a folding chair! :33", col: "#66ff8c" },
-    velvet: { name: "WEB COCOON", line: "You'll feed my children nicely~", col: "#ff333d" },
-    icke: { name: "LEG-BREAKER COMBO", line: "Stronger, faster, and BETTER!", col: "#e68085" },
-    shelly: { name: "ACID MELTDOWN", line: "*chitter* ...Krrk.", col: "#bdff00" },
-    dune: { name: "HUNTER POUNCE", line: "Ggrrgh.. Cave.. Prey..", col: "#d18f8f" },
+    experiment: { name: "КАЗНЬ В УПОР", line: "Ничего личного... я повержен— погоди, ТЫ повержен!", col: "#ffcc91" },
+    albino: { name: "БЕЛАЯ ВСПЫШКА", line: "Глаза открыты... цель ликвидирована.", col: "#f7f0e0" },
+    orange: { name: "ТЯЖЁЛЫЙ УДАР И ЗАЛП", line: "СЕГОДНЯ НЕ ТВОЙ ДЕНЬ, ПРИЯТЕЛЬ!", col: "#f2bf73" },
+    milky: { name: "ЗАЧИСТКА ПРОТОКОЛ 03", line: "Протокол 03 завершён. Противник нейтрализован.", col: "#dcdcdc" },
+    leapy: { name: "ПРЫЖОК НА БИС", line: "ВРЕМЯ ШОУ! Камеры это сняли?!", col: "#e0e66b" },
+    chompy: { name: "УКУС БЕЗДНЫ", line: "Было ВЕСЕЛО! Обнимашки?", col: "#8294eb" },
+    roza: { name: "АБСОЛЮТНЫЙ НОЛЬ", line: "Для тебя здесь... слишком холодно.", col: "#a6f5ff" },
+    voyager: { name: "ТЕНЕВОЙ ШКВАЛ", line: "Хорошая работа... добыча...", col: "#d15cb8" },
+    baron: { name: "КОРОЛЕВСКИЙ УДАР", line: "Честь... восстановлена.", col: "#f55242" },
+    chik: { name: "РЕЖУЩЕЕ ПИКЕ", line: "Очередной инцидент на работе!", col: "#d95ca3" },
+    crystal: { name: "БРОСОК ЯЗЫКОМ", line: "Сложила тебя как раскладной стульчик! :33", col: "#66ff8c" },
+    velvet: { name: "КОКОН ПАУТИНЫ", line: "Из тебя выйдет отличный обед для деток~", col: "#ff333d" },
+    icke: { name: "КОМБО ПЕРЕЛОМА НОГ", line: "Сильнее, быстрее и ЛУЧШЕ!", col: "#e68085" },
+    shelly: { name: "КИСЛОТНЫЙ РАСПЛАВ", line: "*стрекот* ...Кррк.", col: "#bdff00" },
+    dune: { name: "ПРЫЖОК ОХОТНИКА", line: "Грррх.. Пещера.. Добыча..", col: "#d18f8f" },
   };
   let gg = null;
 
@@ -8829,12 +8854,657 @@
     }
   }
 
+  // ============================================================================
+  // BONUS LEVEL: «ПЧЕЛКИ: УЛЕЙ» («Пчелок уважаешь?»)
+  // ============================================================================
+  const bhKeys = new Set();
+  let bh = null;
+  const BH_FLOOR_Y = 256;
+  const BH_MAX_HP = 4;
+  const BH_QUEEN_HP = 10;
+  const BH_PLATS = [
+    { x: 112, y: 192, w: 88 },
+    { x: 464, y: 192, w: 88 },
+    { x: 288, y: 148, w: 88 },
+  ];
+  const BH_INTRO = [
+    { speaker: "РАБОЧАЯ ПЧЕЛА", text: "Эй! Стой! Мы всё слышали..." },
+    { speaker: "СТРАЖНИК УЛЬЯ", text: "Кто-то здесь НЕ уважает пчелок!" },
+    { speaker: "МАТКА УЛЬЯ", text: "Пчелок уважаешь?! Отвечай!" },
+    { speaker: "ГЕРОЙ", text: "...Ой. Похоже, переговоры сорвались." },
+  ];
+  const BH_QUOTES = [
+    "Пчелок уважаешь?",
+    "Жу-жу, неуважение!",
+    "А ну уважай!",
+    "Не тот улей!",
+    "Где уважение?!",
+    "За мёд и двор!",
+  ];
+  const BH_GUARD_QUOTES = [
+    "Пчелок уважаешь?!",
+    "Сейчас пожалишься!",
+    "Ни шагу без поклона!",
+    "В атаку, рой!",
+  ];
+  const BH_QUEEN_QUOTES = [
+    "Пчелок уважаешь?!",
+    "ПОЛУЧАЙ УВАЖЕНИЕ!",
+    "СЛАДКАЯ МЕСТЬ!",
+    "КЛОНИСЬ ПЕРЕД УЛЬЕМ!",
+  ];
+
+  function makeBee(kind, x, y) {
+    const maxHp = kind === "queen" ? BH_QUEEN_HP : (kind === "guard" ? 2 : 1);
+    const rad = kind === "queen" ? 24 : (kind === "guard" ? 14 : 12);
+    const pool = kind === "queen" ? BH_QUEEN_QUOTES : (kind === "guard" ? BH_GUARD_QUOTES : BH_QUOTES);
+    return {
+      kind, x, y, bx: x, by: y, vx: 0, vy: 0,
+      hp: maxHp, maxHp, rad,
+      ph: Math.random() * Math.PI * 2,
+      cd: 1.1 + Math.random() * 1.1,
+      dashT: 0, teleT: 0, dizzyT: 0, hurtT: 0, atkIdx: 0,
+      quote: kind === "queen" ? "Пчелок уважаешь?!" : pool[Math.floor(Math.random() * pool.length)],
+      quoteT: kind === "queen" ? 2.4 : 1.8,
+      quoteCd: 2.6 + Math.random() * 2.6,
+      facing: -1,
+    };
+  }
+
+  function bhBurst(x, y, col, n) {
+    if (!bh) return;
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 38 + Math.random() * 110;
+      const life = 0.24 + Math.random() * 0.32;
+      bh.sparks.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 24, col, life, max: life, sz: 2 + Math.random() * 2 });
+    }
+  }
+
+  function bhPopup(x, y, txt, col) {
+    if (bh) bh.popups.push({ x, y, txt, col, life: 0.9 });
+  }
+
+  function bhSpawnWave(w) {
+    if (!bh) return;
+    bh.wave = w;
+    playSfx("bee_buzz", 1.0, 0.55);
+    if (w === 1) {
+      bh.bannerTxt = "ВОЛНА 1: «Пчелок уважаешь?»";
+      bh.bannerT = 2.6;
+      bh.bees.push(makeBee("worker", 412, 114));
+      bh.bees.push(makeBee("worker", 506, 152));
+    } else if (w === 2) {
+      bh.bannerTxt = "ВОЛНА 2: СТРАЖА УЛЬЯ!";
+      bh.bannerT = 2.6;
+      bh.bees.push(makeBee("guard", 436, 126));
+      bh.bees.push(makeBee("worker", 292, 96));
+      bh.bees.push(makeBee("guard", 514, 178));
+      bh.jars.push({ x: 288, y: 122, ph: Math.random() * Math.PI * 2 });
+    } else if (w === 3) {
+      bh.bannerTxt = "ВОЛНА 3: РОЙ НАСТУПАЕТ!";
+      bh.bannerT = 2.6;
+      bh.bees.push(makeBee("guard", 132, 122));
+      bh.bees.push(makeBee("guard", 488, 122));
+      bh.bees.push(makeBee("worker", 296, 88));
+      bh.bees.push(makeBee("worker", 422, 168));
+    } else {
+      bh.bannerTxt = "БОСС: МАТКА УЛЬЯ!";
+      bh.bannerT = 3.0;
+      playSfx("bee_honk", 1.0, 0.72);
+      bh.bees.push(makeBee("queen", 438, 108));
+      bh.jars.push({ x: 112, y: 168, ph: Math.random() * Math.PI * 2 });
+    }
+  }
+
+  function enterBeeHive(fromDev = true) {
+    stopWellDoneVideo();
+    mode = "bee_hive";
+    returnToDev = !!fromDev;
+    showOverlay(null);
+    hudEl.classList.remove("show");
+    bossBar.classList.remove("show");
+    touchControls.classList.remove("playing");
+    playBgm("level2");
+    bh = {
+      t: 0, phase: "intro", introIdx: 0, wave: 0,
+      bannerTxt: "", bannerT: 0,
+      hp: BH_MAX_HP, score: 0, jarsGot: 0, defeated: 0,
+      px: 96, py: BH_FLOOR_Y - 16, vx: 0, vy: 0, facing: 1, onGround: true, jumpsLeft: 2,
+      invulnT: 0, kickT: 0, kickCd: 0, kickDir: 1,
+      shakeT: 0, shakeMag: 0, queenSummoned: false,
+      bees: [makeBee("worker", 412, 128), makeBee("guard", 488, 152), makeBee("queen", 448, 88)],
+      projs: [], jars: [], sparks: [], popups: [], pollen: [],
+    };
+    for (let i = 0; i < 28; i++) {
+      bh.pollen.push({
+        x: 12 + Math.random() * (CAM_W - 24),
+        y: 44 + Math.random() * (BH_FLOOR_Y - 50),
+        vx: -8 + Math.random() * 16,
+        vy: -10 - Math.random() * 14,
+        r: 1 + Math.random() * 1.3,
+        ph: Math.random() * Math.PI * 2,
+      });
+    }
+    playSfx("bee_honk", 1.0, 0.65);
+  }
+
+  function triggerBeeKick() {
+    if (!bh || bh.phase !== "play" || bh.kickCd > 0) return;
+    bh.kickT = 0.24;
+    bh.kickCd = 0.42;
+    const hdir = (bhKeys.has("ArrowRight") || bhKeys.has("KeyD") ? 1 : 0) - (bhKeys.has("ArrowLeft") || bhKeys.has("KeyA") ? 1 : 0);
+    if (hdir !== 0) bh.kickDir = hdir;
+    else bh.kickDir = bh.facing;
+    bh.vx = bh.kickDir * 230;
+    playSfx("dropkick", 1.15, 0.7);
+    bhBurst(bh.px + bh.kickDir * 14, bh.py, "#ffe055", 8);
+  }
+
+  function bhHurtHero(msg) {
+    if (!bh || bh.invulnT > 0 || bh.phase !== "play") return;
+    bh.hp = Math.max(0, bh.hp - 1);
+    bh.invulnT = 1.25;
+    bh.shakeT = 0.28;
+    bh.shakeMag = 5;
+    bh.vy = -150;
+    playSfx("hurt");
+    bhBurst(bh.px, bh.py, "#ff6b38", 12);
+    bhPopup(bh.px, bh.py - 18, msg, "#ff905c");
+    if (bh.hp <= 0) {
+      bh.phase = "defeat";
+      playSfx("bee_honk", 0.9, 0.8);
+    }
+  }
+
+  function handleBeeHiveKey(code) {
+    if (!bh) return;
+    if (code === "Escape") { playSfx("click"); returnToDev ? enterDevRoom() : openMenu(); return; }
+    if (bh.phase === "intro") {
+      if (code === "Space" || code === "Enter" || code === "KeyE" || code === "KeyF") {
+        playSfx("click");
+        bh.introIdx++;
+        if (bh.introIdx >= BH_INTRO.length) {
+          bh.phase = "play";
+          bh.bees = [];
+          bhSpawnWave(1);
+        }
+      }
+      return;
+    }
+    if (bh.phase === "win" || bh.phase === "defeat") {
+      if (code === "KeyR" || code === "Enter" || code === "Space") {
+        playSfx("click");
+        enterBeeHive(returnToDev);
+      }
+      return;
+    }
+    if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
+      if (bh.onGround || bh.jumpsLeft > 0) {
+        const dbl = !bh.onGround;
+        bh.vy = dbl ? -268 : -292;
+        bh.onGround = false;
+        bh.jumpsLeft = Math.max(0, bh.jumpsLeft - 1);
+        playSfx(dbl ? "double_jump" : "jump");
+      }
+    } else if (code === "KeyX" || code === "KeyC" || code === "ShiftLeft" || code === "ShiftRight") {
+      triggerBeeKick();
+    }
+  }
+
+  function updateBeeHive(dt) {
+    if (!bh) return;
+    bh.t += dt;
+    for (const p of bh.pollen) {
+      p.x += (p.vx + Math.sin(bh.t * 1.8 + p.ph) * 8) * dt;
+      p.y += p.vy * dt;
+      if (p.y < 42) { p.y = BH_FLOOR_Y - 4; p.x = 12 + Math.random() * (CAM_W - 24); }
+    }
+    if (bh.shakeT > 0) bh.shakeT = Math.max(0, bh.shakeT - dt);
+    if (bh.invulnT > 0) bh.invulnT = Math.max(0, bh.invulnT - dt);
+    if (bh.kickT > 0) bh.kickT = Math.max(0, bh.kickT - dt);
+    if (bh.kickCd > 0) bh.kickCd = Math.max(0, bh.kickCd - dt);
+    if (bh.bannerT > 0) bh.bannerT = Math.max(0, bh.bannerT - dt);
+
+    if (bh.phase === "intro") {
+      for (const b of bh.bees) {
+        b.ph += dt * 3;
+        b.y = b.by + Math.sin(b.ph) * 7;
+        b.quoteT = Math.max(0, b.quoteT - dt);
+      }
+    } else if (bh.phase === "play") {
+      // Hero movement + one-way honeycomb platforms
+      const move = (bhKeys.has("ArrowRight") || bhKeys.has("KeyD") ? 1 : 0) - (bhKeys.has("ArrowLeft") || bhKeys.has("KeyA") ? 1 : 0);
+      if (bh.kickT <= 0) {
+        if (move !== 0) { bh.vx = move * 145; bh.facing = move; }
+        else { bh.vx *= Math.pow(0.001, dt); if (Math.abs(bh.vx) < 2) bh.vx = 0; }
+      } else {
+        bh.facing = bh.kickDir;
+      }
+      const prevBottom = bh.py + 16;
+      bh.vy += 680 * dt;
+      bh.px = Math.max(22, Math.min(CAM_W - 22, bh.px + bh.vx * dt));
+      bh.py += bh.vy * dt;
+      bh.onGround = false;
+      if (bh.vy >= 0) {
+        for (const pl of BH_PLATS) {
+          if (Math.abs(bh.px - pl.x) < pl.w * 0.5 + 8 && prevBottom <= pl.y - 3 && bh.py + 16 >= pl.y - 5) {
+            bh.py = pl.y - 21;
+            bh.vy = 0;
+            bh.onGround = true;
+            bh.jumpsLeft = 2;
+          }
+        }
+      }
+      if (bh.py + 16 >= BH_FLOOR_Y) {
+        bh.py = BH_FLOOR_Y - 16;
+        bh.vy = 0;
+        bh.onGround = true;
+        bh.jumpsLeft = 2;
+      }
+
+      // Bees AI & collisions
+      const alive = [];
+      for (const b of bh.bees) {
+        b.ph += dt * 3.6;
+        b.hurtT = Math.max(0, b.hurtT - dt);
+        b.quoteT = Math.max(0, b.quoteT - dt);
+        b.quoteCd -= dt;
+        b.facing = bh.px < b.x ? -1 : 1;
+        if (b.quoteCd <= 0 && b.quoteT <= 0) {
+          const pool = b.kind === "queen" ? BH_QUEEN_QUOTES : (b.kind === "guard" ? BH_GUARD_QUOTES : BH_QUOTES);
+          b.quote = pool[Math.floor(Math.random() * pool.length)];
+          b.quoteT = 2.0;
+          b.quoteCd = 3.6 + Math.random() * 2.6;
+        }
+        if (b.kind === "worker") {
+          const tx = Math.max(34, Math.min(CAM_W - 34, bh.px + Math.sin(b.ph * 0.7) * 110));
+          const ty = Math.max(62, Math.min(212, b.by + Math.sin(b.ph) * 18));
+          b.x += (tx - b.x) * Math.min(1, dt * 1.4);
+          b.y += (ty - b.y) * Math.min(1, dt * 2.4);
+          b.cd -= dt;
+          if (b.cd <= 0) {
+            b.cd = 2.2 + Math.random() * 0.8;
+            const ang = Math.atan2(bh.py - b.y, bh.px - b.x);
+            bh.projs.push({ kind: "stinger", x: b.x, y: b.y, vx: Math.cos(ang) * 165, vy: Math.sin(ang) * 165, grav: 0, life: 3.4 });
+            playSfx("bee_sting", 0.92 + Math.random() * 0.2, 0.55);
+          }
+        } else if (b.kind === "guard") {
+          if (b.teleT > 0) {
+            b.teleT -= dt;
+            b.y += Math.sin(bh.t * 48) * 1.2;
+            if (b.teleT <= 0) {
+              b.dashT = 0.65;
+              b.vx = Math.sign(bh.px - b.x || 1) * 235;
+              b.vy = Math.max(-95, Math.min(95, (bh.py - b.y) * 1.8));
+              playSfx("bee_buzz", 1.25, 0.6);
+            }
+          } else if (b.dashT > 0) {
+            b.dashT -= dt;
+            b.x = Math.max(26, Math.min(CAM_W - 26, b.x + b.vx * dt));
+            b.y = Math.max(56, Math.min(BH_FLOOR_Y - 14, b.y + b.vy * dt));
+          } else {
+            const gx = Math.max(42, Math.min(CAM_W - 42, b.bx + Math.sin(b.ph * 0.6) * 90));
+            const gy = Math.max(66, Math.min(216, b.by + Math.cos(b.ph) * 16));
+            b.x += (gx - b.x) * Math.min(1, dt * 1.8);
+            b.y += (gy - b.y) * Math.min(1, dt * 2.6);
+            b.cd -= dt;
+            if (b.cd <= 0) {
+              b.cd = 2.4 + Math.random() * 1.0;
+              b.teleT = 0.55;
+              b.quote = "Пчелок уважаешь?!";
+              b.quoteT = 1.6;
+            }
+          }
+        } else if (b.kind === "queen") {
+          if (b.hp <= 5 && !bh.queenSummoned) {
+            bh.queenSummoned = true;
+            b.quote = "ВСЕМ УЛЬЕМ В АТАКУ!";
+            b.quoteT = 2.6;
+            playSfx("bee_honk", 1.0, 0.78);
+            alive.push(makeBee("worker", 90, 108));
+            bh.jars.push({ x: 464, y: 166, ph: Math.random() * Math.PI * 2 });
+          }
+          if (b.dizzyT > 0) {
+            b.dizzyT -= dt;
+            b.y += (214 - b.y) * Math.min(1, dt * 2.8);
+          } else if (b.teleT > 0) {
+            b.teleT -= dt;
+            b.y += (218 - b.y) * Math.min(1, dt * 4.0);
+            if (b.teleT <= 0) {
+              b.dashT = 0.92;
+              b.vx = Math.sign(bh.px - b.x || 1) * 260;
+              playSfx("bee_honk", 1.0, 0.72);
+            }
+          } else if (b.dashT > 0) {
+            b.dashT -= dt;
+            b.x += b.vx * dt;
+            if (b.x < 40 || b.x > CAM_W - 40) {
+              b.x = Math.max(40, Math.min(CAM_W - 40, b.x));
+              b.dashT = 0; b.dizzyT = 1.65;
+              bh.shakeT = 0.25; bh.shakeMag = 5;
+              bhPopup(b.x, b.y - 26, "ОЙ!", "#ffeb5c");
+            } else if (b.dashT <= 0) {
+              b.dizzyT = 1.5;
+            }
+          } else {
+            const qx = 288 + Math.sin(b.ph * 0.6) * 165;
+            const qy = 104 + Math.sin(b.ph * 1.3) * 24;
+            b.x += (qx - b.x) * Math.min(1, dt * 1.6);
+            b.y += (qy - b.y) * Math.min(1, dt * 2.0);
+            b.cd -= dt;
+            if (b.cd <= 0) {
+              const ai = b.atkIdx % 3;
+              b.atkIdx++;
+              b.cd = 2.65;
+              if (ai === 0) {
+                b.quote = "ПОЛУЧАЙ УВАЖЕНИЕ!"; b.quoteT = 2.0;
+                const ang = Math.atan2(bh.py - b.y, bh.px - b.x);
+                for (const sp of [-0.26, 0, 0.26]) {
+                  bh.projs.push({ kind: "stinger", x: b.x, y: b.y, vx: Math.cos(ang + sp) * 182, vy: Math.sin(ang + sp) * 182, grav: 0, life: 3.4 });
+                }
+                playSfx("bee_sting", 1.0, 0.65);
+              } else if (ai === 1) {
+                b.quote = "СЛАДКАЯ МЕСТЬ!"; b.quoteT = 2.0;
+                for (const off of [-120, -40, 40, 120]) {
+                  bh.projs.push({ kind: "glob", x: Math.max(28, Math.min(CAM_W - 28, bh.px + off)), y: 54, vx: -18 + Math.random() * 36, vy: 24 + Math.random() * 38, grav: 210, life: 4.2 });
+                }
+                playSfx("bee_buzz", 0.85, 0.6);
+              } else {
+                b.quote = "ПЧЕЛОК УВАЖАЕШЬ?!"; b.quoteT = 2.2; b.teleT = 0.72;
+                playSfx("bee_buzz", 0.72, 0.68);
+              }
+            }
+          }
+        }
+        const hitR = b.rad + 12;
+        if (Math.abs(bh.px - b.x) < hitR && Math.abs(bh.py - b.y) < hitR) {
+          if (bh.kickT > 0 && b.hurtT <= 0) {
+            b.hp--; b.hurtT = 0.45; b.dizzyT = 0;
+            bh.vx = -bh.kickDir * 110; bh.vy = -135;
+            playSfx("stomp");
+            bhBurst(b.x, b.y, "#ffdc47", 12);
+            bhPopup(b.x, b.y - 16, "ШЛЁП!", "#fff57a");
+          } else if (bh.vy > 0 && bh.py < b.y - b.rad * 0.15 && b.hurtT <= 0) {
+            b.hp--; b.hurtT = 0.42;
+            bh.vy = -255; bh.jumpsLeft = 1;
+            playSfx("stomp");
+            bhBurst(b.x, b.y, "#ffdc47", 10);
+            bhPopup(b.x, b.y - 16, "БОНК!", "#fff57a");
+          } else if (b.hurtT <= 0) {
+            bhHurtHero("ПЧЕЛОК УВАЖАЙ!");
+          }
+        }
+        if (b.hp > 0) alive.push(b);
+        else {
+          bh.defeated++;
+          const pts = b.kind === "queen" ? 1000 : (b.kind === "guard" ? 250 : 150);
+          bh.score += pts;
+          bhBurst(b.x, b.y, "#ffc733", b.kind === "queen" ? 22 : 14);
+          bhPopup(b.x, b.y - 18, `+${pts}`, "#fff06b");
+          playSfx(b.kind === "queen" ? "boss_defeat" : "coin");
+          if (b.kind === "guard" && Math.random() < 0.45) bh.jars.push({ x: b.x, y: Math.min(b.y, BH_FLOOR_Y - 18), ph: Math.random() * Math.PI * 2 });
+        }
+      }
+      bh.bees = alive;
+
+      // Projectiles
+      bh.projs = bh.projs.filter((p) => {
+        p.life -= dt; p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.life <= 0 || p.x < -20 || p.x > CAM_W + 20 || p.y > BH_FLOOR_Y + 6) return false;
+        if (Math.abs(p.x - bh.px) < 12 && Math.abs(p.y - bh.py) < 14) {
+          if (bh.kickT > 0) {
+            bhBurst(p.x, p.y, "#ffe66b", 6);
+            bhPopup(p.x, p.y - 10, "ПАРИ!", "#fff58f");
+            playSfx("parry");
+            bh.score += 25;
+          } else {
+            bhHurtHero("ЖАЛО!");
+          }
+          return false;
+        }
+        return true;
+      });
+
+      // Honey jars
+      bh.jars = bh.jars.filter((j) => {
+        j.ph += dt * 3.8;
+        const jy = j.y + Math.sin(j.ph) * 3.5;
+        if (Math.abs(j.x - bh.px) < 18 && Math.abs(jy - bh.py) < 20) {
+          bh.jarsGot++; bh.score += 100; bh.hp = Math.min(BH_MAX_HP, bh.hp + 1);
+          playSfx("powerup");
+          bhBurst(j.x, jy, "#ffe03d", 12);
+          bhPopup(j.x, jy - 14, "МЁД! +1 HP", "#fff070");
+          return false;
+        }
+        return true;
+      });
+
+      if (bh.bees.length === 0) {
+        if (bh.wave < 4) bhSpawnWave(bh.wave + 1);
+        else { bh.phase = "win"; playSfx("victory"); }
+      }
+    }
+
+    bh.sparks = bh.sparks.filter((s) => {
+      s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 280 * dt;
+      return s.life > 0;
+    });
+    bh.popups = bh.popups.filter((pp) => {
+      pp.life -= dt; pp.y -= 28 * dt;
+      return pp.life > 0;
+    });
+  }
+
+  function renderBeeHive() {
+    if (!bh) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (bh.shakeT > 0) ctx.translate((Math.random() - 0.5) * bh.shakeMag * 2, (Math.random() - 0.5) * bh.shakeMag * 2);
+
+    // Golden honeycomb background
+    ctx.fillStyle = "#2e1a08";
+    ctx.fillRect(0, 0, CAM_W, CAM_H);
+    const bgCell = imgs.bee_bg_cell;
+    if (bgCell && bgCell.complete) {
+      for (let gx = 0; gx < CAM_W + 64; gx += 64) {
+        for (let gy = 0; gy < BH_FLOOR_Y + 56; gy += 56) {
+          ctx.drawImage(bgCell, gx, gy);
+        }
+      }
+    }
+    ctx.fillStyle = "rgba(255,184,36,0.10)";
+    ctx.beginPath(); ctx.arc(288, 96, 160, 0, Math.PI * 2); ctx.fill();
+    for (const p of bh.pollen) {
+      ctx.fillStyle = "rgba(255,230,107,0.52)";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Platforms
+    const platImg = imgs.bee_hex_plat;
+    for (const pl of BH_PLATS) {
+      if (platImg && platImg.complete) ctx.drawImage(platImg, pl.x - 44, pl.y - 6);
+      else { ctx.fillStyle = "#f2b82e"; ctx.fillRect(pl.x - 44, pl.y - 5, 88, 10); }
+    }
+
+    // Floor & walls
+    ctx.fillStyle = "#47260a"; ctx.fillRect(0, BH_FLOOR_Y, CAM_W, CAM_H - BH_FLOOR_Y);
+    ctx.fillStyle = "#ffd13d"; ctx.fillRect(0, BH_FLOOR_Y, CAM_W, 5);
+    ctx.fillStyle = "#d67a14"; ctx.fillRect(0, BH_FLOOR_Y + 5, CAM_W, 4);
+    ctx.fillStyle = "rgba(107,61,15,0.85)";
+    for (let x = 0; x < CAM_W; x += 24) ctx.fillRect(x + 4, BH_FLOOR_Y + 12, 16, 10);
+    ctx.fillStyle = "#381c08"; ctx.fillRect(0, 0, 12, CAM_H); ctx.fillRect(CAM_W - 12, 0, 12, CAM_H);
+
+    // Honey jars
+    const jarImg = imgs.bee_jar;
+    for (const j of bh.jars) {
+      const jy = j.y + Math.sin(j.ph) * 3.5;
+      ctx.fillStyle = "rgba(255,209,51,0.22)";
+      ctx.beginPath(); ctx.arc(j.x, jy, 13, 0, Math.PI * 2); ctx.fill();
+      if (jarImg && jarImg.complete) ctx.drawImage(jarImg, j.x - 10, jy - 11);
+    }
+
+    // Hero
+    let hk = "hero_idle_0";
+    if (bh.kickT > 0) hk = "hero_dropkick_0";
+    else if (!bh.onGround) hk = bh.vy < 0 ? "hero_jump" : "hero_fall";
+    else if (Math.abs(bh.vx) > 12) hk = `hero_run_${Math.floor(bh.t * 10) % 6}`;
+    else hk = `hero_idle_${Math.floor(bh.t * 5) % 4}`;
+    const hImg = imgs[hk] || imgs.hero_idle_0;
+    if (bh.kickT > 0) {
+      ctx.fillStyle = "rgba(255,230,87,0.42)";
+      ctx.beginPath(); ctx.arc(bh.px + bh.kickDir * 12, bh.py, 14, 0, Math.PI * 2); ctx.fill();
+    }
+    if (hImg && hImg.complete && !(bh.invulnT > 0 && Math.floor(bh.t * 16) % 2 === 0)) {
+      const sh = skinImg(hImg);
+      ctx.save();
+      ctx.translate(Math.round(bh.px), Math.round(bh.py));
+      ctx.scale(bh.facing, 1);
+      ctx.drawImage(sh, -12, -16, 24, 32);
+      ctx.restore();
+    }
+
+    // Bees
+    const flap = Math.floor(bh.t * 14) % 2;
+    let queenRef = null;
+    for (const b of bh.bees) {
+      if (b.kind === "queen") queenRef = b;
+      if (b.teleT > 0) {
+        ctx.fillStyle = `rgba(255,72,40,${0.35 + 0.25 * Math.sin(bh.t * 32)})`;
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.rad + 6, 0, Math.PI * 2); ctx.fill();
+      }
+      if (b.dizzyT > 0) {
+        ctx.fillStyle = "#fff56b";
+        ctx.beginPath(); ctx.arc(b.x + Math.cos(bh.t * 10) * 14, b.y - b.rad - 4, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(b.x - Math.cos(bh.t * 10) * 14, b.y - b.rad - 4, 3, 0, Math.PI * 2); ctx.fill();
+      }
+      const bImg = imgs[`bee_${b.kind}_${flap}`];
+      if (bImg && bImg.complete) {
+        ctx.save();
+        ctx.translate(Math.round(b.x), Math.round(b.y));
+        ctx.scale(b.facing > 0 ? -1 : 1, 1);
+        if (b.hurtT > 0) ctx.globalAlpha = 0.55;
+        ctx.drawImage(bImg, -bImg.width * 0.5, -bImg.height * 0.5);
+        ctx.restore();
+      }
+      if (b.quoteT > 0 && b.quote) {
+        ctx.font = "bold 9px monospace";
+        const tw = ctx.measureText(b.quote).width + 12;
+        const bx = Math.max(14, Math.min(CAM_W - tw - 14, b.x - tw * 0.5));
+        const by = Math.max(46, b.y - b.rad - 20);
+        ctx.fillStyle = "rgba(36,20,5,0.92)";
+        ctx.strokeStyle = "#ffcc3d";
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(bx, by, tw, 15);
+        ctx.strokeRect(bx, by, tw, 15);
+        ctx.fillStyle = "#fff09e";
+        ctx.textAlign = "center";
+        ctx.fillText(b.quote, bx + tw * 0.5, by + 11);
+      }
+    }
+
+    // Projectiles
+    for (const p of bh.projs) {
+      const pi = imgs[p.kind === "stinger" ? "bee_stinger" : "bee_honey_glob"];
+      if (pi && pi.complete) ctx.drawImage(pi, p.x - pi.width * 0.5, p.y - pi.height * 0.5);
+    }
+
+    // Sparks & popups
+    for (const s of bh.sparks) {
+      ctx.globalAlpha = Math.max(0, s.life / s.max);
+      ctx.fillStyle = s.col;
+      ctx.fillRect(s.x - s.sz * 0.5, s.y - s.sz * 0.5, s.sz, s.sz);
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = "bold 10px monospace";
+    ctx.textAlign = "center";
+    for (const pp of bh.popups) {
+      ctx.globalAlpha = Math.max(0, pp.life / 0.9);
+      ctx.fillStyle = pp.col;
+      ctx.fillText(pp.txt, pp.x, pp.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Top HUD bar
+    ctx.fillStyle = "rgba(24,14,4,0.88)";
+    ctx.fillRect(0, 0, CAM_W, 34);
+    ctx.fillStyle = "#ffcc3d"; ctx.fillRect(0, 33, CAM_W, 2);
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ffdc47";
+    let hearts = "";
+    for (let i = 0; i < BH_MAX_HP; i++) hearts += i < bh.hp ? "♥" : "♡";
+    ctx.fillText(`HP: ${hearts}  Волна ${bh.wave >= 4 ? "БОСС" : `${Math.max(1, bh.wave)}/3`}`, 12, 21);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffd138";
+    ctx.fillText("ПЧЕЛКИ: УЛЕЙ", CAM_W * 0.5, 21);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ffe68c";
+    ctx.fillText(`Очки: ${bh.score}  [X: удар  ESC: выход]`, CAM_W - 12, 21);
+
+    // Floating wave banner
+    if (bh.bannerT > 0) {
+      ctx.font = "bold 13px monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(36,20,5,0.82)";
+      ctx.fillRect(CAM_W * 0.5 - 155, 42, 310, 22);
+      ctx.strokeStyle = "#ffcc3d"; ctx.strokeRect(CAM_W * 0.5 - 155, 42, 310, 22);
+      ctx.fillStyle = "#ffea6b";
+      ctx.fillText(bh.bannerTxt, CAM_W * 0.5, 57);
+    }
+
+    // Queen boss bar
+    if (queenRef && bh.phase === "play") {
+      const bw = 360, bx = (CAM_W - bw) * 0.5, by = CAM_H - 36;
+      ctx.fillStyle = "rgba(36,20,5,0.94)"; ctx.fillRect(bx - 6, by - 14, bw + 12, 36);
+      ctx.strokeStyle = "#ffcc3d"; ctx.lineWidth = 2; ctx.strokeRect(bx - 6, by - 14, bw + 12, 36);
+      ctx.font = "bold 10px monospace"; ctx.textAlign = "center"; ctx.fillStyle = "#ffd63d";
+      ctx.fillText("МАТКА УЛЬЯ — «ПЧЕЛОК УВАЖАЕШЬ?!»", CAM_W * 0.5, by - 2);
+      ctx.fillStyle = "#2b1605"; ctx.fillRect(bx, by + 3, bw, 12);
+      ctx.fillStyle = "#ffc42e"; ctx.fillRect(bx, by + 3, bw * Math.max(0, queenRef.hp / queenRef.maxHp), 12);
+    }
+
+    // Intro dialogue overlay
+    if (bh.phase === "intro") {
+      const line = BH_INTRO[bh.introIdx];
+      ctx.fillStyle = "rgba(36,20,5,0.94)"; ctx.fillRect(38, CAM_H - 94, CAM_W - 76, 78);
+      ctx.strokeStyle = "#ffcc3d"; ctx.lineWidth = 2; ctx.strokeRect(38, CAM_H - 94, CAM_W - 76, 78);
+      ctx.textAlign = "left";
+      ctx.font = "bold 12px monospace"; ctx.fillStyle = "#ffd638";
+      ctx.fillText(line.speaker, 52, CAM_H - 72);
+      ctx.font = "13px monospace"; ctx.fillStyle = "#fff5dc";
+      ctx.fillText(line.text, 52, CAM_H - 48);
+      ctx.textAlign = "right";
+      ctx.font = "10px monospace"; ctx.fillStyle = "#ebd080";
+      ctx.fillText("[Space / Enter / E / Клик] — дальше", CAM_W - 50, CAM_H - 26);
+    }
+
+    // Win / Defeat overlays
+    if (bh.phase === "win" || bh.phase === "defeat") {
+      const won = bh.phase === "win";
+      ctx.fillStyle = "rgba(24,12,2,0.84)"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+      ctx.fillStyle = "rgba(38,20,5,0.96)"; ctx.fillRect(68, 76, CAM_W - 136, 172);
+      ctx.strokeStyle = won ? "#ffdc3d" : "#ff6b42"; ctx.lineWidth = 3; ctx.strokeRect(68, 76, CAM_W - 136, 172);
+      ctx.textAlign = "center";
+      ctx.font = "bold 16px monospace"; ctx.fillStyle = won ? "#ffea6b" : "#ff7852";
+      ctx.fillText(won ? "УЛЕЙ ПРИЗНАЛ ТЕБЯ! ПЧЁЛКИ УВАЖЕНЫ!" : "ПЧЕЛОК НАДО БЫЛО УВАЖАТЬ!", CAM_W * 0.5, 118);
+      ctx.font = "12px monospace"; ctx.fillStyle = "#fff4dc";
+      ctx.fillText(won ? "Ты официально уважаешь пчелок. Держи банку мёда!" : "Улей не простил дерзости. Попробуй ещё раз!", CAM_W * 0.5, 150);
+      ctx.font = "11px monospace"; ctx.fillStyle = "#ffe28a";
+      ctx.fillText(`Очки: ${bh.score}  •  Побеждено: ${bh.defeated}  •  Банок мёда: ${bh.jarsGot}`, CAM_W * 0.5, 182);
+      ctx.fillStyle = "#f0deb0";
+      ctx.fillText("R / Enter — ещё раз   •   Esc — в Dev Room", CAM_W * 0.5, 218);
+    }
+    ctx.restore();
+  }
+
   $("btnDevExe").onclick = () => triggerDevAction("exe_secret");
   $("btnDevTailsExe").onclick = () => { playSfx("tx_screech", 1.0, 0.45); unlockAudio(); enterTailsExe(true); };
   $("btnDevExe2").onclick = () => { playSfx("exe_teleport"); returnToDev = true; unlockAudio(); enterExeArena(true); };
   $("btnDevExeUT").onclick = () => { playSfx("exe_teleport"); unlockAudio(); enterExeUT(true); };
   $("btnDevGunsaw").onclick = () => { playSfx("click"); unlockAudio(); enterGunsawTest(); };
   $("btnDevGauntlet").onclick = () => { playSfx("glory_kill"); unlockAudio(); enterGunsawGauntlet(true); };
+  $("btnDevBeeHive").onclick = () => { playSfx("bee_honk", 1.0, 0.7); unlockAudio(); enterBeeHive(true); };
   $("btnExeHardmode").onclick = (e) => {
     e.stopPropagation();
     playSfx("click");

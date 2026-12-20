@@ -202,6 +202,13 @@ theme_override_colors/font_color = Color(1, 0.36, 0.72, 1)
 theme_override_font_sizes/font_size = 13
 text = "ЭКСТРА: GUNSAW"
 
+[node name="BtnBeeHive" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.85, 0.24, 1)
+theme_override_font_sizes/font_size = 13
+text = "ПЧЕЛКИ: УЛЕЙ"
+
 [node name="BtnSprites" type="Button" parent="UI/BottomBar"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -399,6 +406,7 @@ text = "ЗАКРЫТЬ"
 [connection signal="pressed" from="UI/BottomBar/BtnExeUT" to="." method="_on_btn_exe_ut"]
 [connection signal="pressed" from="UI/BottomBar/BtnGunsawTest" to="." method="_on_btn_gunsaw_test"]
 [connection signal="pressed" from="UI/BottomBar/BtnGauntlet" to="." method="_on_btn_gauntlet"]
+[connection signal="pressed" from="UI/BottomBar/BtnBeeHive" to="." method="_on_btn_bee_hive"]
 [connection signal="pressed" from="UI/BottomBar/BtnSprites" to="." method="_on_btn_sprites"]
 [connection signal="pressed" from="UI/BottomBar/BtnReset" to="." method="_on_btn_reset"]
 [connection signal="pressed" from="UI/ConfirmOverlay/Panel/VBox/Buttons/BtnConfirm" to="." method="_on_confirm_reset"]

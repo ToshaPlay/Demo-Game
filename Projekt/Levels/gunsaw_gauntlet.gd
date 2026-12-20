@@ -32,21 +32,21 @@ const DIALOGUE := [
 ]
 
 const GLORY_KILLS := {
-	"experiment": {"name": "POINT-BLANK EXECUTION", "line": "Nothing personal... I'm down— wait, YOU'RE down!", "col": Color(1.0, 0.80, 0.57)},
-	"albino": {"name": "WHITE FLASH SNIPER", "line": "Got my eyes open... target down.", "col": Color(0.97, 0.94, 0.88)},
-	"orange": {"name": "HEAVY SLAM & VOLLEY", "line": "TODAY AIN'T YOUR DAY, PAL!", "col": Color(0.95, 0.75, 0.45)},
-	"milky": {"name": "PROTOCOL 03 PURGE", "line": "Protocol 03 complete. Hostile neutralized.", "col": Color(0.86, 0.86, 0.86)},
-	"leapy": {"name": "SHOWTIME DIVE", "line": "SHOWTIME! Cameras got that?!", "col": Color(0.88, 0.90, 0.42)},
-	"chompy": {"name": "ABYSSAL CHOMP", "line": "That was FUN! Need a hug?", "col": Color(0.51, 0.58, 0.92)},
-	"roza": {"name": "ABSOLUTE ZERO SHATTER", "line": "It's... too cold for you.", "col": Color(0.65, 0.96, 1.0)},
-	"voyager": {"name": "SHADOW FLURRY", "line": "Well done... prey...", "col": Color(0.82, 0.36, 0.72)},
-	"baron": {"name": "ROYAL DECREE KICK", "line": "Honor... is served.", "col": Color(0.96, 0.32, 0.26)},
-	"chik": {"name": "BLADE DIVE SLASH", "line": "Another workplace incident!", "col": Color(0.85, 0.36, 0.64)},
-	"crystal": {"name": "TONGUE SLAM", "line": "Folded you like a folding chair! :33", "col": Color(0.40, 1.0, 0.55)},
-	"velvet": {"name": "WEB COCOON", "line": "You'll feed my children nicely~", "col": Color(1.0, 0.20, 0.24)},
-	"icke": {"name": "LEG-BREAKER COMBO", "line": "Stronger, faster, and BETTER!", "col": Color(0.90, 0.50, 0.52)},
-	"shelly": {"name": "ACID MELTDOWN", "line": "*chitter* ...Krrk.", "col": Color(0.74, 1.0, 0.0)},
-	"dune": {"name": "HUNTER POUNCE", "line": "Ggrrgh.. Cave.. Prey..", "col": Color(0.82, 0.56, 0.56)},
+	"experiment": {"name": "КАЗНЬ В УПОР", "line": "Ничего личного... я повержен— погоди, ТЫ повержен!", "col": Color(1.0, 0.80, 0.57)},
+	"albino": {"name": "БЕЛАЯ ВСПЫШКА", "line": "Глаза открыты... цель ликвидирована.", "col": Color(0.97, 0.94, 0.88)},
+	"orange": {"name": "ТЯЖЁЛЫЙ УДАР И ЗАЛП", "line": "СЕГОДНЯ НЕ ТВОЙ ДЕНЬ, ПРИЯТЕЛЬ!", "col": Color(0.95, 0.75, 0.45)},
+	"milky": {"name": "ЗАЧИСТКА ПРОТОКОЛ 03", "line": "Протокол 03 завершён. Противник нейтрализован.", "col": Color(0.86, 0.86, 0.86)},
+	"leapy": {"name": "ПРЫЖОК НА БИС", "line": "ВРЕМЯ ШОУ! Камеры это сняли?!", "col": Color(0.88, 0.90, 0.42)},
+	"chompy": {"name": "УКУС БЕЗДНЫ", "line": "Было ВЕСЕЛО! Обнимашки?", "col": Color(0.51, 0.58, 0.92)},
+	"roza": {"name": "АБСОЛЮТНЫЙ НОЛЬ", "line": "Для тебя здесь... слишком холодно.", "col": Color(0.65, 0.96, 1.0)},
+	"voyager": {"name": "ТЕНЕВОЙ ШКВАЛ", "line": "Хорошая работа... добыча...", "col": Color(0.82, 0.36, 0.72)},
+	"baron": {"name": "КОРОЛЕВСКИЙ УДАР", "line": "Честь... восстановлена.", "col": Color(0.96, 0.32, 0.26)},
+	"chik": {"name": "РЕЖУЩЕЕ ПИКЕ", "line": "Очередной инцидент на работе!", "col": Color(0.85, 0.36, 0.64)},
+	"crystal": {"name": "БРОСОК ЯЗЫКОМ", "line": "Сложила тебя как раскладной стульчик! :33", "col": Color(0.40, 1.0, 0.55)},
+	"velvet": {"name": "КОКОН ПАУТИНЫ", "line": "Из тебя выйдет отличный обед для деток~", "col": Color(1.0, 0.20, 0.24)},
+	"icke": {"name": "КОМБО ПЕРЕЛОМА НОГ", "line": "Сильнее, быстрее и ЛУЧШЕ!", "col": Color(0.90, 0.50, 0.52)},
+	"shelly": {"name": "КИСЛОТНЫЙ РАСПЛАВ", "line": "*стрекот* ...Кррк.", "col": Color(0.74, 1.0, 0.0)},
+	"dune": {"name": "ПРЫЖОК ОХОТНИКА", "line": "Грррх.. Пещера.. Добыча..", "col": Color(0.82, 0.56, 0.56)},
 }
 
 var phase: String = "cutscene" # cutscene | fight | glory_kill | win | gameover | gk_menu
