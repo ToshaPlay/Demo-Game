@@ -122,12 +122,33 @@ var gk_species := "baron"
 var gk_t := 0.0
 var gk_sel := 0
 
+# Viewport scaling (logical 576x324 -> fills 1152x648 or any window size)
+var _view_scale := 2.0
+var _view_off := Vector2.ZERO
+var _cur_off := Vector2.ZERO
+
+
+func _update_view_metrics() -> Vector2:
+	var vp := size
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = get_viewport_rect().size
+	_view_scale = maxf(0.1, minf(vp.x / W, vp.y / H))
+	_view_off = (vp - Vector2(W * _view_scale, H * _view_scale)) * 0.5
+	return vp
+
+
+func _screen_to_game(pos: Vector2) -> Vector2:
+	_update_view_metrics()
+	return (pos - _view_off) / _view_scale
+
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	clip_contents = true
 	set_process(true)
 	set_process_input(true)
 	rng.randomize()
+	_update_view_metrics()
 	_load_textures()
 	_init_embers()
 	AudioManager.play_bgm("gunsaw_boss")
@@ -236,7 +257,7 @@ func _toggle_endless() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var mp: Vector2 = event.position
+		var mp: Vector2 = _screen_to_game(event.position)
 		if mp.x >= ENDLESS_BTN_RECT.position.x and mp.x <= ENDLESS_BTN_RECT.end.x and mp.y >= ENDLESS_BTN_RECT.position.y and mp.y <= ENDLESS_BTN_RECT.end.y:
 			if phase != "glory_kill" and phase != "gk_menu":
 				_toggle_endless()
@@ -1046,15 +1067,21 @@ func _hero_anim_key() -> String:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	var vp := _update_view_metrics()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(Vector2.ZERO, vp), Color.BLACK)
+
 	var sx := rng.randf_range(-shake, shake)
 	var sy := rng.randf_range(-shake, shake)
-	draw_set_transform(Vector2(sx, sy), 0.0, Vector2.ONE)
+	_cur_off = _view_off + Vector2(sx, sy) * _view_scale
+	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
 	_draw_rift_arena()
 
 	if phase == "glory_kill":
 		_draw_glory_kill(font)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_cur_off = _view_off
+		draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 		if flash_a > 0.01:
 			draw_rect(Rect2(0, 0, W, H), Color(flash_col.r, flash_col.g, flash_col.b, flash_a))
 		return
@@ -1152,7 +1179,8 @@ func _draw() -> void:
 		var pc3: Color = pp["col"]
 		draw_string(font, Vector2(pp["x"] - 22, pp["y"]), pp["txt"], HORIZONTAL_ALIGNMENT_CENTER, 48, 8, Color(pc3.r, pc3.g, pc3.b, clampf(pp["life"], 0.0, 1.0)))
 
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_cur_off = _view_off
+	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
 	if phase == "fight":
 		_draw_hud(font)
@@ -1231,7 +1259,7 @@ func _draw_endless_btn(font: Font) -> void:
 	draw_rect(ENDLESS_BTN_RECT, bg)
 	draw_rect(ENDLESS_BTN_RECT, bd, false, 1.5)
 	var txt := "БЕСКОН: ВКЛ [B]" if endless_mode else "БЕСКОН: ВЫКЛ [B]"
-	draw_string(font, ENDLESS_BTN_RECT.position + Vector2(8, 13), txt, HORIZONTAL_ALIGNMENT_CENTER, int(ENDLESS_BTN_RECT.size.x) - 12, 8, Color(0.75, 1.0, 1.0) if endless_mode else Color(0.86, 0.78, 0.95))
+	draw_string(font, ENDLESS_BTN_RECT.position + Vector2(0, 13), txt, HORIZONTAL_ALIGNMENT_CENTER, int(ENDLESS_BTN_RECT.size.x), 8, Color(0.75, 1.0, 1.0) if endless_mode else Color(0.86, 0.78, 0.95))
 
 
 func _draw_hud(font: Font) -> void:
@@ -1349,8 +1377,8 @@ func _draw_gk_menu(font: Font) -> void:
 func _draw_spr(tex: Texture2D, pos: Vector2, flip_x: bool, sc: float, mod: Color) -> void:
 	var sz := tex.get_size() * sc
 	if flip_x:
-		draw_set_transform(pos, 0.0, Vector2(-1.0, 1.0))
+		draw_set_transform(_cur_off + pos * _view_scale, 0.0, Vector2(-_view_scale, _view_scale))
 		draw_texture_rect(tex, Rect2(-sz.x * 0.5, -sz.y * 0.5, sz.x, sz.y), false, mod)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 	else:
 		draw_texture_rect(tex, Rect2(pos.x - sz.x * 0.5, pos.y - sz.y * 0.5, sz.x, sz.y), false, mod)
