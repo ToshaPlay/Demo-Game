@@ -209,6 +209,7 @@ var hero_tex := {}
 var gs_tex := {}
 var gk_scene_tex := {}
 var env_tex := {}
+var orange_tex: Texture2D = null
 
 var phase := "cutscene"  # cutscene | fight | glory_kill | gk_menu | win | gameover
 var t := 0.0
@@ -253,9 +254,21 @@ var wave_num := 1  # 1-based!
 var wave_banner_t := 0.0
 var wave_banner_txt := ""
 var wave_banner_col := Color(1.0, 0.38, 0.56)
+var wave_delay_t := 0.0
+var pending_wave := 0
+var pending_spawns: Array = []
 var endless_mode := false
 var best_wave := 1
 var rng := RandomNumberGenerator.new()
+
+# Last Stand (Holy Orange resurrection) & dynamic music state
+var last_stand_used := false
+var last_stand_active := false
+var last_stand_t := 0.0
+var last_stand_stage := 0
+var tough_music_started := false
+var cam_zoom := 1.0
+var cam_focus := Vector2(W * 0.5, H * 0.5)
 
 # Entities & VFX
 var enemies: Array = []
@@ -404,6 +417,8 @@ func _load_textures() -> void:
 		var ep := "res://Assets/Sprites/%s.png" % ek
 		if ResourceLoader.exists(ep):
 			env_tex[ek] = load(ep)
+	if ResourceLoader.exists("res://Assets/Sprites/giant_orange.png"):
+		orange_tex = load("res://Assets/Sprites/giant_orange.png")
 
 
 func _init_embers() -> void:
@@ -516,6 +531,13 @@ func _input(event: InputEvent) -> void:
 	if phase == "glory_kill":
 		if is_esc or k == KEY_SPACE or k == KEY_ENTER:
 			phase = "gk_menu" if gk_from_menu else "gameover"
+		return
+
+	if phase == "last_stand":
+		if is_esc:
+			_exit_gauntlet()
+		elif k == KEY_SPACE or k == KEY_ENTER:
+			_finish_last_stand()
 		return
 
 	if phase == "cutscene":
@@ -670,6 +692,16 @@ func _start_fight() -> void:
 	combo_t = 0.0
 	score = 0
 	wave_num = 1
+	wave_delay_t = 0.0
+	pending_wave = 0
+	pending_spawns.clear()
+	last_stand_used = false
+	last_stand_active = false
+	last_stand_t = 0.0
+	last_stand_stage = 0
+	tough_music_started = false
+	cam_zoom = 1.0
+	cam_focus = Vector2(W * 0.5, H * 0.5)
 	low_hp_warned = false
 	low_hp_say_cd = 0.0
 	enemies.clear()
@@ -685,10 +717,11 @@ func _start_fight() -> void:
 	gibs.clear()
 	yellow_stains.clear()
 	AudioManager.reset_bgm_fx()
+	AudioManager.play_bgm("gunsaw_boss")
 	flash_a = 0.85
 	flash_col = Color(1.0, 0.25, 0.35)
 	_spawn_rift_bolt()
-	_spawn_wave(1)
+	_queue_wave(1, 1.4)
 
 
 func _build_wave_list(wnum: int) -> Array:
@@ -731,13 +764,45 @@ func _build_wave_list(wnum: int) -> Array:
 	return list
 
 
-func _spawn_wave(wnum: int) -> void:
+func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	wave_num = wnum
+	pending_wave = wnum
+	wave_delay_t = delay_sec
+	pending_spawns.clear()
 	if wnum > best_wave:
 		best_wave = wnum
-	var row := _build_wave_list(wnum)
-	var is_boss := (wnum == 20 or (wnum % 5 == 0))
-	wave_banner_t = 2.3
+
+	# Heal +5 HP every 5 cleared waves (entering wave 6, 11, 16, 21...)!
+	if wnum > 1 and (wnum - 1) % 5 == 0:
+		hp = mini(MAX_HP, hp + 5)
+		_spawn_ring(Vector2(px, py), Color(1.0, 0.92, 0.32), 48.0, 200.0, 3.0)
+		_spawn_particles(Vector2(px, py), 18, Color(0.45, 1.0, 0.72), 40.0, 150.0, 80.0, 0.55, 2.5)
+		_popup(Vector2(px, py - 26.0), "+5 HP (ВОЛНА %d)" % (wnum - 1), Color(0.45, 1.0, 0.76))
+		AudioManager.play_sfx("one_up", 1.15)
+
+	var row: Array = _build_wave_list(wnum)
+	var is_boss: bool = (wnum == 20 or (wnum % 5 == 0))
+	var hp_bonus: int = int(wnum / 6.0)
+	var speed_mult: float = 1.0 + minf(0.85, float(wnum - 1) * 0.032)
+	var n: int = row.size()
+	for i in range(n):
+		var sid: String = String(row[i])
+		var sp: Dictionary = GunsawData.get_spec(sid)
+		var base_hp: int = int(sp["hp"]) + (2 if sid == "baron" else 0) + hp_bonus
+		var sx: float = 210.0 + (float(i) / maxf(1.0, float(n - 1))) * 310.0 if n > 1 else 380.0
+		sx = clampf(sx + rng.randf_range(-20.0, 20.0), 160.0, 535.0)
+		var sy: float = FLOOR_Y - 14.0
+		if n >= 4 and i % 3 == 2:
+			sy = 160.0  # Spawn some on mid platform for vertical chaos!
+		pending_spawns.append({
+			"id": sid,
+			"sp": sp,
+			"x": sx,
+			"y": sy,
+			"hp": base_hp,
+			"spd_mult": speed_mult,
+		})
+	wave_banner_t = delay_sec + 1.4
 	if wnum == 20:
 		wave_banner_txt = "ФИНАЛЬНАЯ ВОЛНА 20 / 20"
 		wave_banner_col = Color(1.0, 0.78, 0.24)
@@ -751,18 +816,19 @@ func _spawn_wave(wnum: int) -> void:
 		wave_banner_txt = "ВОЛНА %d / %d" % [wnum, TOTAL_WAVES]
 		wave_banner_col = Color(1.0, 0.38, 0.56)
 
-	var hp_bonus := int(wnum / 6.0)
-	var speed_mult := 1.0 + minf(0.85, float(wnum - 1) * 0.032)
-	var n := row.size()
+
+func _materialize_wave() -> void:
+	var wnum: int = pending_wave
+	var is_boss: bool = (wnum == 20 or (wnum % 5 == 0))
+	var n: int = pending_spawns.size()
 	for i in range(n):
-		var sid: String = row[i]
-		var sp: Dictionary = GunsawData.get_spec(sid)
-		var base_hp: int = sp["hp"] + (2 if sid == "baron" else 0) + hp_bonus
-		var sx := 210.0 + (float(i) / maxf(1.0, float(n - 1))) * 310.0 if n > 1 else 380.0
-		sx = clampf(sx + rng.randf_range(-20.0, 20.0), 160.0, 535.0)
-		var sy := FLOOR_Y - 14.0
-		if n >= 4 and i % 3 == 2:
-			sy = 160.0  # Spawn some on mid platform for vertical chaos!
+		var ps: Dictionary = pending_spawns[i]
+		var sid: String = String(ps["id"])
+		var sp: Dictionary = ps["sp"]
+		var sx: float = float(ps["x"])
+		var sy: float = float(ps["y"])
+		var base_hp: int = int(ps["hp"])
+		var speed_mult: float = float(ps["spd_mult"])
 		enemies.append({
 			"id": sid,
 			"sp": sp,
@@ -776,7 +842,7 @@ func _spawn_wave(wnum: int) -> void:
 			"spd_mult": speed_mult,
 			"state": "alert",
 			"st_t": 0.55,
-			"atk_cd": sp["atk_cd"] * rng.randf_range(0.55, 1.15) / speed_mult,
+			"atk_cd": (float(sp["atk_cd"]) * rng.randf_range(0.55, 1.15)) / speed_mult,
 			"burst": 0,
 			"burst_t": 0.0,
 			"flash": 0.0,
@@ -794,12 +860,46 @@ func _spawn_wave(wnum: int) -> void:
 			_enemy_say(enemies[enemies.size() - 1], "spawn", true)
 		_spawn_ring(Vector2(sx, sy), sp["color"], 36.0, 175.0, 2.5)
 		_spawn_particles(Vector2(sx, sy), 10, sp["color"], 35.0, 130.0, 110.0, 0.42, 2.4)
-
+	pending_spawns.clear()
+	wave_banner_t = maxf(wave_banner_t, 1.8)
 	if wnum > 1 and (is_boss or wnum > TOTAL_WAVES) and rng.randf() < 0.20:
 		capsules.append({"x": W * 0.5 + rng.randf_range(-80.0, 80.0), "y": 90.0, "vy": 0.0, "life": 12.0})
 	_spawn_rift_bolt()
 	AudioManager.play_sfx("lightning", 1.15 if is_boss else 1.0)
 	shake = 7.0 if is_boss else 4.5
+
+
+func _trigger_last_stand() -> void:
+	last_stand_used = true
+	last_stand_active = true
+	last_stand_stage = 0
+	last_stand_t = 0.0
+	phase = "last_stand"
+	hp = 1
+	vx = 0.0
+	vy = 0.0
+	kick_t = 0.0
+	dash_t = 0.0
+	projs.clear()
+	shake = 8.0
+	flash_a = 0.55
+	flash_col = Color(1.0, 0.90, 0.45)
+	AudioManager.play_sfx("tick", 0.72)
+
+
+func _finish_last_stand() -> void:
+	last_stand_stage = 1
+	hp = MAX_HP
+	energy = 100.0
+	frost_t = 0.0
+	web_t = 0.0
+	invuln = 3.0
+	cam_zoom = 1.0
+	cam_focus = Vector2(W * 0.5, H * 0.5)
+	phase = "fight"
+	AudioManager.reset_bgm_fx()
+	AudioManager.play_bgm("gg_last_stand")
+	_popup(Vector2(px, py - 28.0), "ПОСЛЕДНИЙ СТЕНД!  HP МАКС.", Color(1.0, 0.92, 0.34))
 
 
 func _process(delta: float) -> void:
@@ -848,7 +948,52 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
+	if phase == "last_stand":
+		last_stand_t += dt
+		var z_target: float = 1.0
+		if last_stand_t < 0.50:
+			var k_in: float = clampf(last_stand_t / 0.50, 0.0, 1.0)
+			z_target = lerpf(1.0, 1.88, 1.0 - pow(1.0 - k_in, 3.0))
+		elif last_stand_t < 1.55:
+			z_target = 1.88 + sin(last_stand_t * 14.0) * 0.03
+		else:
+			var k_out: float = clampf((last_stand_t - 1.55) / 0.90, 0.0, 1.0)
+			z_target = lerpf(1.88, 1.0, k_out * k_out * (3.0 - 2.0 * k_out))
+		cam_zoom = z_target
+		var focus_t: float = clampf((cam_zoom - 1.0) / 0.88, 0.0, 1.0)
+		var f_dest: Vector2 = Vector2(clampf(px, 110.0, W - 110.0), clampf(py - 18.0, 86.0, FLOOR_Y - 40.0))
+		cam_focus = Vector2(W * 0.5, H * 0.5).lerp(f_dest, focus_t)
+		if last_stand_stage == 0 and last_stand_t >= 0.72:
+			last_stand_stage = 1
+			flash_a = 1.0
+			flash_col = Color(1.0, 0.96, 0.72)
+			shake = 11.0
+			hp = MAX_HP
+			energy = 100.0
+			frost_t = 0.0
+			web_t = 0.0
+			projs.clear()
+			AudioManager.play_sfx("powerup", 1.15)
+			AudioManager.play_sfx("lightning", 1.35)
+			AudioManager.reset_bgm_fx()
+			AudioManager.play_bgm("gg_last_stand")
+			_spawn_ring(Vector2(px, py), Color(1.0, 0.90, 0.28), 115.0, 320.0, 5.0)
+			_spawn_ring(Vector2(px, py), Color(1.0, 1.0, 0.88), 78.0, 240.0, 3.5)
+			_spawn_particles(Vector2(px, py), 44, Color(1.0, 0.86, 0.26), 60.0, 280.0, 110.0, 0.95, 3.0)
+			_spawn_particles(Vector2(px, py), 24, Color(1.0, 1.0, 0.90), 40.0, 220.0, 60.0, 0.80, 2.4)
+			for ae in enemies:
+				if not ae["dead"]:
+					var away_d: float = 1.0 if float(ae["x"]) >= px else -1.0
+					ae["vx"] = away_d * 240.0
+					ae["vy"] = -140.0
+		if last_stand_t >= 2.45:
+			_finish_last_stand()
+		queue_redraw()
+		return
+
 	if phase != "fight":
+		cam_zoom = 1.0
+		cam_focus = Vector2(W * 0.5, H * 0.5)
 		queue_redraw()
 		return
 
@@ -896,9 +1041,15 @@ func _process(delta: float) -> void:
 	for e in enemies:
 		if not e["dead"]:
 			alive += 1
-	if alive == 0:
+	if wave_delay_t > 0.0:
+		wave_delay_t -= dt
+		if wave_delay_t <= 0.0:
+			wave_delay_t = 0.0
+			_materialize_wave()
+	elif alive == 0:
 		if wave_num < TOTAL_WAVES or endless_mode:
-			_spawn_wave(wave_num + 1)
+			enemies.clear()
+			_queue_wave(wave_num + 1, 2.5)
 		else:
 			phase = "win"
 			flash_a = 0.9
@@ -961,22 +1112,34 @@ func _update_music_fx(dt: float) -> void:
 	else:
 		beat_pulse = maxf(0.0, beat_pulse - dt * 3.6)
 
-	# Music distortion, low-pass muffling & pitch warp as HP decreases!
+	# Music soundtrack switching (<10 HP -> Tough It Out) + WEAK distortion ONLY when HP < 10!
 	if phase == "fight":
-		var hp_ratio := clampf(hp_disp / float(MAX_HP), 0.0, 1.0)
-		var danger := clampf((0.92 - hp_ratio) / 0.92, 0.0, 1.0)
-		var is_crit := hp <= int(MAX_HP * 0.25)
-		var hb := pow(maxf(0.0, sin(t * 5.2)), 8.0) + 0.55 * pow(maxf(0.0, sin(t * 5.2 - 0.58)), 10.0)
-		if bgm_dist != null:
-			bgm_dist.drive = clampf(danger * danger * 0.64 + (0.12 + hb * 0.14 if is_crit else 0.0), 0.0, 0.80)
-			bgm_dist.pre_gain = danger * 5.2
-			bgm_dist.post_gain = -danger * 3.6
-		if bgm_lpf != null:
-			var target_cut := lerpf(20500.0, 980.0, danger * danger) - (hb * 360.0 if is_crit else 0.0)
-			bgm_lpf.cutoff_hz = maxf(480.0, target_cut)
-		if AudioManager.bgm_player != null:
-			var wobble := sin(t * (2.6 + danger * 5.0)) * danger * danger * 0.032
-			AudioManager.bgm_player.pitch_scale = clampf(1.0 - danger * 0.15 - (0.05 + hb * 0.05 if is_crit else 0.0) + wobble, 0.72, 1.03)
+		if hp > 0 and hp < 10 and not last_stand_active and not tough_music_started:
+			tough_music_started = true
+			AudioManager.play_bgm("gg_tough")
+		var d_mus: float = clampf((10.0 - hp_disp) / 9.0, 0.0, 1.0) if hp_disp < 10.0 else 0.0
+		if d_mus > 0.0:
+			var is_crit: bool = hp <= int(MAX_HP * 0.25)
+			var hb: float = pow(maxf(0.0, sin(t * 5.2)), 8.0) + 0.55 * pow(maxf(0.0, sin(t * 5.2 - 0.58)), 10.0)
+			if bgm_dist != null:
+				bgm_dist.drive = clampf(d_mus * 0.22 + (hb * 0.04 if is_crit else 0.0), 0.0, 0.26)
+				bgm_dist.pre_gain = d_mus * 1.4
+				bgm_dist.post_gain = -d_mus * 0.9
+			if bgm_lpf != null:
+				var target_cut: float = lerpf(20500.0, 4600.0, d_mus) - (hb * 260.0 if is_crit else 0.0)
+				bgm_lpf.cutoff_hz = maxf(2400.0, target_cut)
+			if AudioManager.bgm_player != null:
+				var wobble: float = sin(t * (2.4 + d_mus * 3.0)) * d_mus * 0.009
+				AudioManager.bgm_player.pitch_scale = clampf(1.0 - d_mus * 0.055 + wobble, 0.92, 1.02)
+		else:
+			if bgm_dist != null:
+				bgm_dist.drive = 0.0
+				bgm_dist.pre_gain = 0.0
+				bgm_dist.post_gain = 0.0
+			if bgm_lpf != null:
+				bgm_lpf.cutoff_hz = 20500.0
+			if AudioManager.bgm_player != null:
+				AudioManager.bgm_player.pitch_scale = 1.0
 	else:
 		if bgm_dist != null:
 			bgm_dist.drive = 0.0
@@ -1640,7 +1803,10 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	_spawn_particles(Vector2(px, py), 14, Color(1.0, 0.28, 0.36), 45.0, 170.0, 180.0, 0.38, 2.5)
 	AudioManager.play_sfx("hurt", 1.0)
 	if hp <= 0:
-		_trigger_glory_kill(src_id)
+		if not last_stand_used:
+			_trigger_last_stand()
+		else:
+			_trigger_glory_kill(src_id)
 	else:
 		# Enemy reaction to wounding the hero!
 		var reacted := false
@@ -1698,8 +1864,9 @@ func _draw() -> void:
 
 	var sx := rng.randf_range(-shake, shake)
 	var sy := rng.randf_range(-shake, shake)
-	_cur_off = _view_off + Vector2(sx, sy) * _view_scale
-	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
+	var zs: float = _view_scale * cam_zoom
+	_cur_off = _view_off + (Vector2(W * 0.5, H * 0.5) - cam_focus * cam_zoom + Vector2(sx, sy)) * _view_scale
+	draw_set_transform(_cur_off, 0.0, Vector2(zs, zs))
 
 	_draw_rift_arena()
 
@@ -1777,10 +1944,49 @@ func _draw() -> void:
 		draw_circle(Vector2(fl["x"], fl["y"]), fl["r"] * (1.3 - fa * 0.4), Color(fc.r, fc.g, fc.b, fa * 0.6))
 		draw_circle(Vector2(fl["x"], fl["y"]), fl["r"] * 0.45, Color(1.0, 1.0, 0.9, fa))
 
-	# Rift-Slayer Hero
+	# Rift-Slayer Hero + spawn-site telegraphs + Last Stand Holy Orange!
+	if wave_delay_t > 0.0 and pending_spawns.size() > 0:
+		var blink: float = 0.55 + 0.45 * sin(t * 14.0)
+		for ps_raw in pending_spawns:
+			var ps: Dictionary = ps_raw
+			var psp: Dictionary = ps["sp"]
+			var psx: float = float(ps["x"])
+			var psy: float = float(ps["y"])
+			var pc_sp: Color = psp["color"]
+			draw_rect(Rect2(psx - 7.0, 0.0, 14.0, psy + 14.0), Color(pc_sp.r, pc_sp.g, pc_sp.b, 0.09 + 0.08 * blink))
+			draw_line(Vector2(psx, 0.0), Vector2(psx, psy + 12.0), Color(pc_sp.r, pc_sp.g, pc_sp.b, 0.35 * blink), 1.5)
+			draw_arc(Vector2(psx, psy), 10.0 + sin(t * 12.0) * 3.0, 0.0, TAU, 20, Color(pc_sp.r, pc_sp.g, pc_sp.b, 0.72 * blink), 1.8)
+			draw_rect(Rect2(psx - 10.0, psy + 11.0, 20.0, 2.5), Color(pc_sp.r, pc_sp.g, pc_sp.b, 0.85 * blink))
+			draw_string(font, Vector2(psx - 6.0, psy - 13.0), "!", HORIZONTAL_ALIGNMENT_CENTER, 12, 9, Color(1.0, 0.96, 0.62, 0.75 + 0.25 * blink))
+
 	var h_key := _hero_anim_key()
+	if phase == "last_stand":
+		h_key = "victory_0" if last_stand_t >= 0.72 and int(last_stand_t * 8.0) % 2 == 0 else ("victory_1" if last_stand_t >= 0.72 else "ko")
+		# Golden sky light column & radial halo around hero
+		var lp: float = clampf(last_stand_t / 0.72, 0.0, 1.0)
+		var out_a: float = clampf((2.45 - last_stand_t) / 0.85, 0.0, 1.0)
+		draw_rect(Rect2(0, 0, W, H), Color(0.06, 0.03, 0.0, 0.42 * out_a))
+		var beam_w: float = (18.0 + lp * 44.0) * (0.85 + 0.15 * sin(last_stand_t * 16.0))
+		draw_rect(Rect2(px - beam_w * 0.5, 0.0, beam_w, py + 24.0), Color(1.0, 0.88, 0.34, 0.36 * out_a))
+		draw_rect(Rect2(px - beam_w * 0.24, 0.0, beam_w * 0.48, py + 24.0), Color(1.0, 0.98, 0.82, 0.52 * out_a))
+		draw_circle(Vector2(px, py - 4.0), 26.0 + lp * 22.0, Color(1.0, 0.86, 0.24, 0.28 * out_a))
+		# Holy Orange descending from the Rift sky!
+		var oy: float = lerpf(-38.0, py - 34.0, 1.0 - pow(1.0 - lp, 3.0))
+		if last_stand_t > 1.50:
+			oy -= pow((last_stand_t - 1.50) / 0.95, 2.0) * 140.0
+		draw_circle(Vector2(px, oy), 20.0 + sin(last_stand_t * 14.0) * 3.0, Color(1.0, 0.78, 0.16, 0.52 * out_a))
+		draw_circle(Vector2(px, oy), 13.0, Color(1.0, 0.96, 0.72, 0.65 * out_a))
+		if orange_tex != null:
+			_draw_spr(orange_tex, Vector2(px, oy), false, 0.62, Color(1.15, 1.05, 0.92, out_a))
+		else:
+			draw_circle(Vector2(px, oy), 11.0, Color(1.0, 0.58, 0.08, out_a))
+		draw_arc(Vector2(px, oy), 18.0 + sin(last_stand_t * 10.0) * 2.0, 0.0, TAU, 24, Color(1.0, 0.96, 0.52, 0.88 * out_a), 2.0)
+
 	if hero_tex.has(h_key):
-		var blink_a := 0.42 if (invuln > 0.0 and int(t * 20.0) % 2 == 0) else 1.0
+		var blink_a := 0.42 if (invuln > 0.0 and phase == "fight" and int(t * 20.0) % 2 == 0) else 1.0
+		if last_stand_active and invuln > 0.0:
+			draw_circle(Vector2(px, py), 20.0 + sin(t * 14.0) * 2.5, Color(1.0, 0.88, 0.25, 0.34))
+			draw_arc(Vector2(px, py), 18.0, 0.0, TAU, 20, Color(1.0, 0.96, 0.62, 0.78), 1.8)
 		if dash_t > 0.0:
 			draw_circle(Vector2(px, py), 18.0, Color(0.45, 0.96, 1.0, 0.38))
 		if kick_t > 0.0:
@@ -1825,7 +2031,14 @@ func _draw() -> void:
 	if phase == "fight":
 		_draw_low_hp_fx(font)
 		_draw_hud(font)
+		if wave_delay_t > 0.0:
+			draw_string(font, Vector2(0, 62), "ВОЛНА %d ЧЕРЕЗ %.1fс" % [pending_wave, wave_delay_t], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.92, 0.48, 0.95))
 		_draw_endless_btn(font)
+	elif phase == "last_stand":
+		var txt_ls: String = "ПОСЛЕДНИЙ СТЕНД!" if last_stand_t >= 0.72 else "СВЯТОЙ АПЕЛЬСИН..."
+		draw_string(font, Vector2(0, 52), txt_ls, HORIZONTAL_ALIGNMENT_CENTER, W, 16, Color(1.0, 0.90, 0.32))
+		if last_stand_t >= 0.72:
+			draw_string(font, Vector2(0, 72), "HP ВОССТАНОВЛЕНО  •  НЕУЯЗВИМОСТЬ 3с", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.98, 0.80))
 	elif phase == "cutscene":
 		_draw_cutscene(font)
 		_draw_endless_btn(font)
@@ -1961,16 +2174,17 @@ func _draw_rift_arena() -> void:
 		draw_rect(Rect2(st["x"] + 1.0, st["y"] - 0.8, maxf(2.0, float(st["w"]) - 2.0), 1.4), Color(1.0, 0.96, 0.52, 0.72 * sa))
 
 	# Flying / settled yellow overkill chunks & limbs (rotated!)
+	var gzs: float = _view_scale * cam_zoom
 	for g in gibs:
-		var ga := clampf(float(g["life"]) / 3.0, 0.0, 1.0)
+		var ga: float = clampf(float(g["life"]) / 3.0, 0.0, 1.0)
 		var gc: Color = g["col"]
-		var gw: float = g["w"]
-		var gh: float = g["h"]
-		draw_set_transform(_cur_off + Vector2(g["x"], g["y"]) * _view_scale, float(g["rot"]), Vector2(_view_scale, _view_scale))
+		var gw: float = float(g["w"])
+		var gh: float = float(g["h"])
+		draw_set_transform(_cur_off + Vector2(float(g["x"]), float(g["y"])) * gzs, float(g["rot"]), Vector2(gzs, gzs))
 		draw_rect(Rect2(-gw * 0.5 - 0.6, -gh * 0.5 - 0.6, gw + 1.2, gh + 1.2), Color(0.24, 0.14, 0.0, 0.72 * ga))
 		draw_rect(Rect2(-gw * 0.5, -gh * 0.5, gw, gh), Color(gc.r, gc.g, gc.b, ga))
 		draw_rect(Rect2(-gw * 0.5, -gh * 0.5, gw, maxf(1.0, gh * 0.32)), Color(1.0, 0.98, 0.68, 0.65 * ga))
-	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
+	draw_set_transform(_cur_off, 0.0, Vector2(gzs, gzs))
 
 
 func _draw_low_hp_fx(font: Font) -> void:
