@@ -1,10 +1,14 @@
 [gd_scene load_steps=2 format=3 uid="uid://c4ehly8pbulfu"]
 
-[ext_resource type="Texture2D" uid="uid://davla46d5tp14" path="res://Bacground/jyngli.png" id="1_2kbeh"]
+[ext_resource type="Texture2D" uid="uid://davla46d5tp14" path="res://Bacground/jyngli.png" id="1_jy"]
 
 [node name="ParallaxBackground" type="ParallaxBackground"]
 
-[node name="Jyngli" type="Sprite2D" parent="."]
+[node name="Far" type="ParallaxLayer" parent="."]
+motion_scale = Vector2(0.45, 0.25)
+motion_mirroring = Vector2(1153, 0)
+
+[node name="Jyngli" type="Sprite2D" parent="Far"]
 position = Vector2(577, 325)
 scale = Vector2(0.600521, 0.601852)
-texture = ExtResource("1_2kbeh")
+texture = ExtResource("1_jy")

@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/moving_platform.gd" id="1_mp"]
+
+[sub_resource type="RectangleShape2D" id="mp_shape"]
+size = Vector2(48, 12)
+
+[node name="MovingPlatform" type="AnimatableBody2D"]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_mp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("mp_shape")

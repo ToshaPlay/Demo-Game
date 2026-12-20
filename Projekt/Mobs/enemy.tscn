@@ -1,46 +1,47 @@
-[gd_scene load_steps=15 format=3 uid="uid://cpbdga1jo7npw"]
+[gd_scene load_steps=14 format=3 uid="uid://cpbdga1jo7npw"]
 
 [ext_resource type="Texture2D" uid="uid://cbx2fdyhxvc2h" path="res://Mobs/Infernax.png" id="1_4qhsd"]
 [ext_resource type="Script" path="res://Mobs/enemy.gd" id="1_w5spq"]
 [ext_resource type="Texture2D" uid="uid://7v3sqcre0d40" path="res://Mobs/Infernax run.png" id="2_logcc"]
 [ext_resource type="Texture2D" uid="uid://ie3u0jk3pvg3" path="res://Mobs/Infernax_dead.png" id="3_h7run"]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_6tc5f"]
-radius = 146.168
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_body"]
+radius = 11.0
+height = 30.0
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_t0ht5"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_idle"]
 atlas = ExtResource("1_4qhsd")
 region = Rect2(0, 0, 24, 44)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_tggf4"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_r0"]
 atlas = ExtResource("2_logcc")
 region = Rect2(0, 0, 25, 34)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_llfyt"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_r1"]
 atlas = ExtResource("2_logcc")
 region = Rect2(0, 34, 25, 34)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_7w1wd"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_r2"]
 atlas = ExtResource("2_logcc")
 region = Rect2(0, 68, 25, 34)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_tbaj2"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_r3"]
 atlas = ExtResource("2_logcc")
 region = Rect2(0, 102, 25, 34)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_h1nr2"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_d0"]
 atlas = ExtResource("3_h7run")
 region = Rect2(0, 0, 25, 32)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_xhx1a"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_d1"]
 atlas = ExtResource("3_h7run")
 region = Rect2(26, 0, 26, 32)
 
-[sub_resource type="SpriteFrames" id="SpriteFrames_ifnyh"]
+[sub_resource type="SpriteFrames" id="SpriteFrames_enemy"]
 animations = [{
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_t0ht5")
+"texture": SubResource("AtlasTexture_idle")
 }],
 "loop": true,
 "name": &"Idle",
@@ -48,53 +49,64 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_tggf4")
+"texture": SubResource("AtlasTexture_r0")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_llfyt")
+"texture": SubResource("AtlasTexture_r1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_7w1wd")
+"texture": SubResource("AtlasTexture_r2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_tbaj2")
+"texture": SubResource("AtlasTexture_r3")
 }],
 "loop": true,
 "name": &"Run",
-"speed": 5.0
+"speed": 8.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_h1nr2")
+"texture": SubResource("AtlasTexture_d0")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_xhx1a")
+"texture": SubResource("AtlasTexture_d1")
 }],
-"loop": true,
+"loop": false,
 "name": &"dead",
-"speed": 5.0
+"speed": 8.0
 }]
 
-[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_cmp8g"]
-radius = 13.0
-
 [node name="Enemy" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
 script = ExtResource("1_w5spq")
 
-[node name="Detector" type="Area2D" parent="."]
-
-[node name="CollisionShape2D2" type="CollisionShape2D" parent="Detector"]
-shape = SubResource("CircleShape2D_6tc5f")
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, 2)
+shape = SubResource("CapsuleShape2D_body")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
-position = Vector2(0, -1)
-scale = Vector2(1, 0.900932)
-sprite_frames = SubResource("SpriteFrames_ifnyh")
-animation = &"Run"
+position = Vector2(0, -5)
+sprite_frames = SubResource("SpriteFrames_enemy")
+animation = &"Idle"
+autoplay = "Idle"
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-position = Vector2(0, 3)
-shape = SubResource("CapsuleShape2D_cmp8g")
+[node name="WallL" type="RayCast2D" parent="."]
+position = Vector2(-4, 0)
+target_position = Vector2(-14, 0)
+enabled = true
 
-[connection signal="body_entered" from="Detector" to="." method="_on_detector_body_entered"]
-[connection signal="body_exited" from="Detector" to="." method="_on_detector_body_exited"]
+[node name="WallR" type="RayCast2D" parent="."]
+position = Vector2(4, 0)
+target_position = Vector2(14, 0)
+enabled = true
+
+[node name="LedgeL" type="RayCast2D" parent="."]
+position = Vector2(-7, 2)
+target_position = Vector2(0, 22)
+enabled = true
+
+[node name="LedgeR" type="RayCast2D" parent="."]
+position = Vector2(7, 2)
+target_position = Vector2(0, 22)
+enabled = true
