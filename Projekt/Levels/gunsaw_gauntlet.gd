@@ -52,6 +52,114 @@ const GLORY_KILLS := {
 
 const ENDLESS_BTN_RECT := Rect2(442, 6, 126, 20)
 
+const BATTLE_LINES := {
+	"experiment": {
+		"spawn": ["Опять меня первого...", "Кто-нибудь видел план?", "Ладно, только без паники."],
+		"attack": ["Не двигайся!", "Попади хоть раз!", "Пиу-пиу!"],
+		"dodge": ["ОЙ, МИМО!", "Едва не задел!", "Не так быстро!"],
+		"hurt": ["Ай! Медик!", "Эй, больно же!", "Моя броня..."],
+		"death": ["Я... не готов...", "Кто закрыл выход..."],
+	},
+	"albino": {
+		"spawn": ["Дистанция проверена.", "Глаза открыты. Цель вижу.", "Ветер в норме."],
+		"attack": ["Вычислено.", "Упреждение взято.", "Замри."],
+		"dodge": ["Корректирую позицию.", "Предсказуемый бросок.", "Смещение."],
+		"hurt": ["Калибровка сбита.", "Хм. Быстрый.", "Трещина в оптике."],
+		"death": ["Сигнал потерян...", "Точный выстрел..."],
+	},
+	"orange": {
+		"spawn": ["ПАРНИ, Я НА БАЗЕ!", "Держи мою пушку!", "Ща будет жарко!"],
+		"attack": ["ПОЛУЧАЙ ЗАЛП!", "БУМ, ПРИЯТЕЛЬ!", "НЕ ТВОЙ ДЕНЬ!"],
+		"dodge": ["ОГО, ШУСТРЫЙ!", "Мимо тяжёлого!", "Эй, полегче!"],
+		"hurt": ["ЩЕКОТНО!", "ХЕ, НЕПЛОХО!", "ОХ, В ЗУБЫ!"],
+		"death": ["ХОРОШИЙ... БОЙ...", "Апельсин... победил..."],
+	},
+	"milky": {
+		"spawn": ["Протокол 03 активен.", "Сканирование цели.", "Юнит готов к зачистке."],
+		"attack": ["Очередь: три.", "Траектория зафиксирована.", "Устранение."],
+		"dodge": ["Уклонение 94%.", "Прыжок зарегистрирован.", "Манёвр."],
+		"hurt": ["Урон зафиксирован.", "Система стабильна.", "Внимание: перегрев."],
+		"death": ["Отключение...", "Протокол провален..."],
+	},
+	"leapy": {
+		"spawn": ["СВЕТ! КАМЕРА! МОТОР!", "Кто заказывал прыжок?", "Зал, аплодисменты!"],
+		"attack": ["СЮРПРИЗ СВЕРХУ!", "ЛОВИ КАДР!", "ДЛЯ ОБЛОЖКИ!"],
+		"dodge": ["ОП-ПА, НЕ ПОЙМАЛ!", "Прыг-скок!", "Мимо сцены!"],
+		"hurt": ["ВЫРЕЖЬТЕ ЭТО!", "АЙ, ГРИМ!", "Плохой дубль!"],
+		"death": ["Камеры... сняли?..", "Занавес..."],
+	},
+	"chompy": {
+		"spawn": ["КУСЬ-КУСЬ!", "Плюх! Я пришёл играть!", "Кто хочет обнимашек?"],
+		"attack": ["БУЛЬК!", "ВОЛНА НАКРЫВАЕТ!", "ЧАВ-ЧАВ!"],
+		"dodge": ["УПЛЫЛ!", "Почти поймал!", "Буль-буль, мимо!"],
+		"hurt": ["ОЙ, НЕ НАДО!", "Жжётся!", "Я же добрый!"],
+		"death": ["Невесело...", "Утонул..."],
+	},
+	"roza": {
+		"spawn": ["Стало прохладнее.", "Лёд запомнит твои шаги.", "Не задерживай дыхание."],
+		"attack": ["Замёрзни.", "Ниже нуля.", "Холодный расчёт."],
+		"dodge": ["Слишком горячо.", "Пустое движение.", "Скольжение."],
+		"hurt": ["Иней треснул...", "Тёплый удар.", "Интересно."],
+		"death": ["Я... растаяла...", "Снег... укроет..."],
+	},
+	"voyager": {
+		"spawn": ["Я уже здесь... за спиной.", "Ты слышишь тени?", "Добыча вошла в туман."],
+		"attack": ["Из темноты.", "Обернись.", "Поздно."],
+		"dodge": ["Мимо пустоты.", "Ты бил в тень.", "Сквозь пальцы."],
+		"hurt": ["Кровь? Редкость...", "Резкий выпад.", "Неплохо, добыча."],
+		"death": ["Растворяюсь...", "Тьма... зовёт..."],
+	},
+	"baron": {
+		"spawn": ["Чти силу Разлома!", "Рыцарь-Капитан падёт следом!", "Встань перед Королём!"],
+		"attack": ["КОРОЛЕВСКИЙ ВЕЕР!", "ПОКАЖИ ЧЕСТЬ!", "Преклони колено!"],
+		"dodge": ["Тщетная дерзость.", "Смешной выпад!", "Шаг назад."],
+		"hurt": ["Достойный удар!", "Ты смеешь ранить меня?!", "Клянусь короной!"],
+		"death": ["Честь... твоя...", "Трон... свободен..."],
+	},
+	"chik": {
+		"spawn": ["Опять сверхурочные!", "Так, где подписать акт?", "Осторожно, зона пикирования!"],
+		"attack": ["С ДОРОГИ!", "РЕЖУЩЕЕ ПИКЕ!", "НЕ ВСТУПАЙ В СПОР!"],
+		"dodge": ["Фух, мимо крыла!", "Отчёты целы!", "Не подрезай!"],
+		"hurt": ["Эй, мои перья!", "Штраф тебе!", "Инцидент!"],
+		"death": ["Увольняюсь...", "Пора в отпуск..."],
+	},
+	"crystal": {
+		"spawn": ["Привееет~ ща поболтаем :3", "Ух, какая игрушка!", "Кто хочет полетать?"],
+		"attack": ["ХВАТАЮ!", "ИДИ СЮДА!", "ШМЯК ЯЗЫКОМ!"],
+		"dodge": ["ХЕ-ХЕ, МИМО!", "Не поймал! :33", "Вуууш!"],
+		"hurt": ["АЙ, ПРИКУСИЛА!", "Фу, нечестно!", "Эй!"],
+		"death": ["Сложилась... сама...", "Ой-ёй..."],
+	},
+	"velvet": {
+		"spawn": ["Сладкий гость в паутине~", "Детишки, обед пришёл!", "Тише, не дёргайся~"],
+		"attack": ["В КОКОН!", "Шёлковая петля~", "Повиси немного."],
+		"dodge": ["Какой резкий мальчик~", "Не порвёшь нить!", "Хи-хи, мимо."],
+		"hurt": ["Не тронь шёлк!", "Ты грубый...", "Ух, цапнул!"],
+		"death": ["Нить... оборвалась...", "Детишки... простите..."],
+	},
+	"icke": {
+		"spawn": ["ОТОЙДИТЕ, ОН МОЙ!", "Готовь ноги, герой!", "Я здесь самый быстрый!"],
+		"attack": ["БЫСТРЕЕ! СИЛЬНЕЕ!", "ПОЛУЧАЙ В КОЛЕНО!", "НЕ УЙДЁШЬ!"],
+		"dodge": ["СЛИШКОМ МЕДЛЕННО!", "ДАЖЕ НЕ РЯДОМ!", "ХА, ПРЫГАЙ ВЫШЕ!"],
+		"hurt": ["АРГХ! Я ТЕБЯ ПОРВУ!", "НЕ СМЕЙ!", "ТЕПЕРЬ Я ЗОЛ!"],
+		"death": ["Нет... я лучше...", "Как... так..."],
+	},
+	"shelly": {
+		"spawn": ["*стрекот-стрекот*", "*клац-крр* ...кислая добыча", "*шипение*"],
+		"attack": ["*ПЛЕВОК!*", "*БУЛЬ-КРРК*", "КИСЛОТА!"],
+		"dodge": ["*скрр-прыг*", "*щёлк*", "Мимо панциря!"],
+		"hurt": ["*ТРЕСК!*", "Панцирь!", "*шипит злобно*"],
+		"death": ["*кррр... тишина*", "*лопнул*"],
+	},
+	"dune": {
+		"spawn": ["Грррх... свежая добыча...", "Из пещеры не уйти.", "Запах страха..."],
+		"attack": ["РРРАА!", "КОГТИ!", "СХВАТИТЬ!"],
+		"dodge": ["Хрр... мимо.", "Охотник быстр.", "Прыжок!"],
+		"hurt": ["ГРРР! БОЛЬНО!", "ТЫ ПОЖАЛЕЕШЬ!", "ШКУРА!"],
+		"death": ["В... тень... пещеры...", "Хорошая... охота..."],
+	},
+}
+
 var hero_tex := {}
 var gs_tex := {}
 var gk_scene_tex := {}
@@ -114,6 +222,7 @@ var rings: Array = []
 var flashes: Array = []
 var bolts: Array = []
 var embers: Array = []
+var speech_bubbles: Array = []
 var bolt_cd := 1.2
 var after_cd := 0.0
 
@@ -162,6 +271,7 @@ func _load_textures() -> void:
 		"idle_0", "idle_1",
 		"run_0", "run_1", "run_2", "run_3",
 		"jump_0", "fall_0", "crouch",
+		"double_jump_0", "double_jump_1", "double_jump_2", "double_jump_3",
 		"dropkick_0", "hurt", "ko",
 		"victory_0", "victory_1",
 	]
@@ -457,6 +567,7 @@ func _start_fight() -> void:
 	rings.clear()
 	flashes.clear()
 	bolts.clear()
+	speech_bubbles.clear()
 	flash_a = 0.85
 	flash_col = Color(1.0, 0.25, 0.35)
 	_spawn_rift_bolt()
@@ -557,7 +668,13 @@ func _spawn_wave(wnum: int) -> void:
 			"tongue_t": 0.0,
 			"tongue_len": 0.0,
 			"rage": false,
+			"jump_cd": rng.randf_range(0.6, 1.8),
+			"dodge_cd": rng.randf_range(0.8, 2.2),
+			"drop_t": 0.0,
+			"say_cd": rng.randf_range(1.2, 3.0),
 		})
+		if i == 0 or (n >= 4 and i == n - 1):
+			_enemy_say(enemies[enemies.size() - 1], "spawn", true)
 		_spawn_ring(Vector2(sx, sy), sp["color"], 36.0, 175.0, 2.5)
 		_spawn_particles(Vector2(sx, sy), 10, sp["color"], 35.0, 130.0, 110.0, 0.42, 2.4)
 
@@ -709,6 +826,14 @@ func _update_vfx(dt: float) -> void:
 			alive_b.append(bl)
 	bolts = alive_b
 
+	var alive_sb: Array = []
+	for sb in speech_bubbles:
+		sb["life"] -= dt
+		sb["y"] = float(sb["y"]) - 8.0 * dt
+		if sb["life"] > 0.0:
+			alive_sb.append(sb)
+	speech_bubbles = alive_sb
+
 
 func _update_hero(dt: float) -> void:
 	var spd := 228.0
@@ -790,10 +915,57 @@ func _update_hero(dt: float) -> void:
 			jumps_left = 1
 
 
+func _enemy_say(e: Dictionary, kind: String, force: bool = false) -> void:
+	if not force and (float(e.get("say_cd", 0.0)) > 0.0 or speech_bubbles.size() >= 3):
+		return
+	var sid: String = e["id"]
+	var pack: Dictionary = BATTLE_LINES.get(sid, {})
+	var arr: Array = pack.get(kind, [])
+	if arr.is_empty():
+		return
+	var txt: String = arr[rng.randi() % arr.size()]
+	e["say_cd"] = rng.randf_range(3.2, 5.8)
+	if speech_bubbles.size() >= 3:
+		speech_bubbles.pop_front()
+	speech_bubbles.append({
+		"x": float(e["x"]),
+		"y": float(e["y"]) - 30.0,
+		"txt": txt,
+		"col": e["sp"]["color"],
+		"life": 1.95 if kind == "death" else 1.75,
+		"max": 1.95 if kind == "death" else 1.75,
+		"id": sid,
+	})
+
+
+func _lead_target(e: Dictionary, proj_spd: float) -> Vector2:
+	var sid: String = e["id"]
+	var epos := Vector2(float(e["x"]), float(e["y"]))
+	var hpos := Vector2(px, py)
+	var dist := epos.distance_to(hpos)
+	var lead_k := 0.48
+	if sid == "albino":
+		lead_k = 0.88
+	elif sid in ["milky", "baron", "roza"]:
+		lead_k = 0.68
+	elif sid in ["experiment", "leapy", "chik", "velvet"]:
+		lead_k = 0.54
+	var lt := clampf(dist / maxf(80.0, proj_spd), 0.0, 0.58) * lead_k
+	var pred := Vector2(clampf(px + vx * lt, 24.0, W - 24.0), clampf(py + vy * lt * 0.52, 42.0, FLOOR_Y - 12.0))
+	var d := (pred - epos).normalized()
+	if d.length() < 0.1:
+		return Vector2(float(e["dir"]), 0.0)
+	return d
+
+
 func _update_enemies(dt: float) -> void:
 	var alive_list: Array = []
 	for e in enemies:
-		e["flash"] = maxf(0.0, e["flash"] - dt)
+		e["flash"] = maxf(0.0, float(e["flash"]) - dt)
+		e["jump_cd"] = maxf(0.0, float(e.get("jump_cd", 0.0)) - dt)
+		e["dodge_cd"] = maxf(0.0, float(e.get("dodge_cd", 0.0)) - dt)
+		e["drop_t"] = maxf(0.0, float(e.get("drop_t", 0.0)) - dt)
+		e["say_cd"] = maxf(0.0, float(e.get("say_cd", 0.0)) - dt)
 		if e["dead"]:
 			e["dead_t"] += dt
 			e["vy"] += GRAVITY * dt
@@ -805,9 +977,13 @@ func _update_enemies(dt: float) -> void:
 		var sid: String = e["id"]
 		var sp: Dictionary = e["sp"]
 		var sm: float = e["spd_mult"]
-		var dx: float = px - float(e["x"])
-		var dist := absf(dx)
-		e["dir"] = 1.0 if dx >= 0.0 else -1.0
+		var ex: float = float(e["x"])
+		var ey: float = float(e["y"])
+		# Slightly predict where hero is heading for movement positioning!
+		var pred_px := clampf(px + vx * 0.24, 24.0, W - 24.0)
+		var dx: float = pred_px - ex
+		var dist := absf(px - ex)
+		e["dir"] = 1.0 if (px - ex) >= 0.0 else -1.0
 
 		if e["st_t"] > 0.0:
 			e["st_t"] -= dt
@@ -815,32 +991,84 @@ func _update_enemies(dt: float) -> void:
 				e["state"] = "move"
 
 		var move_s: float = float(sp["speed"]) * sm * (1.55 if e["rage"] else 1.0)
-		var pref: float = 165.0 if sid in ["orange", "albino", "baron", "shelly", "velvet"] else 86.0
+		var pref: float = 175.0 if sid in ["orange", "albino", "baron", "shelly", "velvet", "roza"] else 82.0
 		if e["state"] == "move":
-			if dist > pref + 22.0:
-				e["vx"] = float(e["dir"]) * move_s
-			elif dist < pref - 24.0:
-				e["vx"] = -float(e["dir"]) * move_s * 0.65
+			var target_vx := 0.0
+			if absf(dx) > pref + 22.0:
+				target_vx = (1.0 if dx >= 0.0 else -1.0) * move_s
+			elif absf(dx) < pref - 24.0:
+				target_vx = (-1.0 if dx >= 0.0 else 1.0) * move_s * 0.72
 			else:
-				e["vx"] = 0.0
-			e["x"] = clampf(float(e["x"]) + float(e["vx"]) * dt, 24.0, W - 24.0)
+				# Gentle flanking strafe so fights feel alive!
+				target_vx = sin(t * 2.2 + ex * 0.03) * move_s * 0.45
+			e["vx"] = lerpf(float(e["vx"]), target_vx, minf(1.0, dt * 8.5))
+			e["x"] = clampf(ex + float(e["vx"]) * dt, 24.0, W - 24.0)
 
 		var gm: float = 0.48 if (sp["trait"] == "glide" and float(e["vy"]) > 0.0) else 1.0
 		e["vy"] = float(e["vy"]) + GRAVITY * gm * dt
-		var prev_ey: float = e["y"]
-		e["y"] = float(e["y"]) + float(e["vy"]) * dt
+		var prev_ey: float = ey
+		e["y"] = ey + float(e["vy"]) * dt
 		var grounded := false
-		if e["vy"] >= 0.0:
+		if float(e["vy"]) >= 0.0 and float(e["drop_t"]) <= 0.0:
 			for pl in PLATS:
-				if e["x"] >= pl.position.x - 4.0 and e["x"] <= pl.end.x + 4.0 and prev_ey + 14.0 <= pl.position.y + 8.0 and e["y"] + 14.0 >= pl.position.y:
+				if float(e["x"]) >= pl.position.x - 4.0 and float(e["x"]) <= pl.end.x + 4.0 and prev_ey + 14.0 <= pl.position.y + 8.0 and float(e["y"]) + 14.0 >= pl.position.y:
 					e["y"] = pl.position.y - 14.0
 					e["vy"] = 0.0
 					grounded = true
 					break
-		if e["y"] + 14.0 >= FLOOR_Y:
+		if float(e["y"]) + 14.0 >= FLOOR_Y:
 			e["y"] = FLOOR_Y - 14.0
 			e["vy"] = 0.0
 			grounded = true
+
+		# Bonus physical AI: tactical jump onto platforms, drop down, & dodge hero dropkick/parry!
+		if grounded:
+			# 1. Dodge incoming hero dropkick/dash or nearby parried projectile!
+			var threat := false
+			if (kick_t > 0.0 or dash_t > 0.0) and dist < 86.0 and absf(py - float(e["y"])) < 46.0:
+				var toward := (float(e["x"]) - px) * (kick_dir if kick_t > 0.0 else dash_dir)
+				if toward > 0.0:
+					threat = true
+			if not threat:
+				for pr in projs:
+					if pr["parried"] and Vector2(float(pr["x"]) - float(e["x"]), float(pr["y"]) - float(e["y"])).length() < 68.0:
+						threat = true
+						break
+			if threat and float(e["dodge_cd"]) <= 0.0 and sp["trait"] != "tank" and sp["trait"] != "armor":
+				var away := 1.0 if float(e["x"]) >= px else -1.0
+				e["vy"] = -275.0
+				e["vx"] = away * 165.0
+				e["dodge_cd"] = rng.randf_range(2.6, 4.2)
+				e["jump_cd"] = 1.0
+				_spawn_particles(Vector2(e["x"], float(e["y"]) + 12.0), 6, sp["color"], 25.0, 90.0, 180.0, 0.25, 2.0)
+				if rng.randf() < 0.55:
+					_enemy_say(e, "dodge")
+			# 2. Smart platform climbing / dropping!
+			elif float(e["jump_cd"]) <= 0.0:
+				var is_sniper := sid in ["albino", "roza", "velvet", "shelly", "baron"]
+				if py < float(e["y"]) - 42.0 or (is_sniper and float(e["y"]) > FLOOR_Y - 24.0 and rng.randf() < dt * 0.85):
+					# Jump toward nearest platform above!
+					var best_x := W * 0.5
+					var best_d := 9999.0
+					for pl in PLATS:
+						if pl.position.y < float(e["y"]) - 12.0:
+							var cx_p: float = pl.position.x + pl.size.x * 0.5
+							var dp_x := absf(cx_p - float(e["x"]))
+							if dp_x < best_d:
+								best_d = dp_x
+								best_x = cx_p
+					if best_d < 220.0:
+						e["vy"] = rng.randf_range(-345.0, -395.0)
+						e["vx"] = clampf((best_x - float(e["x"])) * 2.2, -160.0, 160.0)
+						e["jump_cd"] = rng.randf_range(1.6, 3.0)
+						_spawn_particles(Vector2(e["x"], float(e["y"]) + 12.0), 5, Color(0.75, 0.82, 1.0), 20.0, 75.0, 160.0, 0.24, 1.8)
+				elif py > float(e["y"]) + 42.0 and float(e["y"]) < FLOOR_Y - 24.0:
+					e["drop_t"] = 0.26
+					e["jump_cd"] = 1.4
+				elif rng.randf() < dt * 0.28:
+					# Occasional agile combat hop!
+					e["vy"] = rng.randf_range(-240.0, -310.0)
+					e["jump_cd"] = rng.randf_range(2.2, 4.0)
 
 		if e["tongue_t"] > 0.0:
 			e["tongue_t"] -= dt
@@ -903,12 +1131,13 @@ func _fire_enemy(e: Dictionary) -> void:
 	var sid: String = e["id"]
 	var sp: Dictionary = e["sp"]
 	var pmult: float = 1.0 + minf(0.45, float(wave_num - 1) * 0.02)
-	var d := Vector2(px - float(e["x"]), py - float(e["y"])).normalized()
-	if d.length() < 0.1:
-		d = Vector2(float(e["dir"]), 0.0)
+	var base_spd: float = 265.0 if sid == "albino" else (148.0 if sid == "orange" else (155.0 if sid == "velvet" else (142.0 if sid == "shelly" else 195.0)))
+	var d := _lead_target(e, base_spd * pmult)
 	var mpos := Vector2(float(e["x"]) + float(e["dir"]) * 12.0, float(e["y"]) - 4.0)
 	_spawn_muzzle(mpos, sp["color"], 16.0 if sid in ["orange", "baron"] else 11.0)
 	_spawn_particles(mpos, 4, Color(1.0, 0.90, 0.55), 30.0, 95.0, 260.0, 0.28, 1.8)
+	if rng.randf() < 0.26:
+		_enemy_say(e, "attack")
 
 	if sid == "baron":
 		for a in [-0.30, -0.15, 0.0, 0.15, 0.30]:
@@ -1046,11 +1275,14 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		score += pts
 		_spawn_ring(epos, e["sp"]["color"], 52.0, 260.0, 4.0)
 		_spawn_particles(epos, 24, e["sp"]["color"], 70.0, 240.0, 210.0, 0.56, 3.0)
+		_enemy_say(e, "death", true)
 		_popup(epos + Vector2(0, -24), "+%d ×%d" % [pts, combo], e["sp"]["color"])
 		AudioManager.play_sfx("stomp", minf(1.55, 0.95 + combo * 0.07))
 		if rng.randf() < 0.72 or hp <= 9:
 			capsules.append({"x": e["x"], "y": e["y"] - 10.0, "vy": -160.0, "life": 9.5})
 	else:
+		if rng.randf() < 0.55:
+			_enemy_say(e, "hurt")
 		AudioManager.play_sfx("stomp", 1.25)
 		_popup(epos + Vector2(0, -24), "-%d" % dmg, Color(1.0, 0.95, 0.55))
 
@@ -1095,6 +1327,8 @@ func _hero_anim_key() -> String:
 	if kick_t > 0.0:
 		return "dropkick_0"
 	if not on_ground:
+		if jumps_left == 0:
+			return "double_jump_%d" % (int(t * 16.0) % 4)
 		return "jump_0" if vy < 0.0 else "fall_0"
 	if absf(vx) > 8.0:
 		return "run_%d" % (int(t * 11.0) % 4)
@@ -1216,6 +1450,19 @@ func _draw() -> void:
 	for pp in popups:
 		var pc3: Color = pp["col"]
 		draw_string(font, Vector2(pp["x"] - 22, pp["y"]), pp["txt"], HORIZONTAL_ALIGNMENT_CENTER, 48, 8, Color(pc3.r, pc3.g, pc3.b, clampf(pp["life"], 0.0, 1.0)))
+
+	# Enemy combat speech bubbles!
+	for sb in speech_bubbles:
+		var sba := clampf(float(sb["life"]) / maxf(0.3, float(sb["max"])), 0.0, 1.0)
+		var txt_s: String = sb["txt"]
+		var bw := clampf(float(txt_s.length()) * 4.7 + 12.0, 48.0, 156.0)
+		var bh := 15.0
+		var bx := clampf(float(sb["x"]) - bw * 0.5, 6.0, W - bw - 6.0)
+		var by := clampf(float(sb["y"]) - bh, 26.0, FLOOR_Y - 38.0)
+		var sbc: Color = sb["col"]
+		draw_rect(Rect2(bx, by, bw, bh), Color(0.06, 0.04, 0.12, 0.90 * sba))
+		draw_rect(Rect2(bx, by, bw, bh), Color(sbc.r, sbc.g, sbc.b, 0.95 * sba), false, 1.2)
+		draw_string(font, Vector2(bx + 2.0, by + 10.5), txt_s, HORIZONTAL_ALIGNMENT_CENTER, int(bw) - 4, 7, Color(1.0, 1.0, 1.0, sba))
 
 	_cur_off = _view_off
 	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
@@ -1374,22 +1621,16 @@ func _draw_glory_kill(font: Font) -> void:
 	draw_rect(Rect2(0, 0, W, 38), Color.BLACK)
 	draw_rect(Rect2(0, H - 56, W, 56), Color.BLACK)
 
-	# Climax brief comic poster flash (1.85s..2.22s) so BOTH animation + composite art shine!
-	if gt >= 1.85 and gt < 2.22:
-		var sc_tex: Texture2D = gk_scene_tex.get(gk_species, null)
-		if sc_tex != null:
-			var cp := clampf((gt - 1.85) / 0.37, 0.0, 1.0)
-			var punch := lerpf(1.22, 1.0, minf(1.0, cp * 2.5))
-			var dw := 346.0 * punch
-			var dh := 211.0 * punch
-			var jx := sin(gt * 60.0) * 5.0 * (1.0 - cp)
-			var jy := cos(gt * 52.0) * 3.5 * (1.0 - cp)
-			var dest := Rect2(W * 0.5 - dw * 0.5 + jx, H * 0.5 - 9.0 - dh * 0.5 + jy, dw, dh)
-			draw_rect(dest.grow(5.0), col)
-			draw_texture_rect(sc_tex, dest, false)
-		draw_string(font, Vector2(0, 26), "GLORY KILL  —  %s" % gkd["name"], HORIZONTAL_ALIGNMENT_CENTER, W, 13, col)
-		draw_string(font, Vector2(0, H - 28), "%s: \"%s\"" % [gk_species.to_upper(), gkd["line"]], HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color.WHITE)
-		return
+	# Seamless climax impact pulse directly inside the live duel (NO jarring icon card pop-up!)
+	var in_climax := (gt >= 1.75 and gt < 2.24)
+	if in_climax:
+		var cp := clampf((gt - 1.75) / 0.49, 0.0, 1.0)
+		var pulse_r := 32.0 + cp * 185.0
+		draw_arc(Vector2(W * 0.5, 152.0), pulse_r, 0.0, TAU, 36, Color(col.r, col.g, col.b, (1.0 - cp) * 0.92), 5.0)
+		draw_arc(Vector2(W * 0.5, 152.0), maxf(4.0, pulse_r - 22.0), 0.0, TAU, 32, Color(1.0, 1.0, 1.0, (1.0 - cp) * 0.72), 2.5)
+		var climax_zoom := 1.0 + sin(cp * PI) * 0.14
+		sc_a = 2.6 * climax_zoom
+		sc_h = 2.4 * climax_zoom
 
 	# Base animated choreography state for Attacker & Hero
 	var ax := 175.0
@@ -1409,7 +1650,7 @@ func _draw_glory_kill(font: Font) -> void:
 	var react_icon := ""
 
 	var p_in := clampf(gt / 0.65, 0.0, 1.0)
-	var p_act := clampf((gt - 0.65) / 1.20, 0.0, 1.0)
+	var p_act := clampf((gt - 0.65) / 1.55, 0.0, 1.0)
 	var p_post := clampf((gt - 2.22) / 1.55, 0.0, 1.0)
 	var is_post := gt >= 2.22
 

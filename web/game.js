@@ -422,7 +422,7 @@
     "gunsaw_crystal", "gunsaw_velvet", "gunsaw_icke", "gunsaw_shelly", "gunsaw_dune",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
       .flatMap((id) => ["idle","alert","move","attack","death"].map((st) => `gunsaw_${id}_${st}`)),
-    ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","dropkick_0","hurt","ko","victory_0","victory_1"].map((k) => `gg_hero_${k}`),
+    ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","ko","victory_0","victory_1"].map((k) => `gg_hero_${k}`),
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
     "hero_land", "hero_skid", "hero_crouch", "hero_dash_0", "hero_dash_1",
     "hero_hurt", "hero_grabbed", "hero_victory_0", "hero_victory_1", "hero_ko", "hero_icon",
@@ -6165,6 +6165,61 @@
       { label: "14 Shelly", fps: 1.6, frames: ["gunsaw_shelly_idle","gunsaw_shelly_alert","gunsaw_shelly_move","gunsaw_shelly_attack","gunsaw_shelly_death"] },
       { label: "15 Dune", fps: 1.6, frames: ["gunsaw_dune_idle","gunsaw_dune_alert","gunsaw_dune_move","gunsaw_dune_attack","gunsaw_dune_death"] },
     ]},
+    { name: "Герой (Разлом Гансо)", clips: [
+      { label: "gg_idle (2)", fps: 5, frames: ["gg_hero_idle_0","gg_hero_idle_1"] },
+      { label: "gg_run (4)", fps: 12, frames: ["gg_hero_run_0","gg_hero_run_1","gg_hero_run_2","gg_hero_run_3"] },
+      { label: "gg_jump / fall", fps: 4, frames: ["gg_hero_jump_0","gg_hero_fall_0"] },
+      { label: "gg_double_jump (4)", fps: 16, frames: ["gg_hero_double_jump_0","gg_hero_double_jump_1","gg_hero_double_jump_2","gg_hero_double_jump_3"] },
+      { label: "gg_poses", fps: 2, frames: ["gg_hero_crouch","gg_hero_dropkick_0","gg_hero_hurt","gg_hero_ko"] },
+      { label: "gg_victory (2)", fps: 5, frames: ["gg_hero_victory_0","gg_hero_victory_1"] },
+    ]},
+    { name: "Глорикиллы (сцены 15)", clips: [
+      { label: "all 15 scenes", fps: 1, frames: ["gk_scene_experiment","gk_scene_albino","gk_scene_orange","gk_scene_milky","gk_scene_leapy","gk_scene_chompy","gk_scene_roza","gk_scene_voyager","gk_scene_baron","gk_scene_chik","gk_scene_crystal","gk_scene_velvet","gk_scene_icke","gk_scene_shelly","gk_scene_dune"] },
+    ]},
+    { name: "Пчелки: Улей", clips: [
+      { label: "bee_worker (2)", fps: 10, frames: ["bee_worker_0","bee_worker_1"] },
+      { label: "bee_guard (2)", fps: 10, frames: ["bee_guard_0","bee_guard_1"] },
+      { label: "bee_queen (2)", fps: 8, frames: ["bee_queen_0","bee_queen_1"] },
+      { label: "bee_props (5)", fps: 2, frames: ["bee_stinger","bee_honey_glob","bee_jar","bee_hex_plat","bee_bg_cell"] },
+    ]},
+    { name: "Tails.exe (анимации)", clips: [
+      { label: "idle (3)", fps: 6, frames: ["tx_idle_0","tx_idle_1","tx_idle_2"] },
+      { label: "appear (3)", fps: 8, frames: ["tx_appear_0","tx_appear_1","tx_appear_2"] },
+      { label: "chase / jump", fps: 10, frames: ["tx_chase_0","tx_chase_1","tx_jump_0","tx_jump_1"] },
+      { label: "fly (4)", fps: 12, frames: ["tx_fly_0","tx_fly_1","tx_fly_2","tx_fly_3"] },
+      { label: "lunge (4)", fps: 12, frames: ["tx_lunge_0","tx_lunge_1","tx_lunge_2","tx_lunge_3"] },
+      { label: "loop (5)", fps: 12, frames: ["tx_loop_0","tx_loop_1","tx_loop_2","tx_loop_3","tx_loop_4"] },
+      { label: "palm (2)", fps: 6, frames: ["tx_palm_0","tx_palm_1"] },
+      { label: "taunt_a (5)", fps: 8, frames: ["tx_taunt_a_0","tx_taunt_a_1","tx_taunt_a_2","tx_taunt_a_3","tx_taunt_a_4"] },
+      { label: "taunt_b (8)", fps: 10, frames: ["tx_taunt_b_0","tx_taunt_b_1","tx_taunt_b_2","tx_taunt_b_3","tx_taunt_b_4","tx_taunt_b_5","tx_taunt_b_6","tx_taunt_b_7"] },
+      { label: "taunt_c (8)", fps: 10, frames: ["tx_taunt_c_0","tx_taunt_c_1","tx_taunt_c_2","tx_taunt_c_3","tx_taunt_c_4","tx_taunt_c_5","tx_taunt_c_6","tx_taunt_c_7"] },
+      { label: "death (6)", fps: 6, frames: ["tx_death_0","tx_death_1","tx_death_2","tx_death_3","tx_death_4","tx_death_5"] },
+      { label: "phantoms", fps: 2, frames: ["tx_phantom_fade","tx_phantom_grey"] },
+    ]},
+    { name: "Tails.exe (FX и фон)", clips: [
+      { label: "bg / flowers / props", fps: 2, frames: ["tx_bg_blood","tx_flower_0","tx_flower_1","tx_flower_2","tx_flower_3","tx_spikes","tx_tail_proj"] },
+      { label: "beam / slash / orb", fps: 10, frames: ["tx_fx_beam_red_0","tx_fx_beam_red_1","tx_fx_slash_0","tx_fx_slash_1","tx_fx_slash_2","tx_fx_orb_0","tx_fx_orb_1","tx_fx_orb_2"] },
+      { label: "blood & geysers", fps: 8, frames: ["tx_fx_blood_burst_0","tx_fx_blood_burst_1","tx_fx_blood_burst_2","tx_fx_blood_drop_0","tx_fx_blood_drop_1","tx_fx_blood_puddle","tx_fx_geyser_base_0","tx_fx_geyser_base_1","tx_fx_geyser_col_0","tx_fx_geyser_col_1","tx_fx_geyser_col_2"] },
+      { label: "shock / ring / seed", fps: 8, frames: ["tx_fx_shockwave_0","tx_fx_shockwave_1","tx_fx_shockwave_2","tx_fx_ring_blast_0","tx_fx_ring_blast_1","tx_fx_ring_blast_2","tx_fx_seed_0","tx_fx_seed_1","tx_fx_seed_2"] },
+      { label: "vortex / warn / bone / eye", fps: 6, frames: ["tx_fx_vortex_0","tx_fx_vortex_1","tx_fx_warn_col_0","tx_fx_warn_col_1","tx_fx_bone_crack_0","tx_fx_bone_crack_1","tx_fx_eye_flash_0","tx_fx_eye_flash_1"] },
+    ]},
+    { name: "Sonic.exe (доп. и FX)", clips: [
+      { label: "extra frames", fps: 4, frames: ["exe_idle_2","exe_jump_0","exe_jump_1","exe_lunge_2","exe_cloud","exe_title"] },
+      { label: "gold FX", fps: 8, frames: ["exe_fx_arc_gold_0","exe_fx_arc_gold_1","exe_fx_beam_gold_0","exe_fx_beam_gold_1","exe_fx_blast_gold_0","exe_fx_blast_gold_1","exe_fx_blast_gold_2","exe_fx_halo_gold_0","exe_fx_halo_gold_1","exe_fx_spark_gold_0","exe_fx_spark_gold_1"] },
+      { label: "red FX", fps: 8, frames: ["exe_fx_arc_red_0","exe_fx_arc_red_1","exe_fx_blast_red_0","exe_fx_blast_red_1","exe_fx_blast_red_2","exe_fx_slash_0","exe_fx_slash_1","exe_fx_spark_red_0","exe_fx_spark_red_1"] },
+      { label: "aura / sigil / mist", fps: 6, frames: ["exe_fx_aura_laugh_0","exe_fx_aura_laugh_1","exe_fx_sigil_0","exe_fx_sigil_1","exe_fx_reticle_0","exe_fx_reticle_1","exe_fx_mist_0","exe_fx_mist_1","exe_fx_mist_2","exe_fx_ember_0","exe_fx_ember_1","exe_fx_heal_aura","exe_fx_dawn_ring","exe_fx_crater","exe_fx_crack_overlay"] },
+    ]},
+    { name: "Враги и Босс (основные)", clips: [
+      { label: "knight_red", fps: 8, frames: ["knight_red_idle","knight_red_run_0","knight_red_run_1","knight_red_run_2","knight_red_run_3","knight_red_attack","knight_red_dead_0","knight_red_dead_1"] },
+      { label: "knight_axe", fps: 8, frames: ["knight_axe_idle","knight_axe_run_0","knight_axe_run_1","knight_axe_run_2","knight_axe_run_3","knight_axe_dead"] },
+      { label: "boss", fps: 8, frames: ["boss_idle","boss_run_0","boss_run_1","boss_run_2","boss_run_3","boss_windup","boss_charge","boss_dead"] },
+      { label: "bat (2)", fps: 10, frames: ["bat_0","bat_1"] },
+    ]},
+    { name: "Мир / пропы / HUD", clips: [
+      { label: "hud & collectibles", fps: 2, frames: ["orange_coin_0","orange_coin_1","heart_full","heart_empty","star_full","star_empty","key_gold","locked_gate"] },
+      { label: "platforms & traps", fps: 2, frames: ["spring_idle","spring_bounce","checkpoint_off","checkpoint_on_0","checkpoint_on_1","moving_platform","crumble_block","crumble_cracked"] },
+      { label: "hero extras & props", fps: 2, frames: ["hero_icon","hero_crown","hero_dec_head","hero_dec_body","hanging_lamp","orange_tree","goal_orange","portal_glow"] },
+    ]},
   ];
   let stG = 0, stC = 0, stF = 0, stPlaying = true, stZoom = 3, stTimer = null;
 
@@ -7403,6 +7458,45 @@
   };
   let gg = null;
 
+  const GG_BATTLE_LINES = {
+    experiment: { spawn: ["Опять меня первого...", "Кто-нибудь видел план?", "Ладно, только без паники."], attack: ["Не двигайся!", "Попади хоть раз!", "Пиу-пиу!"], dodge: ["ОЙ, МИМО!", "Едва не задел!", "Не так быстро!"], hurt: ["Ай! Медик!", "Эй, больно же!", "Моя броня..."], death: ["Я... не готов...", "Кто закрыл выход..."] },
+    albino: { spawn: ["Дистанция проверена.", "Глаза открыты. Цель вижу.", "Ветер в норме."], attack: ["Вычислено.", "Упреждение взято.", "Замри."], dodge: ["Корректирую позицию.", "Предсказуемый бросок.", "Смещение."], hurt: ["Калибровка сбита.", "Хм. Быстрый.", "Трещина в оптике."], death: ["Сигнал потерян...", "Точный выстрел..."] },
+    orange: { spawn: ["ПАРНИ, Я НА БАЗЕ!", "Держи мою пушку!", "Ща будет жарко!"], attack: ["ПОЛУЧАЙ ЗАЛП!", "БУМ, ПРИЯТЕЛЬ!", "НЕ ТВОЙ ДЕНЬ!"], dodge: ["ОГО, ШУСТРЫЙ!", "Мимо тяжёлого!", "Эй, полегче!"], hurt: ["ЩЕКОТНО!", "ХЕ, НЕПЛОХО!", "ОХ, В ЗУБЫ!"], death: ["ХОРОШИЙ... БОЙ...", "Апельсин... победил..."] },
+    milky: { spawn: ["Протокол 03 активен.", "Сканирование цели.", "Юнит готов к зачистке."], attack: ["Очередь: три.", "Траектория зафиксирована.", "Устранение."], dodge: ["Уклонение 94%.", "Прыжок зарегистрирован.", "Манёвр."], hurt: ["Урон зафиксирован.", "Система стабильна.", "Внимание: перегрев."], death: ["Отключение...", "Протокол провален..."] },
+    leapy: { spawn: ["СВЕТ! КАМЕРА! МОТОР!", "Кто заказывал прыжок?", "Зал, аплодисменты!"], attack: ["СЮРПРИЗ СВЕРХУ!", "ЛОВИ КАДР!", "ДЛЯ ОБЛОЖКИ!"], dodge: ["ОП-ПА, НЕ ПОЙМАЛ!", "Прыг-скок!", "Мимо сцены!"], hurt: ["ВЫРЕЖЬТЕ ЭТО!", "АЙ, ГРИМ!", "Плохой дубль!"], death: ["Камеры... сняли?..", "Занавес..."] },
+    chompy: { spawn: ["КУСЬ-КУСЬ!", "Плюх! Я пришёл играть!", "Кто хочет обнимашек?"], attack: ["БУЛЬК!", "ВОЛНА НАКРЫВАЕТ!", "ЧАВ-ЧАВ!"], dodge: ["УПЛЫЛ!", "Почти поймал!", "Буль-буль, мимо!"], hurt: ["ОЙ, НЕ НАДО!", "Жжётся!", "Я же добрый!"], death: ["Невесело...", "Утонул..."] },
+    roza: { spawn: ["Стало прохладнее.", "Лёд запомнит твои шаги.", "Не задерживай дыхание."], attack: ["Замёрзни.", "Ниже нуля.", "Холодный расчёт."], dodge: ["Слишком горячо.", "Пустое движение.", "Скольжение."], hurt: ["Иней треснул...", "Тёплый удар.", "Интересно."], death: ["Я... растаяла...", "Снег... укроет..."] },
+    voyager: { spawn: ["Я уже здесь... за спиной.", "Ты слышишь тени?", "Добыча вошла в туман."], attack: ["Из темноты.", "Обернись.", "Поздно."], dodge: ["Мимо пустоты.", "Ты бил в тень.", "Сквозь пальцы."], hurt: ["Кровь? Редкость...", "Резкий выпад.", "Неплохо, добыча."], death: ["Растворяюсь...", "Тьма... зовёт..."] },
+    baron: { spawn: ["Чти силу Разлома!", "Рыцарь-Капитан падёт следом!", "Встань перед Королём!"], attack: ["КОРОЛЕВСКИЙ ВЕЕР!", "ПОКАЖИ ЧЕСТЬ!", "Преклони колено!"], dodge: ["Тщетная дерзость.", "Смешной выпад!", "Шаг назад."], hurt: ["Достойный удар!", "Ты смеешь ранить меня?!", "Клянусь короной!"], death: ["Честь... твоя...", "Трон... свободен..."] },
+    chik: { spawn: ["Опять сверхурочные!", "Так, где подписать акт?", "Осторожно, зона пикирования!"], attack: ["С ДОРОГИ!", "РЕЖУЩЕЕ ПИКЕ!", "НЕ ВСТУПАЙ В СПОР!"], dodge: ["Фух, мимо крыла!", "Отчёты целы!", "Не подрезай!"], hurt: ["Эй, мои перья!", "Штраф тебе!", "Инцидент!"], death: ["Увольняюсь...", "Пора в отпуск..."] },
+    crystal: { spawn: ["Привееет~ ща поболтаем :3", "Ух, какая игрушка!", "Кто хочет полетать?"], attack: ["ХВАТАЮ!", "ИДИ СЮДА!", "ШМЯК ЯЗЫКОМ!"], dodge: ["ХЕ-ХЕ, МИМО!", "Не поймал! :33", "Вуууш!"], hurt: ["АЙ, ПРИКУСИЛА!", "Фу, нечестно!", "Эй!"], death: ["Сложилась... сама...", "Ой-ёй..."] },
+    velvet: { spawn: ["Сладкий гость в паутине~", "Детишки, обед пришёл!", "Тише, не дёргайся~"], attack: ["В КОКОН!", "Шёлковая петля~", "Повиси немного."], dodge: ["Какой резкий мальчик~", "Не порвёшь нить!", "Хи-хи, мимо."], hurt: ["Не тронь шёлк!", "Ты грубый...", "Ух, цапнул!"], death: ["Нить... оборвалась...", "Детишки... простите..."] },
+    icke: { spawn: ["ОТОЙДИТЕ, ОН МОЙ!", "Готовь ноги, герой!", "Я здесь самый быстрый!"], attack: ["БЫСТРЕЕ! СИЛЬНЕЕ!", "ПОЛУЧАЙ В КОЛЕНО!", "НЕ УЙДЁШЬ!"], dodge: ["СЛИШКОМ МЕДЛЕННО!", "ДАЖЕ НЕ РЯДОМ!", "ХА, ПРЫГАЙ ВЫШЕ!"], hurt: ["АРГХ! Я ТЕБЯ ПОРВУ!", "НЕ СМЕЙ!", "ТЕПЕРЬ Я ЗОЛ!"], death: ["Нет... я лучше...", "Как... так..."] },
+    shelly: { spawn: ["*стрекот-стрекот*", "*клац-крр* ...кислая добыча", "*шипение*"], attack: ["*ПЛЕВОК!*", "*БУЛЬ-КРРК*", "КИСЛОТА!"], dodge: ["*скрр-прыг*", "*щёлк*", "Мимо панциря!"], hurt: ["*ТРЕСК!*", "Панцирь!", "*шипит злобно*"], death: ["*кррр... тишина*", "*лопнул*"] },
+    dune: { spawn: ["Грррх... свежая добыча...", "Из пещеры не уйти.", "Запах страха..."], attack: ["РРРАА!", "КОГТИ!", "СХВАТИТЬ!"], dodge: ["Хрр... мимо.", "Охотник быстр.", "Прыжок!"], hurt: ["ГРРР! БОЛЬНО!", "ТЫ ПОЖАЛЕЕШЬ!", "ШКУРА!"], death: ["В... тень... пещеры...", "Хорошая... охота..."] },
+  };
+  function ggEnemySay(e, kind, force = false) {
+    if (!gg || (!force && ((e.sayCd || 0) > 0 || gg.speechBubbles.length >= 3))) return;
+    const arr = GG_BATTLE_LINES[e.id]?.[kind];
+    if (!arr || !arr.length) return;
+    e.sayCd = 3.2 + Math.random() * 2.6;
+    if (gg.speechBubbles.length >= 3) gg.speechBubbles.shift();
+    const maxL = kind === "death" ? 1.95 : 1.75;
+    gg.speechBubbles.push({ x: e.x, y: e.y - 30, txt: arr[Math.floor(Math.random() * arr.length)], col: e.sp.color, life: maxL, max: maxL });
+  }
+  function ggLeadDir(e, projSpd) {
+    const dist = Math.hypot(gg.px - e.x, gg.py - e.y);
+    let lk = 0.48;
+    if (e.id === "albino") lk = 0.88;
+    else if (["milky", "baron", "roza"].includes(e.id)) lk = 0.68;
+    else if (["experiment", "leapy", "chik", "velvet"].includes(e.id)) lk = 0.54;
+    const lt = Math.min(0.58, dist / Math.max(80, projSpd)) * lk;
+    const tx = Math.min(CAM_W - 24, Math.max(24, gg.px + gg.vx * lt));
+    const ty = Math.min(GG_FLOOR_Y - 12, Math.max(42, gg.py + gg.vy * lt * 0.52));
+    const dx = tx - e.x, dy = ty - e.y, ln = Math.hypot(dx, dy) || 1;
+    return { x: dx / ln, y: dy / ln };
+  }
+
   function ggHeroImg(hk) {
     return imgs[`gg_hero_${hk}`] || skinImg(imgs[`hero_${hk}`]);
   }
@@ -7468,7 +7562,7 @@
       waveNum: 1, waveBannerT: 0, waveBannerTxt: "", waveBannerCol: "#ff618f",
       endless: false, bestWave: 1,
       enemies: [], projs: [], capsules: [], popups: [],
-      particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers,
+      particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers, speechBubbles: [],
       boltCd: 1.2, afterCd: 0,
       gkSpecies: "baron", gkT: 0, gkSel: 0, gkFromMenu: false, gkPrevPhase: "fight", gkSfxStage: 0,
     };
@@ -7484,7 +7578,7 @@
     gg.frostT = 0; gg.webT = 0; gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.enemies = []; gg.projs = []; gg.capsules = []; gg.popups = [];
-    gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = [];
+    gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = [];
     gg.flashA = 0.85; gg.flashCol = "#ff4059";
     ggSpawnBolt();
     spawnGGWave(1);
@@ -7537,7 +7631,9 @@
         state: "alert", stT: 0.55, atkCd: (sp.atkCd * (0.55 + Math.random() * 0.6)) / sm,
         burst: 0, burstT: 0, flash: 0, dead: false, deadT: 0,
         tongueT: 0, tongueLen: 0, rage: false,
+        jumpCd: 0.6 + Math.random() * 1.2, dodgeCd: 0.8 + Math.random() * 1.4, dropT: 0, sayCd: 1.2 + Math.random() * 1.8,
       });
+      if (i === 0 || (n >= 4 && i === n - 1)) ggEnemySay(gg.enemies[gg.enemies.length - 1], "spawn", true);
       ggSpawnRing(sx, sy, sp.color, 36, 175, 2.5);
       ggSpawnParticles(sx, sy, 10, sp.color, 35, 130, 110, 0.42, 2.4);
     });
@@ -7581,12 +7677,14 @@
       gg.score += pts;
       ggSpawnRing(e.x, e.y, e.sp.color, 52, 260, 4);
       ggSpawnParticles(e.x, e.y, 24, e.sp.color, 70, 240, 210, 0.56, 3);
+      ggEnemySay(e, "death", true);
       ggPopup(e.x, e.y - 24, `+${pts} ×${gg.combo}`, e.sp.color);
       playSfx("stomp", Math.min(1.55, 0.95 + gg.combo * 0.07));
       if (Math.random() < 0.72 || gg.hp <= 9) {
         gg.capsules.push({ x: e.x, y: e.y - 10, vy: -160, life: 9.5 });
       }
     } else {
+      if (Math.random() < 0.55) ggEnemySay(e, "hurt");
       ggSpawnParticles(e.x, e.y, 7, e.sp.color, 45, 160, 190, 0.36, 2.4);
       playSfx("stomp", 1.25);
       ggPopup(e.x, e.y - 24, `-${dmg}`, "#fff28c");
@@ -7613,11 +7711,13 @@
     const px = e.x + d * 14, py = e.y - 4;
     ggSpawnMuzzle(px, py, sp.color, ["orange", "baron"].includes(sid) ? 16 : 11);
     ggSpawnParticles(px, py, 4, "#ffe68c", 30, 95, 260, 0.28, 1.8);
+    if (Math.random() < 0.26) ggEnemySay(e, "attack");
     const ps = 1 + Math.min(0.45, (gg.waveNum - 1) * 0.02);
+    const ld = ggLeadDir(e, (sid === "albino" ? 255 : sid === "orange" ? 138 : sid === "velvet" ? 150 : 185) * ps);
     const addP = (vx, vy, r, col, kind, grav, dmg, life = 2.6) =>
       gg.projs.push({ x: px, y: py, vx: vx * ps, vy: vy * ps, r, col, kind, grav, src: sid, dmg, ref: false, life });
-    if (sid === "experiment") addP(d * 185, 0, 3.5, sp.color, "bullet", 0, 2);
-    else if (sid === "albino") addP(d * 255, 0, 3.5, "#fff5d9", "bullet", 0, 3);
+    if (sid === "experiment") addP(ld.x * 185, ld.y * 185, 3.5, sp.color, "bullet", 0, 2);
+    else if (sid === "albino") addP(ld.x * 265, ld.y * 265, 3.5, "#fff5d9", "bullet", 0, 3);
     else if (sid === "orange") { addP(d * 138, -30, 5, "#ffb85c", "heavy", 0, 3); addP(d * 138, 22, 5, "#ffb85c", "heavy", 0, 3); }
     else if (sid === "milky") { e.burst = 3; e.burstT = 0; }
     else if (sid === "leapy") { e.vy = -265; addP(d * 185, 48, 3.5, sp.color, "bullet", 0, 2); }
@@ -7747,6 +7847,10 @@
       gg.bolts[i].life -= dt;
       if (gg.bolts[i].life <= 0) gg.bolts.splice(i, 1);
     }
+    for (let i = gg.speechBubbles.length - 1; i >= 0; i--) {
+      gg.speechBubbles[i].life -= dt; gg.speechBubbles[i].y -= 8 * dt;
+      if (gg.speechBubbles[i].life <= 0) gg.speechBubbles.splice(i, 1);
+    }
 
     if (gg.phase === "cutscene") {
       const txt = GG_DIALOGUE[gg.dlgIdx].txt;
@@ -7838,16 +7942,66 @@
       } else e.tongueLen = 0;
 
       e.stT -= dt; e.atkCd -= dt;
+      e.jumpCd = Math.max(0, (e.jumpCd || 0) - dt);
+      e.dodgeCd = Math.max(0, (e.dodgeCd || 0) - dt);
+      e.dropT = Math.max(0, (e.dropT || 0) - dt);
+      e.sayCd = Math.max(0, (e.sayCd || 0) - dt);
+      const predPx = Math.min(CAM_W - 24, Math.max(24, gg.px + gg.vx * 0.24));
+      const pdx = predPx - e.x, distH = Math.abs(gg.px - e.x);
       if (e.atkCd <= 0) ggEnemyAttack(e);
       else if (e.stT <= 0) {
         e.state = "move";
-        e.x = Math.min(CAM_W - 26, Math.max(56, e.x + e.dir * e.sp.chase * (e.rage ? 1.35 : 0.72) * dt + e.vx * dt));
-        e.vx *= 0.9;
+        const moveS = e.sp.chase * (e.rage ? 1.35 : 0.78) * (e.spdMult || 1.0);
+        const pref = ["orange", "albino", "baron", "shelly", "velvet", "roza"].includes(e.id) ? 175 : 82;
+        const tvx = Math.abs(pdx) > pref + 22 ? (pdx >= 0 ? 1 : -1) * moveS : Math.abs(pdx) < pref - 24 ? (pdx >= 0 ? -1 : 1) * moveS * 0.72 : Math.sin(gg.t * 2.2 + e.x * 0.03) * moveS * 0.45;
+        e.vx += (tvx - e.vx) * Math.min(1, dt * 8.5);
+        e.x = Math.min(CAM_W - 26, Math.max(24, e.x + e.vx * dt));
       }
       const gm = e.sp.trait === "glide" && e.vy > 0 ? 0.48 : 1.0;
+      const prevEy = e.y;
       e.vy += GG_GRAV * gm * dt;
-      e.y = Math.min(GG_FLOOR_Y - 14, e.y + e.vy * dt);
-      if (e.y >= GG_FLOOR_Y - 14 && e.vy > 0) e.vy = 0;
+      e.y += e.vy * dt;
+      let eGround = false;
+      if (e.vy >= 0 && e.dropT <= 0) {
+        for (const pl of GG_PLATS) {
+          if (e.x >= pl.x - 4 && e.x <= pl.x + pl.w + 4 && prevEy + 14 <= pl.y + 8 && e.y + 14 >= pl.y) {
+            e.y = pl.y - 14; e.vy = 0; eGround = true; break;
+          }
+        }
+      }
+      if (e.y >= GG_FLOOR_Y - 14) { e.y = GG_FLOOR_Y - 14; e.vy = 0; eGround = true; }
+      if (eGround) {
+        let threat = false;
+        if ((gg.kickT > 0 || gg.dashT > 0) && distH < 86 && Math.abs(gg.py - e.y) < 46) {
+          if ((e.x - gg.px) * (gg.kickT > 0 ? gg.kickDir : gg.dashDir) > 0) threat = true;
+        }
+        if (!threat) {
+          for (const pr of gg.projs) { if (pr.ref && Math.hypot(pr.x - e.x, pr.y - e.y) < 68) { threat = true; break; } }
+        }
+        if (threat && e.dodgeCd <= 0 && e.sp.trait !== "tank" && e.sp.trait !== "armor") {
+          e.vy = -275; e.vx = (e.x >= gg.px ? 1 : -1) * 165;
+          e.dodgeCd = 2.6 + Math.random() * 1.6; e.jumpCd = 1.0;
+          ggSpawnParticles(e.x, e.y + 12, 6, e.sp.color, 25, 90, 180, 0.25, 2);
+          if (Math.random() < 0.55) ggEnemySay(e, "dodge");
+        } else if (e.jumpCd <= 0) {
+          const isSnip = ["albino", "roza", "velvet", "shelly", "baron"].includes(e.id);
+          if (gg.py < e.y - 42 || (isSnip && e.y > GG_FLOOR_Y - 24 && Math.random() < dt * 0.85)) {
+            let bestX = CAM_W / 2, bestD = 9999;
+            for (const pl of GG_PLATS) {
+              if (pl.y < e.y - 12) { const cx = pl.x + pl.w / 2, dpx = Math.abs(cx - e.x); if (dpx < bestD) { bestD = dpx; bestX = cx; } }
+            }
+            if (bestD < 220) {
+              e.vy = -(345 + Math.random() * 50); e.vx = Math.max(-160, Math.min(160, (bestX - e.x) * 2.2));
+              e.jumpCd = 1.6 + Math.random() * 1.4;
+              ggSpawnParticles(e.x, e.y + 12, 5, "#bfd1ff", 20, 75, 160, 0.24, 1.8);
+            }
+          } else if (gg.py > e.y + 42 && e.y < GG_FLOOR_Y - 24) {
+            e.dropT = 0.26; e.jumpCd = 1.4;
+          } else if (Math.random() < dt * 0.28) {
+            e.vy = -(240 + Math.random() * 70); e.jumpCd = 2.2 + Math.random() * 1.8;
+          }
+        }
+      }
 
       if (Math.abs(gg.px - e.x) < 18 && Math.abs(gg.py - e.y) < 22) {
         if (gg.kickT > 0) {
@@ -7948,7 +8102,7 @@
     const gkd = GG_GLORY_KILLS[sid];
     const col = gkd.col;
     const gt = gg.gkT;
-    const fy = 228, scA = 2.6, scH = 2.4;
+    let fy = 228, scA = 2.6, scH = 2.4;
 
     ctx.fillStyle = "#0a030d"; ctx.fillRect(0, 0, CAM_W, CAM_H);
     ctx.fillStyle = col + "22"; ctx.beginPath(); ctx.arc(CAM_W / 2, 146, 145 + Math.sin(gt * 9) * 14, 0, Math.PI * 2); ctx.fill();
@@ -7965,29 +8119,26 @@
     ctx.fillStyle = col; ctx.fillRect(0, fy, CAM_W, 3);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, CAM_W, 38); ctx.fillRect(0, CAM_H - 56, CAM_W, 56);
 
-    if (gt >= 1.85 && gt < 2.22) {
-      const scImg = imgs[`gk_scene_${sid}`];
-      if (scImg && scImg.complete && scImg.naturalWidth) {
-        const cp = Math.min(1, Math.max(0, (gt - 1.85) / 0.37));
-        const punch = 1.22 + (1.0 - 1.22) * Math.min(1, cp * 2.5);
-        const dw = 346 * punch, dh = 211 * punch;
-        const jx = Math.sin(gt * 60) * 5 * (1 - cp), jy = Math.cos(gt * 52) * 3.5 * (1 - cp);
-        const dx = CAM_W / 2 - dw / 2 + jx, dy = CAM_H / 2 - 9 - dh / 2 + jy;
-        ctx.fillStyle = col; ctx.fillRect(dx - 5, dy - 5, dw + 10, dh + 10);
-        ctx.drawImage(scImg, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+    // Seamless climax impact pulse directly inside the live duel (NO jarring icon card pop-up!)
+    if (gt >= 1.75 && gt < 2.24) {
+      const cp = Math.min(1, Math.max(0, (gt - 1.75) / 0.49));
+      const pR = 32 + cp * 185;
+      ctx.globalAlpha = (1 - cp) * 0.92; ctx.strokeStyle = col; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(CAM_W / 2, 152, pR, 0, Math.PI * 2); ctx.stroke();
+      if (pR > 22) {
+        ctx.globalAlpha = (1 - cp) * 0.72; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(CAM_W / 2, 152, pR - 22, 0, Math.PI * 2); ctx.stroke();
       }
-      ctx.textAlign = "center"; ctx.fillStyle = col; ctx.font = "bold 13px monospace";
-      ctx.fillText(`GLORY KILL  —  ${gkd.name}`, CAM_W / 2, 26);
-      ctx.fillStyle = "#fff"; ctx.font = "bold 10px monospace";
-      ctx.fillText(`${sid.toUpperCase()}: "${gkd.line}"`, CAM_W / 2, CAM_H - 28);
-      return;
+      ctx.globalAlpha = 1;
+      const cz = 1 + Math.sin(cp * Math.PI) * 0.14;
+      scA = 2.6 * cz; scH = 2.4 * cz;
     }
 
     let ax = 175, ay = fy - 42, aFlip = false, aSt = "alert", aRot = 0, aAlpha = 1;
     let hx = 380, hy = fy - 38, hFlip = true, hKey = "idle_0", hRot = 0, hAlpha = 1, hVis = true;
     let reactIcon = "";
     const pIn = Math.min(1, Math.max(0, gt / 0.65));
-    const pAct = Math.min(1, Math.max(0, (gt - 0.65) / 1.20));
+    const pAct = Math.min(1, Math.max(0, (gt - 0.65) / 1.55));
     const pPost = Math.min(1, Math.max(0, (gt - 2.22) / 1.55));
     const isPost = gt >= 2.22;
 
@@ -8418,7 +8569,7 @@
     ctx.globalAlpha = 1;
 
     const crouchHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
-    const hKey = gg.hp <= 0 ? "ko" : gg.kickT > 0 ? "dropkick_0" : !gg.onGround ? (gg.vy < 0 ? "jump_0" : "fall_0") : Math.abs(gg.vx) > 8 ? `run_${Math.floor(gg.t * 11) % 4}` : crouchHeld ? "crouch" : `idle_${Math.floor(gg.t * 5) % 2}`;
+    const hKey = gg.hp <= 0 ? "ko" : gg.kickT > 0 ? "dropkick_0" : !gg.onGround ? (gg.jumpsLeft === 0 ? `double_jump_${Math.floor(gg.t * 16) % 4}` : (gg.vy < 0 ? "jump_0" : "fall_0")) : Math.abs(gg.vx) > 8 ? `run_${Math.floor(gg.t * 11) % 4}` : crouchHeld ? "crouch" : `idle_${Math.floor(gg.t * 5) % 2}`;
     if (gg.dashT > 0) { ctx.fillStyle = "rgba(115,245,255,0.38)"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 18, 0, Math.PI * 2); ctx.fill(); }
     if (gg.kickT > 0) { ctx.fillStyle = "rgba(255,97,118,0.34)"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 16, 0, Math.PI * 2); ctx.fill(); }
     const hAlpha = gg.invuln > 0 && Math.floor(gg.t * 20) % 2 === 0 ? 0.42 : 1.0;
@@ -8433,6 +8584,18 @@
 
     ctx.font = "bold 8px monospace"; ctx.textAlign = "center";
     for (const pp of gg.popups) { ctx.fillStyle = pp.col; ctx.fillText(pp.txt, pp.x, pp.y); }
+    for (const sb of gg.speechBubbles) {
+      const sba = Math.max(0, Math.min(1, sb.life / Math.max(0.3, sb.max)));
+      const bw = Math.min(156, Math.max(48, sb.txt.length * 4.7 + 12)), bh = 15;
+      const bx = Math.min(CAM_W - bw - 6, Math.max(6, sb.x - bw / 2));
+      const by = Math.min(GG_FLOOR_Y - 38, Math.max(26, sb.y - bh));
+      ctx.globalAlpha = sba;
+      ctx.fillStyle = "rgba(15,10,30,0.92)"; ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = sb.col; ctx.lineWidth = 1.2; ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 7px monospace"; ctx.textAlign = "center";
+      ctx.fillText(sb.txt, bx + bw / 2, by + 10);
+    }
+    ctx.globalAlpha = 1;
 
     if (gg.frostT > 0) { ctx.strokeStyle = "rgba(140,240,255,0.28)"; ctx.lineWidth = 8; ctx.strokeRect(4, 4, CAM_W - 8, CAM_H - 8); }
     if (gg.webT > 0) {

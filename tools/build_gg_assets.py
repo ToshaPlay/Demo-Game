@@ -15,6 +15,7 @@ HERO_KEYS = [
     "hero_idle_0", "hero_idle_1",
     "hero_run_0", "hero_run_1", "hero_run_2", "hero_run_3",
     "hero_jump_0", "hero_fall_0", "hero_crouch",
+    "hero_double_jump_0", "hero_double_jump_1", "hero_double_jump_2", "hero_double_jump_3",
     "hero_dropkick_0", "hero_hurt", "hero_ko",
     "hero_victory_0", "hero_victory_1",
 ]
@@ -199,6 +200,7 @@ def transform_hero(key, w, h, rows):
 
     is_hurt = key in ("hero_hurt", "hero_ko")
     is_kick = key == "hero_dropkick_0"
+    is_djump = key.startswith("hero_double_jump_")
 
     # Palette transformation: gritty dark steel-indigo + crimson combat scarf/boots + cyan glint
     for y in range(h):
@@ -247,8 +249,25 @@ def transform_hero(key, w, h, rows):
         put(out, cx_c + 1, cy_c, (220, 255, 255, 255))
         put(out, cx_c, cy_c + 1, (38, 168, 228, 255))
 
-    # Add epic flowing crimson Rift Scarf behind neck!
-    if key != "hero_ko":
+    # Add epic flowing crimson Rift Scarf behind neck (or orbiting Rift vortex on double_jump)!
+    if is_djump:
+        frame_i = int(key.split("_")[-1])
+        cx, cy = w * 0.5, h * 0.5
+        base_deg = frame_i * 90
+        # Sweeping dual-ribbon spinning Rift crescent arc!
+        for d in range(0, 120, 8):
+            ang1 = math.radians(base_deg + d)
+            ang2 = math.radians(base_deg + 180 + d)
+            col1 = (115, 248, 255, 255) if d > 35 else (38, 175, 232, 215)
+            col2 = (255, 76, 118, 255) if d > 35 else (178, 28, 62, 215)
+            put(out, cx + math.cos(ang1) * 10.5, cy + math.sin(ang1) * 10.5, col1)
+            if d > 50:
+                put(out, cx + math.cos(ang1) * 11.8, cy + math.sin(ang1) * 11.8, (220, 255, 255, 240))
+            put(out, cx + math.cos(ang2) * 10.2, cy + math.sin(ang2) * 10.2, col2)
+            if d > 55:
+                put(out, cx + math.cos(ang2) * 11.4, cy + math.sin(ang2) * 11.4, (255, 168, 192, 230))
+        put(out, cx, cy, (200, 255, 255, 255))
+    elif key != "hero_ko":
         ny = y_top + (9 if key != "hero_crouch" else 8)
         scarf_len = 13 if (key.startswith("hero_run") or is_kick or key == "hero_jump_0") else 9
         dy_wave = -1 if is_kick else (1 if key == "hero_fall_0" else 0)
@@ -269,8 +288,8 @@ def transform_hero(key, w, h, rows):
                 if ty + 1 < h and (out[ty + 1][tx][3] < 100 or i >= 2):
                     put(out, tx, ty + 1, (148, 20, 44, 255))
 
-    # Fierce cyan/white battle glint near eye (except hurt/ko)
-    if not is_hurt:
+    # Fierce cyan/white battle glint near eye (except hurt/ko/djump)
+    if not is_hurt and not is_djump:
         ex, ey = (19, y_top + 6) if not is_kick else (20, y_top + 5)
         put(out, ex, ey, (120, 248, 255, 255))
         put(out, ex + 1, ey, (240, 255, 255, 255))
