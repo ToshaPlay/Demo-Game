@@ -720,6 +720,17 @@
       if (!e.repeat) handleBeeHiveKey(code);
       return;
     }
+    if (mode === "levels") {
+      if (code === "ArrowRight" || code === "KeyD" || code === "PageDown") {
+        scrollLevelsBy(1);
+      } else if (code === "ArrowLeft" || code === "KeyA" || code === "PageUp") {
+        scrollLevelsBy(-1);
+      } else if (code === "Escape") {
+        playSfx("click");
+        openMenu();
+      }
+      return;
+    }
     if (mode === "tails_exe") {
       if (exeGoVideoActive) {
         if (code === "Escape" || code === "Space" || code === "Enter") finishExeGoVideo();
@@ -1224,7 +1235,47 @@
     exCard.appendChild(exBtn);
     grid.appendChild(exCard);
     showOverlay("levels");
+    const sc = $("levelsScroll");
+    if (sc) sc.scrollLeft = 0;
+    requestAnimationFrame(updateLevelsPager);
     playBgm("menu");
+  }
+
+  function updateLevelsPager() {
+    const sc = $("levelsScroll");
+    const dotsEl = $("levelsDots");
+    const txtEl = $("levelsPageText");
+    const prevBtn = $("btnLevelsPrev");
+    const nextBtn = $("btnLevelsNext");
+    if (!sc || !dotsEl || !txtEl || !prevBtn || !nextBtn) return;
+    const maxScroll = Math.max(0, sc.scrollWidth - sc.clientWidth);
+    const pageW = Math.max(1, sc.clientWidth);
+    const pages = maxScroll <= 4 ? 1 : Math.ceil(sc.scrollWidth / pageW);
+    const curPage = maxScroll <= 4 ? 0 : Math.min(pages - 1, Math.round(sc.scrollLeft / pageW));
+    prevBtn.disabled = sc.scrollLeft <= 4;
+    nextBtn.disabled = sc.scrollLeft >= maxScroll - 4;
+    txtEl.textContent = `${curPage + 1} / ${pages}`;
+    dotsEl.innerHTML = "";
+    for (let i = 0; i < pages; i++) {
+      const dot = document.createElement("button");
+      dot.className = "levels-dot" + (i === curPage ? " active" : "");
+      dot.setAttribute("aria-label", `Страница ${i + 1}`);
+      dot.onclick = () => {
+        playSfx("click", 0.95 + i * 0.08);
+        sc.scrollTo({ left: Math.min(maxScroll, i * pageW), behavior: "smooth" });
+      };
+      dotsEl.appendChild(dot);
+    }
+  }
+
+  function scrollLevelsBy(dir) {
+    const sc = $("levelsScroll");
+    if (!sc) return;
+    const maxScroll = Math.max(0, sc.scrollWidth - sc.clientWidth);
+    if (maxScroll <= 4) return;
+    const step = Math.max(160, sc.clientWidth);
+    playSfx("click", dir > 0 ? 1.05 : 0.95);
+    sc.scrollTo({ left: Math.max(0, Math.min(maxScroll, sc.scrollLeft + dir * step)), behavior: "smooth" });
   }
 
   function enterContinueScreen() {
@@ -9542,6 +9593,24 @@
   $("btnHudMute").onclick = () => { unlockAudio(); toggleMute(); };
   $("btnHudPause").onclick = () => togglePause();
   $("btnLevelsBack").onclick = () => { playSfx("click"); openMenu(); };
+  if ($("btnLevelsPrev")) $("btnLevelsPrev").onclick = () => scrollLevelsBy(-1);
+  if ($("btnLevelsNext")) $("btnLevelsNext").onclick = () => scrollLevelsBy(1);
+  if ($("levelsScroll")) {
+    let lvWheelRaf = 0;
+    $("levelsScroll").addEventListener("scroll", () => {
+      if (lvWheelRaf) cancelAnimationFrame(lvWheelRaf);
+      lvWheelRaf = requestAnimationFrame(updateLevelsPager);
+    });
+    $("levelsScroll").addEventListener("wheel", (e) => {
+      const sc = $("levelsScroll");
+      if (!sc || sc.scrollWidth <= sc.clientWidth + 4) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        sc.scrollBy({ left: e.deltaY * 1.4, behavior: "auto" });
+      }
+    }, { passive: false });
+  }
+  window.addEventListener("resize", () => { if (mode === "levels") updateLevelsPager(); });
   $("btnResume").onclick = () => togglePause();
   $("btnPauseRestart").onclick = () => { playSfx("click"); startLevel(curLevelIdx, false, false); };
   $("btnPauseMenu").onclick = () => { playSfx("click"); openMenu(); };
