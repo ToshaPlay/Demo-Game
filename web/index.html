@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Апельсиновый Прыжок — Платформер</title>
+  <style>
+    :root {
+      --gold: #f5b93b;
+      --gold-bright: #ffe17a;
+      --bg-dark: #0f1726;
+      --panel: rgba(16, 23, 38, 0.92);
+      --text: #eef4ff;
+      --muted: #b7c6e4;
+      --danger: #ff5d5d;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #22354f 0%, #0d1320 75%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #stage {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(245, 185, 59, 0.35);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0a0c12;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    /* HUD */
+    #hud {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 46px;
+      padding: 0 14px;
+      display: none;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(to bottom, rgba(10, 15, 28, 0.90), rgba(10, 15, 28, 0.72));
+      border-bottom: 2px solid rgba(245, 185, 59, 0.85);
+      font-weight: 600;
+      font-size: 15px;
+      z-index: 5;
+    }
+    #hud.show { display: flex; }
+    .hearts { display: flex; align-items: center; gap: 3px; }
+    .hearts img { width: 22px; height: 22px; image-rendering: pixelated; }
+    .hud-lives {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: #9dd4ff;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(80, 160, 255, 0.14);
+      border: 1px solid rgba(120, 195, 255, 0.32);
+    }
+    .hud-lives img { width: 19px; height: 19px; image-rendering: pixelated; }
+    .hud-orange { color: var(--gold-bright); display: flex; align-items: center; gap: 5px; }
+    .hud-orange img { width: 20px; height: 20px; image-rendering: pixelated; }
+    .hud-key { color: #ffe866; display: none; align-items: center; gap: 5px; }
+    .hud-key.show { display: flex; }
+    .hud-key img { width: 20px; height: 20px; image-rendering: pixelated; }
+    .hud-buffs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .buff-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(130, 230, 255, 0.45);
+      color: #b7f2ff;
+    }
+    .buff-pill img { width: 15px; height: 15px; image-rendering: pixelated; }
+    .buff-pill.shield { border-color: rgba(88, 224, 255, 0.72); color: #8ceeff; }
+    .buff-pill.speed { border-color: rgba(255, 212, 82, 0.72); color: #ffe285; }
+    .buff-pill.magnet { border-color: rgba(255, 118, 138, 0.72); color: #ffa6b3; }
+    .buff-pill.feather { border-color: rgba(168, 240, 255, 0.75); color: #d6fbff; }
+    .hud-score { margin: 0 auto; color: #fff; font-size: 15px; letter-spacing: 0.3px; }
+    .hud-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+    .icon-btn {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #fff;
+      border-radius: 6px;
+      height: 30px;
+      min-width: 34px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .icon-btn:hover { background: rgba(245, 185, 59, 0.28); }
+    .icon-btn:active { transform: scale(0.95); }
+
+    /* Boss HP Bar */
+    #bossBar {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      width: min(460px, 78%);
+      padding: 8px 14px 10px;
+      background: rgba(16, 10, 20, 0.88);
+      border: 2px solid #ff4a5a;
+      border-radius: 10px;
+      display: none;
+      z-index: 6;
+    }
+    #bossBar.show { display: block; }
+    #bossName {
+      text-align: center;
+      font-weight: 700;
+      font-size: 14px;
+      color: #ff8e8e;
+      margin-bottom: 5px;
+      letter-spacing: 0.5px;
+    }
+    .boss-track {
+      height: 14px;
+      background: #2b1822;
+      border-radius: 7px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+    #bossFill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #e62b46, #ff9933);
+      transition: width 0.2s ease-out;
+    }
+
+    /* Level start / life lost banner */
+    #banner {
+      position: absolute;
+      left: 50%;
+      top: 66px;
+      transform: translateX(-50%);
+      padding: 11px 28px;
+      background: var(--panel);
+      border: 2px solid var(--gold);
+      border-radius: 12px;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      z-index: 6;
+    }
+    #banner.show { opacity: 1; }
+    #banner.danger { border-color: #ff5b61; }
+    #bannerTitle { font-size: 21px; font-weight: 800; color: var(--gold-bright); }
+    #banner.danger #bannerTitle { color: #ff8387; }
+    #bannerSub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    /* Modal Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 10, 20, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 10;
+    }
+    .overlay.show { display: flex; }
+    .card {
+      width: min(570px, 94%);
+      background: var(--panel);
+      border: 3px solid var(--gold);
+      border-radius: 16px;
+      padding: 24px 30px;
+      box-shadow: 0 18px 48px rgba(0,0,0,0.62);
+      text-align: center;
+      backdrop-filter: blur(4px);
+    }
+    .card-danger {
+      background: rgba(18, 9, 14, 0.96);
+      border-color: #eb4a52;
+    }
+    .menu-head {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 10px;
+    }
+    .menu-head img { image-rendering: pixelated; }
+    #menuHero { width: 52px; height: 56px; animation: bob 1.4s ease-in-out infinite; }
+    #menuOrange { width: 52px; height: 52px; animation: wobble 2.1s ease-in-out infinite; }
+    @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+    @keyframes wobble { 0%,100%{transform:rotate(-8deg)} 50%{transform:rotate(8deg)} }
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 3.2vw, 34px);
+      color: var(--gold-bright);
+      text-shadow: 0 3px 0 rgba(0,0,0,0.45);
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      color: var(--gold-bright);
+    }
+    .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .progress-line { color: #f6d58b; font-size: 14px; margin: 12px 0 16px; }
+    .btn-stack { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+    .btn-row { display: flex; gap: 14px; justify-content: center; align-items: center; }
+    .btn {
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: linear-gradient(180deg, #273752, #1b2840);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.15s, background 0.15s;
+    }
+    .btn:hover:not(:disabled) {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, #334a6d, #233452);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(180deg, #f5a623, #d9780a);
+      border-color: #ffe38e;
+      color: #1a1204;
+      font-size: 18px;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(180deg, #ffbe42, #ea8b16);
+    }
+    .btn-danger {
+      background: linear-gradient(180deg, #4b1d28, #301119);
+      border-color: rgba(255, 105, 115, 0.55);
+      color: #ffd3d6;
+    }
+    .btn-danger:hover:not(:disabled) {
+      border-color: #ff6973;
+      background: linear-gradient(180deg, #622634, #401722);
+    }
+    .controls-hint {
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .levels-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin: 16px 0 18px;
+    }
+    .lv-card {
+      background: rgba(255,255,255,0.06);
+      border: 2px solid rgba(255,255,255,0.16);
+      border-radius: 12px;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .lv-card.unlocked { border-color: rgba(245, 185, 59, 0.55); }
+    .lv-title { font-size: 15px; font-weight: 700; color: #fff; }
+    .lv-sub { font-size: 12px; color: var(--muted); }
+    .stars-row { display: flex; gap: 6px; margin: 4px 0; justify-content: center; }
+    .stars-row img { width: 22px; height: 22px; image-rendering: pixelated; }
+    .stars-big img { width: 34px; height: 34px; image-rendering: pixelated; }
+    .stats-text { color: #e2ecff; font-size: 15px; margin: 10px 0 18px; line-height: 1.6; }
+    .err-title { color: #ff585f; font-size: 36px; letter-spacing: 1px; }
+
+    /* Continue Screen UI (transparent over swinging lamp canvas!) */
+    #continueOverlay {
+      background: transparent;
+      align-items: flex-end;
+      padding-bottom: 36px;
+      pointer-events: none;
+    }
+    .continue-ui {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+    .continue-title {
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #ffd970;
+      text-shadow: 0 0 18px rgba(255, 200, 85, 0.55), 0 3px 0 #000;
+    }
+    #continueTimer {
+      font-size: clamp(42px, 5vw, 58px);
+      font-weight: 900;
+      line-height: 1;
+      color: #fff2be;
+      text-shadow: 0 0 22px rgba(255, 212, 100, 0.7), 0 4px 0 #000;
+      transition: transform 0.14s ease-out;
+      margin-bottom: 6px;
+    }
+    #continueTimer.pulse { transform: scale(1.25); color: #ff8e70; }
+
+    /* Well Done video overlay */
+    #wellDoneOverlay {
+      background: #000;
+      padding: 0;
+      z-index: 15;
+    }
+    #wellDoneVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+    #btnSkipWellDone {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      z-index: 16;
+      padding: 9px 16px;
+      font-size: 13px;
+      opacity: 0.85;
+    }
+    #btnSkipWellDone:hover { opacity: 1; }
+
+    /* Mega Man 2 Opening Cutscene UI */
+    #openingOverlay {
+      background: transparent;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 40px 64px 28px;
+      z-index: 14;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    #openingStory {
+      font-size: clamp(19px, 2.5vw, 27px);
+      font-weight: 700;
+      line-height: 1.45;
+      color: #ffe88a;
+      text-shadow: 0 3px 0 #000, 0 0 18px rgba(255, 224, 120, 0.35);
+      text-align: center;
+      min-height: 76px;
+      white-space: pre-line;
+    }
+    #openingTitle {
+      display: none;
+      text-align: center;
+      margin-top: -120px;
+    }
+    #openingTitle.show { display: block; animation: slam 0.38s cubic-bezier(.16,1,.3,1); }
+    @keyframes slam { 0%{transform:scale(1.65);opacity:0} 100%{transform:scale(1);opacity:1} }
+    #openingTitle h1 {
+      font-size: clamp(32px, 4.6vw, 52px);
+      color: #ffd038;
+      text-shadow: 0 5px 0 #2e0f04, 0 0 28px rgba(255, 198, 60, 0.6);
+      letter-spacing: 2px;
+    }
+    #openingTitle .sub {
+      color: #bceaff;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      margin-top: 6px;
+      text-shadow: 0 2px 0 #000;
+    }
+    .skip-hint {
+      font-size: 13px;
+      color: rgba(220, 232, 255, 0.82);
+      text-shadow: 0 2px 0 #000;
+      text-align: center;
+    }
+
+    /* Level Mini-Intro */
+    #levelIntroOverlay {
+      background: #102418;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 12;
+      cursor: pointer;
+    }
+    .li-kicker {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #ffd85c;
+      text-shadow: 0 2px 0 #000;
+    }
+    .li-title {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 4px 0 rgba(0,0,0,0.55);
+      text-align: center;
+      letter-spacing: 1px;
+    }
+    .li-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 44px;
+      margin: 6px 0;
+    }
+    .li-stage img {
+      width: 80px;
+      height: 80px;
+      object-fit: contain;
+      image-rendering: pixelated;
+    }
+    .li-stage img.flip { transform: scaleX(-1); }
+    .li-vs { font-size: 28px; font-weight: 900; color: #ffca45; text-shadow: 0 3px 0 #000; }
+    .li-story {
+      font-size: 18px;
+      line-height: 1.45;
+      color: #eef4ff;
+      text-align: center;
+      white-space: pre-line;
+      max-width: 640px;
+    }
+    .li-meta {
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffdf73;
+    }
+
+    /* Boss Defeat Cutscene */
+    #bossDefeatOverlay {
+      background: transparent;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 32px 64px 20px;
+      z-index: 13;
+      cursor: pointer;
+    }
+    .bd-header {
+      font-size: clamp(24px, 3.2vw, 36px);
+      font-weight: 900;
+      color: #ff565d;
+      letter-spacing: 2px;
+      text-shadow: 0 3px 0 #000, 0 0 22px rgba(255, 64, 72, 0.55);
+      text-align: center;
+    }
+    .bd-dialog {
+      margin: auto auto 14px;
+      width: min(860px, 92%);
+      background: rgba(24, 6, 10, 0.92);
+      border: 3px solid #f04650;
+      border-radius: 12px;
+      padding: 18px 26px;
+      color: #ffe2e0;
+      font-size: 20px;
+      line-height: 1.45;
+      text-align: center;
+      min-height: 92px;
+      white-space: pre-line;
+    }
+
+    /* Ending Cutscene */
+    #endingOverlay {
+      background: transparent;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 26px 64px 20px;
+      z-index: 13;
+    }
+    .end-head { text-align: center; }
+    .end-badge {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #ffe264;
+      text-shadow: 0 2px 0 #000;
+    }
+    .end-title {
+      font-size: clamp(26px, 3.6vw, 40px);
+      font-weight: 900;
+      color: #fff6c8;
+      text-shadow: 0 4px 0 #000;
+      margin-top: 4px;
+    }
+    .end-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: min(840px, 94%);
+      margin: 0 auto;
+    }
+    .end-story {
+      width: 100%;
+      background: rgba(12, 16, 30, 0.90);
+      border: 3px solid var(--gold);
+      border-radius: 12px;
+      padding: 16px 24px;
+      color: #f4f7ff;
+      font-size: 18px;
+      line-height: 1.45;
+      text-align: center;
+      white-space: pre-line;
+    }
+
+    /* Secret Sonic.exe Cutscenes & Arena HUD */
+    #exeIntroOverlay, #exeOutroOverlay, #exeGameOverOverlay, #exeSecretOverlay {
+      background: transparent;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 34px 64px 22px;
+      z-index: 16;
+      cursor: pointer;
+    }
+    #exeOutroOverlay, #exeGameOverOverlay, #exeSecretOverlay { cursor: default; }
+    .exe-dlg {
+      width: min(860px, 92%);
+      margin: auto auto 14px;
+      background: rgba(16, 4, 8, 0.94);
+      border: 3px solid #f02438;
+      border-radius: 10px;
+      padding: 18px 26px;
+      color: #ffe2e2;
+      font-size: 20px;
+      line-height: 1.45;
+      text-align: center;
+      min-height: 92px;
+      white-space: pre-line;
+    }
+    .exe-title-red {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 900;
+      color: #ff2638;
+      text-shadow: 0 4px 0 #000, 0 0 24px rgba(255, 36, 56, 0.65);
+      text-align: center;
+      letter-spacing: 2px;
+    }
+    #exeArenaOverlay {
+      background: transparent;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 0;
+      pointer-events: none;
+      z-index: 11;
+    }
+    .exe-topbar {
+      pointer-events: auto;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 7px 14px;
+      background: rgba(18, 4, 8, 0.88);
+      border-bottom: 2px solid #e62638;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    #exeHpRing, #hudHpRing {
+      width: 38px;
+      height: 38px;
+      image-rendering: pixelated;
+      border-radius: 50%;
+      transition: filter 0.35s ease, box-shadow 0.35s ease;
+    }
+    .hp-ring-3 { box-shadow: 0 0 10px rgba(44, 232, 107, 0.72); }
+    .hp-ring-2 { box-shadow: 0 0 10px rgba(248, 182, 34, 0.75); }
+    .hp-ring-1 { box-shadow: 0 0 12px rgba(255, 44, 56, 0.88); animation: ringPulse 0.65s infinite alternate; }
+    .hp-ring-0 { filter: grayscale(0.92) brightness(0.82); box-shadow: none; }
+    .hp-ring-exe { box-shadow: 0 0 14px rgba(255, 24, 38, 0.85); }
+    @keyframes ringPulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+    #exeHearts { color: #ff4c5c; font-size: 19px; letter-spacing: 2px; }
+    #exeLives { color: #a6e2ff; }
+    #exeBarTitle { margin: 0 auto; color: #ff3648; letter-spacing: 1px; }
+    #exePopup {
+      text-align: center;
+      font-size: 22px;
+      font-weight: 900;
+      text-shadow: 0 3px 0 #000;
+      margin-top: 8px;
+      min-height: 28px;
+    }
+    .exe-hpbox {
+      width: min(480px, 80%);
+      margin: 0 auto 14px;
+      padding: 8px 14px 10px;
+      background: rgba(16, 4, 8, 0.90);
+      border: 2px solid #e62638;
+      border-radius: 10px;
+    }
+    #exeStatus { text-align: center; font-size: 14px; font-weight: 800; margin-bottom: 5px; }
+    #exeHpFill { height: 100%; width: 100%; background: linear-gradient(90deg, #b80c24, #ff3a4f); transition: width 0.16s; }
+
+    /* Developer button on Main Menu */
+    #btnMenuDev {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 800;
+      border-radius: 8px;
+      background: rgba(14, 24, 42, 0.85);
+      border: 2px solid rgba(98, 214, 255, 0.72);
+      color: #9feaff;
+      cursor: pointer;
+      z-index: 12;
+      transition: background 0.15s, transform 0.1s;
+    }
+    #btnMenuDev:hover { background: rgba(34, 62, 102, 0.94); border-color: #d6f8ff; }
+    #btnMenuDev:active { transform: scale(0.96); }
+
+    /* Dev Room Overlay (transparent over live playable blueprint room canvas!) */
+    #devRoomOverlay {
+      background: transparent;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 0;
+      pointer-events: none;
+      z-index: 11;
+    }
+    .dev-topbar {
+      pointer-events: auto;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(10, 16, 30, 0.90);
+      border-bottom: 2px solid rgba(98, 214, 255, 0.72);
+      font-size: 14px;
+      font-weight: 700;
+      color: #bceeff;
+    }
+    #devStatus { margin-right: auto; }
+    .dev-prompt {
+      text-align: center;
+      font-size: 19px;
+      font-weight: 800;
+      color: #ffe264;
+      text-shadow: 0 2px 0 #000;
+      margin-top: 10px;
+      min-height: 26px;
+    }
+    .dev-notice {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 800;
+      color: #82ff9e;
+      text-shadow: 0 2px 0 #000;
+      min-height: 24px;
+    }
+    .dev-bottombar {
+      pointer-events: auto;
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px 12px;
+      background: rgba(10, 16, 30, 0.88);
+      border-top: 2px solid rgba(98, 214, 255, 0.50);
+    }
+    .dev-bottombar .btn {
+      padding: 7px 12px;
+      font-size: 13px;
+    }
+    #devConfirmOverlay {
+      background: rgba(4, 8, 16, 0.70);
+      z-index: 17;
+    }
+    #touchControls {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: none;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 8;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      #touchControls.playing { display: flex; }
+    }
+    .touch-group { display: flex; gap: 10px; pointer-events: auto; }
+    .touch-btn {
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      background: rgba(16, 24, 42, 0.58);
+      border: 2px solid rgba(255, 224, 130, 0.55);
+      color: #fff;
+      font-size: 22px;
+      font-weight: 800;
+    }
+    .touch-btn:active { background: rgba(245, 185, 59, 0.45); }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" width="1152" height="648"></canvas>
+
+    <div id="hud">
+      <div class="hearts" id="hudHearts" title="Здоровье"><img id="hudHpRing" class="hp-ring-3" src="./projekt/Assets/Sprites/hp_ring_3.png" alt="HP" /></div>
+      <div class="hud-lives" title="Жизни">
+        <img src="./projekt/Assets/Sprites/hero_icon.png" alt="life" />
+        <span id="hudLives">×3</span>
+      </div>
+      <div class="hud-orange">
+        <img src="./projekt/Assets/Sprites/orange_coin_0.png" alt="orange" />
+        <span id="hudOranges">0/0</span>
+      </div>
+      <div class="hud-key" id="hudKeyWrap">
+        <img src="./projekt/Assets/Sprites/key_gold.png" alt="key" />
+        <span id="hudKeys">0</span>
+      </div>
+      <div class="hud-buffs" id="hudBuffs"></div>
+      <div class="hud-score" id="hudScore">Очки: 0</div>
+      <div class="hud-time" id="hudTime">00:00</div>
+      <button class="icon-btn" id="btnHudMute" title="Звук">🔊</button>
+      <button class="icon-btn" id="btnHudPause" title="Пауза (Esc)">II</button>
+    </div>
+
+    <div id="banner">
+      <div id="bannerTitle">Уровень 1</div>
+      <div id="bannerSub">Руины Джунглей</div>
+    </div>
+
+    <div id="bossBar">
+      <div id="bossName">Рыцарь-Капитан</div>
+      <div class="boss-track"><div id="bossFill"></div></div>
+    </div>
+
+    <!-- Mega Man 2 Opening Cutscene -->
+    <div class="overlay show" id="openingOverlay">
+      <div>
+        <div id="openingStory"></div>
+      </div>
+      <div id="openingTitle">
+        <h1>АПЕЛЬСИНОВЫЙ ПРЫЖОК</h1>
+        <div class="sub">ХРОНИКИ ЦИТАДЕЛИ</div>
+      </div>
+      <div class="skip-hint" id="openingHint">Нажмите Пробел / Esc / Клик — пропустить интро (и включить звук)</div>
+    </div>
+
+    <!-- Main Menu -->
+    <div class="overlay" id="menuOverlay">
+      <button id="btnMenuDev" title="Комната разработчика">🛠 РАЗРАБОТЧИК</button>
+      <div class="card">
+        <div class="menu-head">
+          <img id="menuHero" src="./projekt/Assets/Sprites/hero_idle_0.png" alt="Hero" />
+          <div>
+            <h1>Апельсиновый Прыжок</h1>
+            <div class="subtitle">7 уровней • Сюжет • Gunsaw (14) • Поверапы • 3 концовки</div>
+          </div>
+          <img id="menuOrange" src="./projekt/Assets/Sprites/goal_orange.png" alt="Orange" />
+        </div>
+        <div class="progress-line" id="menuProgress">Уровни: 1/7 • Звёзды: 0/21 • Апельсины: 0/210 • Концовки: 0/3</div>
+        <div class="btn-stack">
+          <button class="btn btn-primary" id="btnPlay">ИГРАТЬ</button>
+          <button class="btn" id="btnLevelSelect">ВЫБОР УРОВНЯ</button>
+          <button class="btn" id="btnMenuIntro">СЮЖЕТ / ИНТРО</button>
+          <button class="btn" id="btnMenuSkin" style="color:#ffd85a;border-color:#ffaa2b;">Скин: Классика</button>
+          <button class="btn" id="btnMenuSound">Звук: ВКЛ</button>
+        </div>
+        <div class="controls-hint">
+          <b>A / D</b> или <b>← / →</b> — движение &nbsp;•&nbsp;
+          <b>Пробел / W / ↑</b> — прыжок (двойной, с пером — тройной!)<br/>
+          <b>Ямы</b> снимают всё здоровье сразу! &nbsp;•&nbsp;
+          Соберите все <b>210 апельсинов</b> ради Истинной концовки!
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Mini-Intro -->
+    <div class="overlay" id="levelIntroOverlay">
+      <div class="li-kicker" id="liKicker">УРОВЕНЬ 1</div>
+      <div class="li-title" id="liTitle">РУИНЫ ДЖУНГЛЕЙ</div>
+      <div class="li-stage">
+        <img src="./projekt/Assets/Sprites/hero_idle_0.png" alt="Hero" />
+        <div class="li-vs">VS</div>
+        <img class="flip" id="liFoe" src="./projekt/Assets/Sprites/knight_red_idle.png" alt="Foe" />
+      </div>
+      <div class="li-story" id="liStory"></div>
+      <div class="li-meta" id="liMeta"></div>
+      <div class="skip-hint">Пробел / Esc / Клик — начать сразу</div>
+    </div>
+
+    <!-- Level Select -->
+    <div class="overlay" id="levelOverlay">
+      <div class="card" style="width: min(620px, 95%);">
+        <h2>Выбор уровня</h2>
+        <div class="levels-grid" id="levelsGrid"></div>
+        <button class="btn" id="btnLevelsBack" style="min-width: 180px;">НАЗАД</button>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div class="overlay" id="pauseOverlay">
+      <div class="card" style="width: min(380px, 92%);">
+        <h2>ПАУЗА</h2>
+        <div class="btn-stack">
+          <button class="btn btn-primary" id="btnResume">ПРОДОЛЖИТЬ</button>
+          <button class="btn" id="btnPauseRestart">ЗАНОВО</button>
+          <button class="btn" id="btnPauseMenu">ГЛАВНОЕ МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Complete -->
+    <div class="overlay" id="winOverlay">
+      <div class="card" style="width: min(460px, 92%);">
+        <h2 id="winTitle">Уровень пройден!</h2>
+        <div class="stars-row stars-big" id="winStars"></div>
+        <div class="stats-text" id="winStats"></div>
+        <div class="btn-stack">
+          <button class="btn btn-primary" id="btnNext">СЛЕДУЮЩИЙ УРОВЕНЬ</button>
+          <button class="btn" id="btnWinReplay">ПЕРЕИГРАТЬ</button>
+          <button class="btn" id="btnWinMenu">ГЛАВНОЕ МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Boss Defeat Cutscene -->
+    <div class="overlay" id="bossDefeatOverlay">
+      <div class="bd-header">ПОРАЖЕНИЕ В ЦИТАДЕЛИ</div>
+      <div class="bd-dialog" id="bdDialog"></div>
+      <div class="skip-hint">Пробел / Esc / Клик — к экрану продолжения</div>
+    </div>
+
+    <!-- Spotlight Continue Screen -->
+    <div class="overlay" id="continueOverlay">
+      <div class="continue-ui">
+        <div class="continue-title">ПРОДОЛЖИТЬ?</div>
+        <div id="continueTimer">10</div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnContinueYes" style="min-width: 210px;">ПРОДОЛЖИТЬ</button>
+          <button class="btn btn-danger" id="btnContinueNo" style="min-width: 160px;">СДАТЬСЯ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div class="overlay" id="gameOverOverlay">
+      <div class="card card-danger" style="width: min(440px, 92%);">
+        <h2 class="err-title">КОНЕЦ ИГРЫ</h2>
+        <img src="./projekt/Assets/Sprites/hero_sad_sit_1.png" alt="Sad Hero" style="width:88px;height:78px;image-rendering:pixelated;margin:4px auto 6px;" />
+        <div class="stats-text" id="gameOverStats">Все жизни потеряны.</div>
+        <div class="btn-stack">
+          <button class="btn btn-primary" id="btnRetry">ИГРАТЬ ЗАНОВО</button>
+          <button class="btn" id="btnGOMenu">ГЛАВНОЕ МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Well Done Video -->
+    <div class="overlay" id="wellDoneOverlay">
+      <video id="wellDoneVideo" playsinline preload="auto">
+        <source src="./projekt/well_done.webm" type="video/webm" />
+        <source src="./projekt/well_done.mp4" type="video/mp4" />
+      </video>
+      <button class="btn" id="btnSkipWellDone">ДАЛЕЕ / К ИТОГАМ (Esc)</button>
+    </div>
+
+    <!-- Story Ending Cutscene -->
+    <div class="overlay" id="endingOverlay">
+      <div class="end-head">
+        <div class="end-badge" id="endBadge">КОНЦОВКА</div>
+        <div class="end-title" id="endTitle">СПАСИТЕЛЬ ЦИТРУСА</div>
+      </div>
+      <div class="end-footer">
+        <div class="end-story" id="endStory"></div>
+        <button class="btn btn-primary" id="btnEndNext" style="min-width: 240px;">К ИТОГАМ</button>
+      </div>
+    </div>
+
+    <!-- Final Victory -->
+    <div class="overlay" id="victoryOverlay">
+      <div class="card" style="width: min(510px, 94%);">
+        <h2>ПОБЕДА!</h2>
+        <img src="./projekt/Assets/Sprites/goal_orange.png" alt="Orange" style="width:84px;height:84px;image-rendering:pixelated;animation:wobble 2s infinite;" />
+        <div class="stats-text" id="victoryStats"></div>
+        <div class="btn-stack">
+          <button class="btn btn-primary" id="btnVicReplay">ИГРАТЬ СНАЧАЛА</button>
+          <button class="btn" id="btnVicEnding">СМОТРЕТЬ КОНЦОВКУ</button>
+          <button class="btn" id="btnVicWellDone">СМОТРЕТЬ WELL DONE</button>
+          <button class="btn" id="btnVicMenu">ГЛАВНОЕ МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Playable Developer Room (Ending viewer & Progress reset) -->
+    <div class="overlay" id="devRoomOverlay">
+      <div style="width:100%;">
+        <div class="dev-topbar">
+          <div id="devStatus">DEV ROOM</div>
+          <button class="btn" id="btnDevDebug" style="padding:6px 12px;font-size:13px;color:#ffd85a;border-color:#ffaa2b;">ДЕБАГ</button>
+          <button class="btn" id="btnDevUnlockAll" style="padding:6px 12px;font-size:13px;">ОТКРЫТЬ ВСЁ (210)</button>
+          <button class="btn" id="btnDevMenu" style="padding:6px 12px;font-size:13px;">В МЕНЮ</button>
+        </div>
+        <div class="dev-prompt" id="devPrompt"></div>
+        <div class="dev-notice" id="devNotice"></div>
+      </div>
+      <div class="dev-bottombar">
+        <button class="btn" id="btnDevNormal">Обычная концовка</button>
+        <button class="btn" id="btnDevGood">Хорошая концовка</button>
+        <button class="btn" id="btnDevTrue">Истинная (100%)</button>
+        <button class="btn" id="btnDevWellDone">WELL DONE</button>
+        <button class="btn" id="btnDevBoss">Катсцена Босса</button>
+        <button class="btn btn-danger" id="btnDevExe">SONIC.EXE</button>
+        <button class="btn" id="btnDevExe2" style="color:#ffcb57;border-color:#ff9e2c;background:rgba(90,34,4,0.85);">SONIC.EXE 2</button>
+        <button class="btn" id="btnDevExeUT" style="color:#fff46b;border-color:#ffdb47;background:rgba(24,20,4,0.92);">UNDERTALE EXE</button>
+        <button class="btn" id="btnDevGunsaw" style="color:#8dffab;border-color:#4ae674;background:rgba(10,32,16,0.92);">GUNSAW (14)</button>
+        <button class="btn" id="btnDevGauntlet" style="color:#ff80c2;border-color:#ff3d8c;background:rgba(48,8,28,0.94);">ЭКСТРА: GUNSAW</button>
+        <button class="btn" id="btnDevSprites" style="color:#86e5ff;border-color:#5bc0eb;">СПРАЙТЫ</button>
+        <button class="btn btn-danger" id="btnDevReset">СБРОС ПРОГРЕССА</button>
+      </div>
+    </div>
+
+    <!-- Dev Debug Mode Overlay (Custom starting lives) -->
+    <div class="overlay" id="devDebugOverlay">
+      <div class="card" style="width: min(460px, 94%);">
+        <h2 style="color:#ffd85a;font-size:24px;margin:0;">ДЕБАГ-РЕЖИМ</h2>
+        <div id="devDebugLivesVal" style="color:#c2f0ff;font-size:19px;font-weight:700;">Жизни: АВТО (3)</div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+          <button class="btn" id="btnDbgMinus" style="min-width:48px;font-size:18px;">−</button>
+          <button class="btn" id="btnDbg1">1</button>
+          <button class="btn" id="btnDbg3">3</button>
+          <button class="btn" id="btnDbg5">5</button>
+          <button class="btn" id="btnDbg9">9</button>
+          <button class="btn" id="btnDbg99">99</button>
+          <button class="btn" id="btnDbgPlus" style="min-width:48px;font-size:18px;">+</button>
+        </div>
+        <div class="stats-text" style="font-size:13px;opacity:0.85;">Применяется к уровням, SONIC.EXE и SONIC.EXE 2.</div>
+        <div id="devDebugSkinVal" style="color:#ffd85a;font-size:15px;font-weight:700;">Скин: Классика</div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+          <button class="btn" id="btnSkinDefault" style="padding:6px 12px;font-size:13px;">Классика</button>
+          <button class="btn" id="btnSkinMono" style="padding:6px 12px;font-size:13px;color:#ff5c6a;border-color:#ff4455;">Монохром</button>
+          <button class="btn" id="btnSkinOrange" style="padding:6px 12px;font-size:13px;color:#ffa938;border-color:#ff8c1a;">Апельсин</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btnDbgAuto" style="min-width:150px;">АВТО (СБРОС)</button>
+          <button class="btn btn-primary" id="btnDbgClose" style="min-width:130px;">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dev Reset Confirmation -->
+    <div class="overlay" id="devConfirmOverlay">
+      <div class="card card-danger" style="width: min(440px, 92%);">
+        <h2 style="color:#ff666b;font-size:24px;">Сбросить весь прогресс?</h2>
+        <div class="stats-text">Будут удалены открытые уровни, звёзды,<br/>апельсины (210) и открытые концовки.</div>
+        <div class="btn-row">
+          <button class="btn btn-danger" id="btnDevConfirmYes" style="min-width:170px;">СБРОСИТЬ ВСЁ</button>
+          <button class="btn" id="btnDevConfirmNo" style="min-width:130px;">ОТМЕНА</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dev Sprite Test Gallery -->
+    <div class="overlay" id="spriteTestOverlay" style="background:rgba(6,10,18,0.96);">
+      <div class="card" style="width:min(680px,95%);padding:18px 20px;gap:12px;">
+        <div style="display:flex;align-items:center;gap:10px;width:100%;">
+          <button class="btn" id="stPrevCat" style="padding:6px 12px;font-size:13px;">◀ ГРУППА</button>
+          <div id="stTitle" style="flex:1;text-align:center;font-weight:700;color:#8be9fd;font-size:17px;">ТЕСТ СПРАЙТОВ</div>
+          <button class="btn" id="stNextCat" style="padding:6px 12px;font-size:13px;">ГРУППА ▶</button>
+          <button class="btn" id="stClose" style="padding:6px 12px;font-size:13px;">DEV ROOM</button>
+        </div>
+        <div id="stStage" style="width:100%;height:260px;display:flex;align-items:center;justify-content:center;border:2px solid rgba(91,192,235,0.6);border-radius:10px;background-image:linear-gradient(45deg,#131b2b 25%,transparent 25%),linear-gradient(-45deg,#131b2b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#131b2b 75%),linear-gradient(-45deg,transparent 75%,#131b2b 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;background-color:#0b101b;overflow:hidden;">
+          <img id="stImg" alt="sprite" style="image-rendering:pixelated;max-width:92%;max-height:92%;" />
+        </div>
+        <div id="stInfo" style="text-align:center;color:#ffe57f;font-size:14px;font-family:monospace;">—</div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+          <button class="btn" id="stPrevClip" style="padding:6px 12px;font-size:13px;">◀ КЛИП</button>
+          <button class="btn" id="stPrevFrame" style="padding:6px 10px;font-size:13px;">⏮ КАДР</button>
+          <button class="btn" id="stPlay" style="padding:6px 14px;font-size:13px;">ПАУЗА</button>
+          <button class="btn" id="stNextFrame" style="padding:6px 10px;font-size:13px;">КАДР ⏭</button>
+          <button class="btn" id="stNextClip" style="padding:6px 12px;font-size:13px;">КЛИП ▶</button>
+          <button class="btn" id="stZoom" style="padding:6px 12px;font-size:13px;">3×</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Secret Sonic.exe Pre-Battle Cutscene -->
+    <div class="overlay" id="exeIntroOverlay">
+      <div></div>
+      <div class="exe-dlg" id="exeIntroDlg"></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+        <button class="btn" id="btnExeHardmode" style="color:#ffccd2;border-color:#ff5566;background:rgba(60,8,16,0.9);font-size:14px;padding:7px 16px;">ХАРДМОД: ВЫКЛ (6 HP)</button>
+        <div class="skip-hint">Пробел / Esc / Клик — начать бой!</div>
+      </div>
+    </div>
+
+    <!-- Secret Sonic.exe Arena HUD -->
+    <div class="overlay" id="exeArenaOverlay">
+      <div style="width:100%;">
+        <div class="exe-topbar" id="exeTopBar">
+          <img id="exeHpRing" class="hp-ring-3" src="./projekt/Assets/Sprites/hp_ring_3.png" alt="HP" />
+          <span id="exeLives">×3</span>
+          <span id="exeBarTitle">SONIC.EXE</span>
+          <button class="btn" id="btnExeExit" style="padding:5px 12px;font-size:13px;">ВЫЙТИ</button>
+        </div>
+        <div id="exePopup" style="display:none;"></div>
+      </div>
+      <div class="exe-hpbox" id="exeHpBox">
+        <div id="exeStatus" style="display:none;"></div>
+        <div class="boss-track"><div id="exeHpFill"></div></div>
+      </div>
+    </div>
+
+    <!-- Secret Sonic.exe Post-Battle Cutscene -->
+    <div class="overlay" id="exeOutroOverlay">
+      <h2 id="exeOutroTitle" style="text-align:center;color:#ffe264;font-size:34px;text-shadow:0 3px 0 #000;">СЕКРЕТНЫЙ БОСС ПОВЕРЖЕН!</h2>
+      <div class="exe-dlg" id="exeOutroDlg" style="border-color:#f5b93b;background:rgba(12,18,34,0.92);color:#eef4ff;">SONIC.EXE:
+«...Хех. Неплохо, смертный. Ты победил меня!
+Но помни: я всегда буду ждать за левой стеной...»</div>
+      <div style="text-align:center;">
+        <button class="btn btn-primary" id="btnExeOutroDone" style="min-width:220px;">ПРОДОЛЖИТЬ</button>
+      </div>
+    </div>
+
+    <!-- Secret Last-Life Victory Ending ("Как мы сюда попали?") -->
+    <div class="overlay" id="exeSecretOverlay">
+      <div style="text-align:center;">
+        <div style="color:#ffad3d;font-size:16px;font-weight:700;letter-spacing:2px;margin-bottom:4px;text-shadow:0 2px 0 #000;">СЕКРЕТНАЯ КОНЦОВКА • ПОСЛЕДНЯЯ ЖИЗНЬ</div>
+        <h2 style="color:#faf5eb;font-size:40px;margin:0;text-shadow:0 3px 0 #000;">Как мы сюда попали?</h2>
+      </div>
+      <div class="exe-dlg" style="border-color:#ff9e2c;background:rgba(12,10,16,0.88);color:#ffeed0;margin-top:auto;">«...И вот так закончилась самая страшная битва.
+Большим. Сочным. Апельсином.»</div>
+      <div style="text-align:center;">
+        <button class="btn btn-primary" id="btnExeSecretDone" style="min-width:220px;">ПРОДОЛЖИТЬ</button>
+      </div>
+    </div>
+
+    <!-- Secret Sonic.exe Horror Defeat Screen -->
+    <div class="overlay" id="exeGameOverOverlay">
+      <div class="exe-title-red" id="exeGameOverTitle">ТЫ ПРОИГРАЛ...</div>
+      <div style="margin-top:auto;text-align:center;">
+        <img src="./projekt/Assets/Sprites/hp_ring_exe.png" alt="corrupted" style="width:68px;height:68px;image-rendering:pixelated;margin-bottom:8px;filter:drop-shadow(0 0 12px rgba(255,24,38,0.75));" />
+        <div id="exeGameOverSub" style="color:#ffbdc0;font-size:20px;font-weight:700;margin-bottom:14px;text-shadow:0 2px 0 #000;">«ХОЧЕШЬ СЫГРАТЬ ЕЩЁ, СМЕРТНЫЙ?»</div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnExeRetry" style="min-width:180px;">РЕВАНШ</button>
+          <button class="btn btn-danger" id="btnExeGOMenu" style="min-width:180px;">В МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Touch controls -->
+    <div id="touchControls">
+      <div class="touch-group">
+        <button class="touch-btn" id="tLeft">◀</button>
+        <button class="touch-btn" id="tRight">▶</button>
+      </div>
+      <div class="touch-group">
+        <button class="touch-btn" id="tJump">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./game.js"></script>
+</body>
+</html>

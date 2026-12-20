@@ -1,0 +1,368 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Levels/dev_room.gd" id="1_dev"]
+[ext_resource type="PackedScene" path="res://Player/Hero.tscn" id="2_hero"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_floor"]
+size = Vector2(576, 68)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall"]
+size = Vector2(12, 324)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar"]
+bg_color = Color(0.05, 0.08, 0.14, 0.88)
+border_width_bottom = 2
+border_color = Color(0.38, 0.84, 1, 0.72)
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+
+[node name="DevRoom" type="Node2D"]
+script = ExtResource("1_dev")
+
+[node name="FloorBody" type="StaticBody2D" parent="."]
+position = Vector2(288, 290)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="FloorBody"]
+shape = SubResource("RectangleShape2D_floor")
+
+[node name="WallLeft" type="StaticBody2D" parent="."]
+position = Vector2(6, 162)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="WallLeft"]
+shape = SubResource("RectangleShape2D_wall")
+
+[node name="WallRight" type="StaticBody2D" parent="."]
+position = Vector2(570, 162)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="WallRight"]
+shape = SubResource("RectangleShape2D_wall")
+
+[node name="Hero" parent="." instance=ExtResource("2_hero")]
+position = Vector2(36, 232)
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="TopBar" type="PanelContainer" parent="UI"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 44.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar")
+
+[node name="HBox" type="HBoxContainer" parent="UI/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StatusLabel" type="Label" parent="UI/TopBar/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.76, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "DEV ROOM"
+
+[node name="BtnDebug" type="Button" parent="UI/TopBar/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.36, 1)
+text = "ДЕБАГ"
+
+[node name="BtnUnlockAll" type="Button" parent="UI/TopBar/HBox"]
+layout_mode = 2
+text = "ОТКРЫТЬ ВСЁ (210)"
+
+[node name="BtnMenu" type="Button" parent="UI/TopBar/HBox"]
+layout_mode = 2
+text = "В МЕНЮ"
+
+[node name="PromptLabel" type="Label" parent="UI"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 56.0
+offset_right = 280.0
+offset_bottom = 86.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.36, 1)
+theme_override_font_sizes/font_size = 19
+text = "[E / Enter] — Активировать"
+horizontal_alignment = 1
+
+[node name="NoticeLabel" type="Label" parent="UI"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 92.0
+offset_right = 360.0
+offset_bottom = 124.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
+theme_override_font_sizes/font_size = 20
+text = ""
+horizontal_alignment = 1
+
+[node name="BottomBar" type="HBoxContainer" parent="UI"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -54.0
+offset_right = -20.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+alignment = 1
+theme_override_constants/separation = 10
+
+[node name="BtnNormal" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+text = "Обычная концовка"
+
+[node name="BtnGood" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+text = "Хорошая концовка"
+
+[node name="BtnTrue" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+text = "Истинная (100%)"
+
+[node name="BtnWellDone" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+text = "WELL DONE"
+
+[node name="BtnBoss" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+text = "Катсцена Босса"
+
+[node name="BtnExe" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.34, 0.38, 1)
+text = "SONIC.EXE"
+
+[node name="BtnExe2" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.76, 0.24, 1)
+text = "SONIC.EXE 2"
+
+[node name="BtnExeUT" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.42, 1)
+text = "UNDERTALE EXE"
+
+[node name="BtnGunsawTest" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
+text = "GUNSAW (14)"
+
+[node name="BtnGauntlet" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.36, 0.72, 1)
+text = "ЭКСТРА: GUNSAW"
+
+[node name="BtnSprites" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.9, 1, 1)
+text = "СПРАЙТЫ"
+
+[node name="BtnReset" type="Button" parent="UI/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.48, 0.5, 1)
+text = "СБРОС ПРОГРЕССА"
+
+[node name="ConfirmOverlay" type="CenterContainer" parent="UI"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="UI/ConfirmOverlay"]
+custom_minimum_size = Vector2(440, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar")
+
+[node name="VBox" type="VBoxContainer" parent="UI/ConfirmOverlay/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="UI/ConfirmOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.42, 0.44, 1)
+theme_override_font_sizes/font_size = 24
+text = "Сбросить весь прогресс?"
+horizontal_alignment = 1
+
+[node name="Sub" type="Label" parent="UI/ConfirmOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Будут удалены открытые уровни, звёзды,\nапельсины (210) и открытые концовки."
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="UI/ConfirmOverlay/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="BtnConfirm" type="Button" parent="UI/ConfirmOverlay/Panel/VBox/Buttons"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.42, 0.44, 1)
+text = "СБРОСИТЬ ВСЁ"
+
+[node name="BtnCancel" type="Button" parent="UI/ConfirmOverlay/Panel/VBox/Buttons"]
+layout_mode = 2
+text = "ОТМЕНА"
+
+[node name="DebugOverlay" type="CenterContainer" parent="UI"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="UI/DebugOverlay"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar")
+
+[node name="VBox" type="VBoxContainer" parent="UI/DebugOverlay/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.36, 1)
+theme_override_font_sizes/font_size = 24
+text = "ДЕБАГ-РЕЖИМ"
+horizontal_alignment = 1
+
+[node name="LivesValue" type="Label" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "Жизни: АВТО (3)"
+horizontal_alignment = 1
+
+[node name="StepRow" type="HBoxContainer" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="BtnMinus" type="Button" parent="UI/DebugOverlay/Panel/VBox/StepRow"]
+custom_minimum_size = Vector2(56, 36)
+layout_mode = 2
+text = "−"
+
+[node name="BtnPreset1" type="Button" parent="UI/DebugOverlay/Panel/VBox/StepRow"]
+layout_mode = 2
+text = "1"
+
+[node name="BtnPreset3" type="Button" parent="UI/DebugOverlay/Panel/VBox/StepRow"]
+layout_mode = 2
+text = "3"
+
+[node name="BtnPreset5" type="Button" parent="UI/DebugOverlay/Panel/VBox/StepRow"]
+layout_mode = 2
+text = "5"
+
+[node name="BtnPreset9" type="Button" parent="UI/DebugOverlay/Panel/VBox/StepRow"]
+layout_mode = 2
+text = "9"
+
+[node name="BtnPreset99" type="Button" parent="UI/DebugOverlay/Panel/VBox/StepRow"]
+layout_mode = 2
+text = "99"
+
+[node name="BtnPlus" type="Button" parent="UI/DebugOverlay/Panel/VBox/StepRow"]
+custom_minimum_size = Vector2(56, 36)
+layout_mode = 2
+text = "+"
+
+[node name="Sub" type="Label" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.92, 0.9)
+theme_override_font_sizes/font_size = 13
+text = "Применяется к уровням, SONIC.EXE и SONIC.EXE 2."
+horizontal_alignment = 1
+
+[node name="SkinTitle" type="Label" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.36, 1)
+theme_override_font_sizes/font_size = 16
+text = "Скин: Классика"
+horizontal_alignment = 1
+
+[node name="SkinRow" type="HBoxContainer" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 10
+
+[node name="BtnSkinDefault" type="Button" parent="UI/DebugOverlay/Panel/VBox/SkinRow"]
+layout_mode = 2
+text = "Классика"
+
+[node name="BtnSkinMono" type="Button" parent="UI/DebugOverlay/Panel/VBox/SkinRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.36, 0.42, 1)
+text = "Монохром"
+
+[node name="BtnSkinOrange" type="Button" parent="UI/DebugOverlay/Panel/VBox/SkinRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.66, 0.22, 1)
+text = "Апельсин"
+
+[node name="Actions" type="HBoxContainer" parent="UI/DebugOverlay/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="BtnAuto" type="Button" parent="UI/DebugOverlay/Panel/VBox/Actions"]
+layout_mode = 2
+text = "АВТО (СБРОС)"
+
+[node name="BtnClose" type="Button" parent="UI/DebugOverlay/Panel/VBox/Actions"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.36, 1)
+text = "ЗАКРЫТЬ"
+
+[connection signal="pressed" from="UI/TopBar/HBox/BtnDebug" to="." method="_on_btn_debug"]
+[connection signal="pressed" from="UI/TopBar/HBox/BtnUnlockAll" to="." method="_on_unlock_all"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/StepRow/BtnMinus" to="." method="_on_debug_minus"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/StepRow/BtnPlus" to="." method="_on_debug_plus"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/StepRow/BtnPreset1" to="." method="_on_debug_preset_1"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/StepRow/BtnPreset3" to="." method="_on_debug_preset_3"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/StepRow/BtnPreset5" to="." method="_on_debug_preset_5"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/StepRow/BtnPreset9" to="." method="_on_debug_preset_9"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/StepRow/BtnPreset99" to="." method="_on_debug_preset_99"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/Actions/BtnAuto" to="." method="_on_debug_auto"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/Actions/BtnClose" to="." method="_on_debug_close"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/SkinRow/BtnSkinDefault" to="." method="_on_skin_default"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/SkinRow/BtnSkinMono" to="." method="_on_skin_mono"]
+[connection signal="pressed" from="UI/DebugOverlay/Panel/VBox/SkinRow/BtnSkinOrange" to="." method="_on_skin_orange"]
+[connection signal="pressed" from="UI/TopBar/HBox/BtnMenu" to="." method="_on_menu_pressed"]
+[connection signal="pressed" from="UI/BottomBar/BtnNormal" to="." method="_on_btn_normal"]
+[connection signal="pressed" from="UI/BottomBar/BtnGood" to="." method="_on_btn_good"]
+[connection signal="pressed" from="UI/BottomBar/BtnTrue" to="." method="_on_btn_true"]
+[connection signal="pressed" from="UI/BottomBar/BtnWellDone" to="." method="_on_btn_well_done"]
+[connection signal="pressed" from="UI/BottomBar/BtnBoss" to="." method="_on_btn_boss"]
+[connection signal="pressed" from="UI/BottomBar/BtnExe" to="." method="_on_btn_exe"]
+[connection signal="pressed" from="UI/BottomBar/BtnExe2" to="." method="_on_btn_exe2"]
+[connection signal="pressed" from="UI/BottomBar/BtnExeUT" to="." method="_on_btn_exe_ut"]
+[connection signal="pressed" from="UI/BottomBar/BtnGunsawTest" to="." method="_on_btn_gunsaw_test"]
+[connection signal="pressed" from="UI/BottomBar/BtnGauntlet" to="." method="_on_btn_gauntlet"]
+[connection signal="pressed" from="UI/BottomBar/BtnSprites" to="." method="_on_btn_sprites"]
+[connection signal="pressed" from="UI/BottomBar/BtnReset" to="." method="_on_btn_reset"]
+[connection signal="pressed" from="UI/ConfirmOverlay/Panel/VBox/Buttons/BtnConfirm" to="." method="_on_confirm_reset"]
+[connection signal="pressed" from="UI/ConfirmOverlay/Panel/VBox/Buttons/BtnCancel" to="." method="_on_cancel_reset"]

@@ -1,0 +1,179 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://UI/main_menu.gd" id="1_mm"]
+[ext_resource type="Texture2D" path="res://Bacground/jyngli.png" id="2_bg"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_idle_0.png" id="3_hero"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/goal_orange.png" id="4_orange"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.08, 0.11, 0.18, 0.84)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.96, 0.68, 0.22, 0.95)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_mm")
+
+[node name="Backdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.07, 0.14, 0.42)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="HeroIcon" type="TextureRect" parent="Center/Panel/VBox/Header"]
+custom_minimum_size = Vector2(56, 60)
+layout_mode = 2
+texture = ExtResource("3_hero")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Titles" type="VBoxContainer" parent="Center/Panel/VBox/Header"]
+layout_mode = 2
+alignment = 1
+
+[node name="Title" type="Label" parent="Center/Panel/VBox/Header/Titles"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.34, 1)
+theme_override_font_sizes/font_size = 34
+text = "Апельсиновый Прыжок"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Center/Panel/VBox/Header/Titles"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.9, 1, 0.92)
+theme_override_font_sizes/font_size = 16
+text = "7 уровней • Рыцари • Gunsaw (14) • Босс"
+horizontal_alignment = 1
+
+[node name="OrangeIcon" type="TextureRect" parent="Center/Panel/VBox/Header"]
+custom_minimum_size = Vector2(54, 54)
+layout_mode = 2
+pivot_offset = Vector2(27, 27)
+texture = ExtResource("4_orange")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ProgressLabel" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.82, 0.56, 0.95)
+theme_override_font_sizes/font_size = 15
+text = "Открыто уровней: 1 / 4  •  Звёзды: 0 / 12"
+horizontal_alignment = 1
+
+[node name="BtnPlay" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "ИГРАТЬ"
+
+[node name="BtnLevels" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "ВЫБОР УРОВНЯ"
+
+[node name="BtnSound" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Звук: ВКЛ"
+
+[node name="BtnSkin" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.36, 1)
+theme_override_font_sizes/font_size = 17
+text = "Скин: Классика"
+
+[node name="BtnIntro" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "СЮЖЕТ / ИНТРО"
+
+[node name="BtnQuit" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "ВЫХОД"
+
+[node name="ControlsHint" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.82, 0.92, 0.88)
+theme_override_font_sizes/font_size = 14
+text = "A/D или ←/→ — движение  •  Пробел/W/↑ — прыжок (2×)  •  Esc/P — пауза  •  R — рестарт"
+horizontal_alignment = 1
+
+[node name="BtnDev" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -196.0
+offset_top = 18.0
+offset_right = -18.0
+offset_bottom = 56.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(0.68, 0.96, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "🛠 РАЗРАБОТЧИК"
+
+[connection signal="pressed" from="Center/Panel/VBox/BtnPlay" to="." method="_on_play_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnLevels" to="." method="_on_levels_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnSound" to="." method="_on_sound_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnSkin" to="." method="_on_skin_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnIntro" to="." method="_on_intro_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnQuit" to="." method="_on_quit_pressed"]
+[connection signal="pressed" from="BtnDev" to="." method="_on_dev_pressed"]

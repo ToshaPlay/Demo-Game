@@ -1,0 +1,174 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://UI/ending.gd" id="1_end"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/orange_tree.png" id="2_tree"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_idle_0.png" id="3_hero"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_crown.png" id="4_cr"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_dead.png" id="5_boss"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/goal_orange.png" id="6_og"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ep"]
+bg_color = Color(0.06, 0.08, 0.14, 0.9)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.82, 0.3, 0.96)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+content_margin_left = 28.0
+content_margin_top = 18.0
+content_margin_right = 28.0
+content_margin_bottom = 18.0
+
+[node name="EndingCutscene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_end")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.14, 0.24, 0.34, 1)
+
+[node name="Meadow" type="ColorRect" parent="."]
+layout_mode = 0
+offset_top = 412.0
+offset_right = 1152.0
+offset_bottom = 648.0
+color = Color(0.12, 0.28, 0.14, 1)
+
+[node name="TreeSprite" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 180.0
+offset_top = 160.0
+offset_right = 430.0
+offset_bottom = 440.0
+texture = ExtResource("2_tree")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="OrangeSprite" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 524.0
+offset_top = 140.0
+offset_right = 628.0
+offset_bottom = 244.0
+texture = ExtResource("6_og")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HeroSprite" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 528.0
+offset_top = 326.0
+offset_right = 624.0
+offset_bottom = 428.0
+texture = ExtResource("3_hero")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CrownSprite" type="TextureRect" parent="."]
+visible = false
+layout_mode = 0
+offset_left = 550.0
+offset_top = 304.0
+offset_right = 602.0
+offset_bottom = 340.0
+texture = ExtResource("4_cr")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="BossSprite" type="TextureRect" parent="."]
+visible = false
+modulate = Color(0.85, 0.85, 0.92, 1)
+layout_mode = 0
+offset_left = 740.0
+offset_top = 340.0
+offset_right = 880.0
+offset_bottom = 432.0
+texture = ExtResource("5_boss")
+expand_mode = 1
+stretch_mode = 5
+flip_h = true
+
+[node name="Badge" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 28.0
+offset_right = 360.0
+offset_bottom = 58.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.34, 1)
+theme_override_font_sizes/font_size = 18
+text = "КОНЦОВКА"
+horizontal_alignment = 1
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -460.0
+offset_top = 58.0
+offset_right = 460.0
+offset_bottom = 114.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.72, 1)
+theme_override_font_sizes/font_size = 40
+text = "СПАСИТЕЛЬ ЦИТРУСА"
+horizontal_alignment = 1
+
+[node name="StoryPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 150.0
+offset_top = -185.0
+offset_right = -150.0
+offset_bottom = -74.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_ep")
+
+[node name="Label" type="Label" parent="StoryPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.96, 0.98, 1)
+theme_override_font_sizes/font_size = 19
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnNext" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -130.0
+offset_top = -58.0
+offset_right = 130.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_font_sizes/font_size = 18
+text = "К ИТОГАМ"
+
+[connection signal="pressed" from="BtnNext" to="." method="_on_next_pressed"]

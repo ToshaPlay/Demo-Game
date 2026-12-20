@@ -1,0 +1,46 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://Objects/checkpoint.gd" id="1_cp"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/checkpoint_off.png" id="2_off"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/checkpoint_on_0.png" id="3_on0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/checkpoint_on_1.png" id="4_on1"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_cp"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_off")
+}],
+"loop": true,
+"name": &"off",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("3_on0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_on1")
+}],
+"loop": true,
+"name": &"on",
+"speed": 8.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cp"]
+size = Vector2(18, 28)
+
+[node name="Checkpoint" type="Area2D"]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_cp")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = SubResource("SpriteFrames_cp")
+animation = &"off"
+autoplay = "off"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_cp")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]
