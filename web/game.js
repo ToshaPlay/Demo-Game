@@ -698,6 +698,10 @@
       e.preventDefault();
     }
     if (mode === "exe_ut") {
+      if (exeGoVideoActive) {
+        if (code === "Escape" || code === "Space" || code === "Enter") finishExeGoVideo();
+        return;
+      }
       utKeys.add(code);
       if (!e.repeat) handleExeUTKey(code);
       return;
@@ -708,10 +712,18 @@
       return;
     }
     if (mode === "tails_exe") {
+      if (exeGoVideoActive) {
+        if (code === "Escape" || code === "Space" || code === "Enter") finishExeGoVideo();
+        return;
+      }
       if (code === "Escape") { stopBgm(); playSfx("click"); returnToDev ? enterDevRoom() : openMenu(); return; }
       if (tx && tx.endScreen && (code === "KeyR" || code === "Enter" || code === "Space")) {
         playSfx("click"); enterTailsExe(returnToDev); return;
       }
+    }
+    if (exeGoVideoActive) {
+      if (code === "Escape" || code === "Space" || code === "Enter") finishExeGoVideo();
+      return;
     }
     if (mode === "gunsaw_test") {
       if (code === "KeyR") { spawnGunsawTestRoster(); playSfx("click", 1.1); return; }
@@ -1564,6 +1576,45 @@
     playSfx("exe_static");
   }
 
+  let exeGoVideoActive = false;
+  let exeGoVideoCb = null;
+
+  function finishExeGoVideo() {
+    if (!exeGoVideoActive) return;
+    exeGoVideoActive = false;
+    const ov = $("exeGoVideoOverlay");
+    const vid = $("exeGoVideo");
+    if (vid) {
+      try { vid.pause(); vid.currentTime = 0; } catch (_) {}
+    }
+    if (ov) ov.classList.remove("show");
+    const cb = exeGoVideoCb;
+    exeGoVideoCb = null;
+    if (cb) cb();
+  }
+
+  function playExeGoVideo(onDone) {
+    const ov = $("exeGoVideoOverlay");
+    const vid = $("exeGoVideo");
+    if (!ov || !vid) { if (onDone) onDone(); return; }
+    stopBgm();
+    exeGoVideoActive = true;
+    exeGoVideoCb = onDone || null;
+    ov.classList.add("show");
+    vid.onended = finishExeGoVideo;
+    vid.onerror = finishExeGoVideo;
+    try {
+      vid.currentTime = 0;
+      const pr = vid.play();
+      if (pr && pr.catch) pr.catch(() => finishExeGoVideo());
+    } catch (_) {
+      finishExeGoVideo();
+    }
+  }
+
+  const _btnSkipExeVid = $("btnSkipExeGoVideo");
+  if (_btnSkipExeVid) _btnSkipExeVid.onclick = finishExeGoVideo;
+
   function enterExeGameOver(godDeath = false) {
     mode = "exe_gameover";
     exeFailT = 0;
@@ -1584,9 +1635,13 @@
       }
     }
     touchControls.classList.remove("playing");
-    showOverlay("exeGameOver");
-    playBgm("exe_fail");
-    playSfx("exe_laugh", exeGodDeath ? 0.72 : 1.0);
+    showOverlay(null);
+    playExeGoVideo(() => {
+      if (mode !== "exe_gameover") return;
+      showOverlay("exeGameOver");
+      playBgm("exe_fail");
+      playSfx("exe_laugh", exeGodDeath ? 0.72 : 1.0);
+    });
   }
 
   function setExePopup() {
@@ -6379,7 +6434,13 @@
     } else if (u.phase === "win") {
       u.bossA = Math.max(0, u.bossA - dt * 0.55);
     } else if (u.phase === "shatter") {
-      u.stateT -= dt; if (u.stateT <= 0) u.phase = "gameover";
+      u.stateT -= dt;
+      if (u.stateT <= 0) {
+        u.phase = "go_video";
+        playExeGoVideo(() => { if (mode === "exe_ut" && exeUT) exeUT.phase = "gameover"; });
+      }
+    } else if (u.phase === "go_video") {
+      return;
     } else if (u.phase === "dodge") {
       u.patT -= dt; u.spawnT -= dt;
       let dx = (utKeys.has("ArrowRight") || utKeys.has("KeyD") ? 1 : 0) - (utKeys.has("ArrowLeft") || utKeys.has("KeyA") ? 1 : 0);
@@ -8113,7 +8174,12 @@
         const p = 1 - Math.max(0, Math.min(1, tx.stateT / 1.95));
         tx.cinemaZoom = 1.06 - 0.06 * p;
         tx.cinemaFade = Math.max(0, Math.min(1, (p - 0.52) / 0.48));
-        if (tx.stateT <= 0) { tx.endScreen = "gameover"; tx.cinemaFade = 0; }
+        if (tx.stateT <= 0) {
+          tx.state = "exec_video"; tx.cinemaFade = 1; tx.cinemaSub = "";
+          playExeGoVideo(() => { if (mode === "tails_exe" && tx) { tx.state = "exec_done"; tx.endScreen = "gameover"; tx.cinemaFade = 0; } });
+        }
+      } else if (tx.state === "exec_video") {
+        tx.cinemaFade = 1;
       }
       jumpPressedThisFrame = false;
       return;
@@ -8712,7 +8778,7 @@
     // Top bar & Boss HP bar
     if (!tx.state.startsWith("exec_") && !tx.endScreen) {
       ctx.fillStyle = "rgba(14,8,12,0.82)"; ctx.fillRect(0, 0, CAM_W, 28);
-      const rk = tx.lives <= 1 ? "hp_ring_exe" : `hp_ring_${Math.max(0, Math.min(3, tx.heroHp))}`;
+      const rk = `hp_ring_${Math.max(0, Math.min(3, tx.heroHp))}`;
       if (imgs[rk] && imgs[rk].complete) ctx.drawImage(imgs[rk], 10, 3, 22, 22);
       ctx.font = "bold 12px monospace"; ctx.fillStyle = "#e0e8ff"; ctx.textAlign = "left";
       ctx.fillText(`×${Math.max(0, tx.lives)}`, 36, 18);

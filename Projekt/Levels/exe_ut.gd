@@ -23,6 +23,8 @@ const TAUNT_LINES := [
 
 var tex: Dictionary = {}
 var t: float = 0.0
+var go_video_layer: CanvasLayer = null
+var go_video_player: VideoStreamPlayer = null
 var phase: String = "menu" # menu | sub_act | sub_item | sub_mercy | msg | fight_bar | slash | enemy_talk | dodge | win | shatter | gameover
 var menu_idx: int = 0
 var sub_idx: int = 0
@@ -191,19 +193,71 @@ func _process(delta: float) -> void:
 		"shatter":
 			state_t -= delta
 			if state_t <= 0.0:
-				phase = "gameover"
+				_start_go_video()
+		"go_video":
+			pass
 
 	queue_redraw()
 
 
+func _start_go_video() -> void:
+	if phase == "go_video":
+		return
+	phase = "go_video"
+	AudioManager.stop_bgm()
+	AudioManager.stop_all_sfx()
+	var vpath: String = "res://exe_gameover.ogv"
+	if not ResourceLoader.exists(vpath):
+		phase = "gameover"
+		return
+	go_video_layer = CanvasLayer.new()
+	go_video_layer.layer = 30
+	add_child(go_video_layer)
+	var bg_r := ColorRect.new()
+	bg_r.color = Color.BLACK
+	bg_r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	go_video_layer.add_child(bg_r)
+	go_video_player = VideoStreamPlayer.new()
+	go_video_player.stream = load(vpath)
+	go_video_player.expand = true
+	go_video_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	go_video_player.finished.connect(_finish_go_video)
+	go_video_layer.add_child(go_video_player)
+	var btn := Button.new()
+	btn.text = "ПРОПУСТИТЬ (Esc)"
+	btn.position = Vector2(938.0, 594.0)
+	btn.custom_minimum_size = Vector2(194.0, 40.0)
+	btn.pressed.connect(_finish_go_video)
+	go_video_layer.add_child(btn)
+	go_video_player.play()
+
+
+func _finish_go_video() -> void:
+	if phase != "go_video":
+		return
+	if go_video_player:
+		go_video_player.stop()
+		go_video_player = null
+	if go_video_layer:
+		go_video_layer.queue_free()
+		go_video_layer = null
+	phase = "gameover"
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if phase == "go_video":
+			return
 		var mp := (event.position as Vector2) * 0.5
 		_handle_click(mp)
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = event.keycode
+	if phase == "go_video":
+		if k in [KEY_ESCAPE, KEY_SPACE, KEY_ENTER]:
+			_finish_go_video()
+		return
 	if k == KEY_ESCAPE:
 		if phase in ["sub_act", "sub_item", "sub_mercy"]:
 			AudioManager.play_sfx("click")

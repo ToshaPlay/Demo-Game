@@ -117,6 +117,8 @@ var exec_body_rot: float = 0.0
 var exec_puddle_a: float = 0.0
 var exec_laugh_played: bool = false
 var end_screen: String = "" # "" | "win" | "gameover"
+var go_video_layer: CanvasLayer = null
+var go_video_player: VideoStreamPlayer = null
 
 var plat_mid_col: CollisionShape2D
 var fx_layer: CanvasLayer
@@ -250,14 +252,10 @@ func _refresh_hud() -> void:
 	if lives_label:
 		lives_label.text = "×%d" % maxi(0, GameManager.lives)
 	if hp_ring:
-		if GameManager.lives <= 1:
-			if tex.has("hp_ring_exe"):
-				hp_ring.texture = tex["hp_ring_exe"]
-		else:
-			var rk: String = "hp_ring_%d" % mini(3, hp)
-			if tex.has(rk):
-				hp_ring.texture = tex[rk]
-		hp_ring.modulate = Color(0.75, 0.75, 0.80, 0.92) if GameManager.lives <= 1 else Color.WHITE
+		var rk: String = "hp_ring_%d" % mini(3, hp)
+		if tex.has(rk):
+			hp_ring.texture = tex[rk]
+		hp_ring.modulate = Color.WHITE
 	if hp_bar:
 		hp_bar.value = float(maxi(0, tx_hp))
 	if status_label:
@@ -764,10 +762,59 @@ func _process_exec(delta: float) -> void:
 			cinema_zoom = lerpf(1.06, 1.0, p4)
 			cinema_fade = clampf((p4 - 0.52) / 0.48, 0.0, 1.0)
 			if state_t <= 0.0:
-				end_screen = "gameover"
-				cinema_fade = 0.0
-				GameManager.is_dying = false
-				GameManager.is_game_over = true
+				_start_go_video()
+		"exec_video":
+			cinema_fade = 1.0
+
+
+func _start_go_video() -> void:
+	if tx_state == "exec_video":
+		return
+	tx_state = "exec_video"
+	cinema_fade = 1.0
+	cinema_sub = ""
+	AudioManager.stop_bgm()
+	AudioManager.stop_all_sfx()
+	var vpath: String = "res://exe_gameover.ogv"
+	if not ResourceLoader.exists(vpath):
+		_finish_go_video()
+		return
+	go_video_layer = CanvasLayer.new()
+	go_video_layer.layer = 30
+	add_child(go_video_layer)
+	var bg_r := ColorRect.new()
+	bg_r.color = Color.BLACK
+	bg_r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	go_video_layer.add_child(bg_r)
+	go_video_player = VideoStreamPlayer.new()
+	go_video_player.stream = load(vpath)
+	go_video_player.expand = true
+	go_video_player.set_anchors_preset(Control.PRESET_FULL_RECT)
+	go_video_player.finished.connect(_finish_go_video)
+	go_video_layer.add_child(go_video_player)
+	var btn := Button.new()
+	btn.text = "ПРОПУСТИТЬ (Esc)"
+	btn.position = Vector2(938.0, 594.0)
+	btn.custom_minimum_size = Vector2(194.0, 40.0)
+	btn.pressed.connect(_finish_go_video)
+	go_video_layer.add_child(btn)
+	go_video_player.play()
+
+
+func _finish_go_video() -> void:
+	if tx_state != "exec_video":
+		return
+	tx_state = "exec_done"
+	if go_video_player:
+		go_video_player.stop()
+		go_video_player = null
+	if go_video_layer:
+		go_video_layer.queue_free()
+		go_video_layer = null
+	end_screen = "gameover"
+	cinema_fade = 0.0
+	GameManager.is_dying = false
+	GameManager.is_game_over = true
 
 
 func exec_focus_blend(pr: float) -> Vector2:
@@ -1702,6 +1749,10 @@ func _draw_fx_overlay() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if tx_state == "exec_video":
+			if event.keycode in [KEY_ESCAPE, KEY_SPACE, KEY_ENTER]:
+				_finish_go_video()
+			return
 		if event.keycode == KEY_ESCAPE:
 			_on_menu_pressed()
 		elif end_screen != "" and event.keycode in [KEY_R, KEY_ENTER, KEY_SPACE]:
