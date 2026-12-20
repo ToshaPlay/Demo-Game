@@ -305,6 +305,7 @@
       bgmEl = null;
       try {
         old.pause();
+        old.playbackRate = 1.0;
         if (!cached) {
           old.onended = null;
           old.removeAttribute("src");
@@ -424,6 +425,8 @@
       .flatMap((id) => ["idle","alert","move","attack","death"].map((st) => `gunsaw_${id}_${st}`)),
     ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","ko","victory_0","victory_1"].map((k) => `gg_hero_${k}`),
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
+    "gg_bg_far", "gg_bg_mid", "gg_bg_near",
+    "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail",
     "hero_land", "hero_skid", "hero_crouch", "hero_dash_0", "hero_dash_1",
     "hero_hurt", "hero_grabbed", "hero_victory_0", "hero_victory_1", "hero_ko", "hero_icon",
     "hero_panic_idle_0", "hero_panic_idle_1", "hero_panic_idle_2", "hero_panic_idle_3",
@@ -7475,17 +7478,45 @@
     shelly: { spawn: ["*стрекот-стрекот*", "*клац-крр* ...кислая добыча", "*шипение*"], attack: ["*ПЛЕВОК!*", "*БУЛЬ-КРРК*", "КИСЛОТА!"], dodge: ["*скрр-прыг*", "*щёлк*", "Мимо панциря!"], hurt: ["*ТРЕСК!*", "Панцирь!", "*шипит злобно*"], death: ["*кррр... тишина*", "*лопнул*"], ally_death: ["*разъярённый стрекот*", "*клац-клац-крр!*"], hero_hurt: ["*кислое шипение*", "*щёлк! хорошо!*"], hero_low: ["*голодный стрекот*", "*крр... плавится!*"] },
     dune: { spawn: ["Грррх... свежая добыча...", "Из пещеры не уйти.", "Запах страха..."], attack: ["РРРАА!", "КОГТИ!", "СХВАТИТЬ!"], dodge: ["Хрр... мимо.", "Охотник быстр.", "Прыжок!"], hurt: ["ГРРР! БОЛЬНО!", "ТЫ ПОЖАЛЕЕШЬ!", "ШКУРА!"], death: ["В... тень... пещеры...", "Хорошая... охота..."], ally_death: ["КРОВЬ СТАИ!", "Я ТЕБЯ РАЗОРВУ!"], hero_hurt: ["ЗАПАХ КРОВИ!", "ДОБЫЧА СЛАБЕЕТ!"], hero_low: ["ДОБИТЬ! СВЕЖАЯ КРОВЬ!", "ОХОТА ОКОНЧЕНА!"] },
   };
-  // Web Audio analyser for live music-reactive Rift visuals
+  // Web Audio analyser (BGM ONLY, high sensitivity) + HP distortion / low-pass / pitch warp!
   const ggMediaSrcs = new WeakMap();
-  let ggAnalyser = null, ggFreqBuf = null;
+  let ggAnalyser = null, ggFreqBuf = null, ggDistNode = null, ggLpfNode = null, ggLastDrive = -1;
+  function makeGGDistCurve(drive) {
+    if (drive <= 0.01) return null;
+    const k = drive * 58;
+    const n = 512, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
+    }
+    return curve;
+  }
+  function resetGGMusicFx() {
+    ggLastDrive = 0;
+    if (ggDistNode) { try { ggDistNode.curve = null; } catch (_) {} }
+    if (ggLpfNode && audioCtx) { try { ggLpfNode.frequency.setTargetAtTime(20500, audioCtx.currentTime, 0.04); } catch (_) { ggLpfNode.frequency.value = 20500; } }
+    if (bgmEl) { try { bgmEl.playbackRate = 1.0; } catch (_) {} }
+    for (const k in bgmCache) { try { bgmCache[k].playbackRate = 1.0; } catch (_) {} }
+  }
   function ensureGGAnalyser() {
     if (!audioCtx || audioCtx.state !== "running" || !bgmEl || bgmEl.paused || muted) return null;
     try {
       if (!ggAnalyser) {
         ggAnalyser = audioCtx.createAnalyser();
-        ggAnalyser.fftSize = 64;
+        ggAnalyser.fftSize = 128;
+        ggAnalyser.smoothingTimeConstant = 0.52;
         ggFreqBuf = new Uint8Array(ggAnalyser.frequencyBinCount);
-        ggAnalyser.connect(audioCtx.destination);
+        ggDistNode = audioCtx.createWaveShaper();
+        ggDistNode.oversample = "2x";
+        ggDistNode.curve = null;
+        ggLpfNode = audioCtx.createBiquadFilter();
+        ggLpfNode.type = "lowpass";
+        ggLpfNode.frequency.value = 20500;
+        ggLpfNode.Q.value = 1.2;
+        // Read analyser BEFORE distortion/filter so EQ always tracks clean BGM ONLY (never SFX)!
+        ggAnalyser.connect(ggDistNode);
+        ggDistNode.connect(ggLpfNode);
+        ggLpfNode.connect(audioCtx.destination);
       }
       if (!ggMediaSrcs.has(bgmEl)) {
         const src = audioCtx.createMediaElementSource(bgmEl);
@@ -7501,35 +7532,69 @@
     const an = ensureGGAnalyser();
     if (an && ggFreqBuf) {
       an.getByteFrequencyData(ggFreqBuf);
+      // Map 64 FFT bins across 16 log-like equalizer bands with high sensitivity!
+      const ranges = [[0,1],[1,2],[2,3],[3,4],[4,6],[6,8],[8,10],[10,13],[13,17],[17,22],[22,28],[28,35],[35,43],[43,51],[51,58],[58,64]];
       let tot = 0;
       for (let i = 0; i < 16; i++) {
-        const v = (ggFreqBuf[i] || 0) / 255.0;
+        const [a0, a1] = ranges[i];
+        let mx = 0;
+        for (let b = a0; b < a1; b++) mx = Math.max(mx, ggFreqBuf[b] || 0);
+        const boost = 1.0 + (i / 15) * 0.42;
+        const v = Math.min(1, Math.pow(mx / 255.0, 0.72) * 1.48 * boost);
         tot += v;
         if (i < 4) rawB += v; else if (i < 10) rawM += v; else rawH += v;
-        gg.specBands[i] += (v - gg.specBands[i]) * Math.min(1, dt * 16);
+        const rate = v > gg.specBands[i] ? 26 : 9.5;
+        gg.specBands[i] += (v - gg.specBands[i]) * Math.min(1, dt * rate);
       }
-      gotReal = tot > 0.15;
+      gotReal = tot > 0.04;
     }
     if (gotReal) { rawB /= 4; rawM /= 6; rawH /= 6; }
     else {
       const bp = gg.t * (138 / 60) * Math.PI * 2;
-      rawB = 0.25 + 0.55 * Math.pow(Math.max(0, Math.sin(bp * 0.5)), 4);
-      rawM = 0.20 + 0.35 * (0.5 + 0.5 * Math.sin(bp * 0.75 + 0.6));
-      rawH = 0.14 + 0.28 * (0.5 + 0.5 * Math.sin(bp * 1.5 + 1.2));
+      rawB = 0.25 + 0.62 * Math.pow(Math.max(0, Math.sin(bp * 0.5)), 3);
+      rawM = 0.22 + 0.42 * (0.5 + 0.5 * Math.sin(bp * 0.75 + 0.6));
+      rawH = 0.16 + 0.36 * (0.5 + 0.5 * Math.sin(bp * 1.5 + 1.2));
       for (let i = 0; i < 16; i++) {
-        const wv = Math.min(1, 0.18 + rawB * (1 - i / 16) * 0.72 + Math.abs(Math.sin(gg.t * 7.5 + i * 0.65)) * 0.30);
-        gg.specBands[i] += (wv - gg.specBands[i]) * Math.min(1, dt * 12);
+        const wv = Math.min(1, 0.16 + rawB * (1 - i / 16) * 0.78 + Math.abs(Math.sin(gg.t * 8.2 + i * 0.65)) * 0.34);
+        gg.specBands[i] += (wv - gg.specBands[i]) * Math.min(1, dt * 16);
       }
     }
     gg.prevBass = gg.musicBass;
-    gg.musicBass += (rawB - gg.musicBass) * Math.min(1, dt * 14);
-    gg.musicMid += (rawM - gg.musicMid) * Math.min(1, dt * 12);
-    gg.musicHigh += (rawH - gg.musicHigh) * Math.min(1, dt * 14);
-    if (gg.musicBass - gg.prevBass > 0.095 && gg.musicBass > 0.32) {
+    gg.musicBass += (rawB - gg.musicBass) * Math.min(1, dt * 20);
+    gg.musicMid += (rawM - gg.musicMid) * Math.min(1, dt * 16);
+    gg.musicHigh += (rawH - gg.musicHigh) * Math.min(1, dt * 18);
+    if (gg.musicBass - gg.prevBass > 0.055 && gg.musicBass > 0.24) {
       gg.beatPulse = 1.0;
-      if (gg.phase === "fight" && Math.random() < 0.28) ggSpawnBolt();
+      if (gg.phase === "fight" && Math.random() < 0.32) ggSpawnBolt();
     } else {
-      gg.beatPulse = Math.max(0, gg.beatPulse - dt * 3.8);
+      gg.beatPulse = Math.max(0, gg.beatPulse - dt * 3.6);
+    }
+
+    // HP-linked soundtrack distortion, low-pass muffling & pitch drop/wobble!
+    if (gg.phase === "fight") {
+      const hpRatio = Math.max(0, Math.min(1, gg.hpDisp / GG_MAX_HP));
+      const danger = Math.max(0, Math.min(1, (0.92 - hpRatio) / 0.92));
+      const isCrit = gg.hp <= Math.floor(GG_MAX_HP * 0.25);
+      const hb = Math.pow(Math.max(0, Math.sin(gg.t * 5.2)), 8) + 0.55 * Math.pow(Math.max(0, Math.sin(gg.t * 5.2 - 0.58)), 10);
+      const drive = Math.min(0.85, danger * danger * 0.72 + (isCrit ? 0.14 + hb * 0.18 : 0));
+      if (ggDistNode && Math.abs(drive - ggLastDrive) > 0.025) {
+        ggLastDrive = drive;
+        try { ggDistNode.curve = makeGGDistCurve(drive); } catch (_) {}
+      }
+      if (ggLpfNode && audioCtx) {
+        const cut = Math.max(480, 20500 - danger * danger * 19520 - (isCrit ? hb * 360 : 0));
+        try { ggLpfNode.frequency.setTargetAtTime(cut, audioCtx.currentTime, 0.05); } catch (_) { ggLpfNode.frequency.value = cut; }
+      }
+      if (bgmEl) {
+        const wob = Math.sin(gg.t * (2.6 + danger * 5.0)) * danger * danger * 0.032;
+        const rate = Math.max(0.72, Math.min(1.03, 1.0 - danger * 0.15 - (isCrit ? 0.05 + hb * 0.05 : 0) + wob));
+        try {
+          if ("preservesPitch" in bgmEl) bgmEl.preservesPitch = false;
+          bgmEl.playbackRate = rate;
+        } catch (_) {}
+      }
+    } else if (ggLastDrive !== 0 || (bgmEl && bgmEl.playbackRate !== 1.0)) {
+      resetGGMusicFx();
     }
   }
   function ggEnemySay(e, kind, force = false) {
@@ -7620,6 +7685,7 @@
       endless: false, bestWave: 1,
       enemies: [], projs: [], capsules: [], popups: [],
       particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers, speechBubbles: [],
+      gibs: [], yellowStains: [],
       specBands: new Array(16).fill(0), musicBass: 0, musicMid: 0, musicHigh: 0, beatPulse: 0, prevBass: 0,
       lowHpWarned: false, lowHpSayCd: 0,
       boltCd: 1.2, afterCd: 0,
@@ -7639,6 +7705,8 @@
     gg.lowHpWarned = false; gg.lowHpSayCd = 0;
     gg.enemies = []; gg.projs = []; gg.capsules = []; gg.popups = [];
     gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = [];
+    gg.gibs = []; gg.yellowStains = [];
+    resetGGMusicFx();
     gg.flashA = 0.85; gg.flashCol = "#ff4059";
     ggSpawnBolt();
     spawnGGWave(1);
@@ -7697,7 +7765,7 @@
       ggSpawnRing(sx, sy, sp.color, 36, 175, 2.5);
       ggSpawnParticles(sx, sy, 10, sp.color, 35, 130, 110, 0.42, 2.4);
     });
-    if (wnum > 1 && (isBoss || wnum > GG_TOTAL_WAVES)) {
+    if (wnum > 1 && (isBoss || wnum > GG_TOTAL_WAVES) && Math.random() < 0.20) {
       gg.capsules.push({ x: CAM_W / 2 + (Math.random() * 160 - 80), y: 90, vy: 0, life: 12 });
     }
     ggSpawnBolt();
@@ -7722,8 +7790,90 @@
     gg.popups.push({ x, y, txt, col, life: 0.85 });
   }
 
+  function addGGYellowStain(x, y, w, minX = 0, maxX = CAM_W) {
+    if (gg.yellowStains.length >= 200) gg.yellowStains.shift();
+    const sw = Math.max(4, Math.min(24, w));
+    const sx = Math.max(minX, Math.min(Math.max(minX, maxX - sw), x - sw * 0.5));
+    const pal = ["#ffe029", "#f2b800", "#fff26b", "#d18f00"];
+    gg.yellowStains.push({
+      x: sx, y, w: sw, h: 2.2 + Math.random() * 2.3,
+      col: pal[Math.floor(Math.random() * pal.length)],
+      life: 26 + Math.random() * 12,
+    });
+  }
+  function spawnGGYellowGibs(x, y) {
+    const pal = ["#fff275", "#ffdc2e", "#f5b800", "#db9400", "#996100"];
+    const count = 12 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < count; i++) {
+      if (gg.gibs.length >= 150) gg.gibs.shift();
+      const ang = i < 9 ? (-Math.PI * 0.96 + Math.random() * (Math.PI * 0.92)) : Math.random() * Math.PI * 2;
+      const spd = 95 + Math.random() * 190;
+      let gw = 4 + Math.random() * 7, gh = 2.5 + Math.random() * 6;
+      if (i === 0) { gw = 8.5; gh = 8.5; }
+      else if (i <= 4) { gw = 8 + Math.random() * 5; gh = 3 + Math.random() * 1.5; }
+      gg.gibs.push({
+        x: x + (Math.random() * 12 - 6), y: y + (Math.random() * 12 - 8),
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - (45 + Math.random() * 80),
+        rot: Math.random() * Math.PI * 2, vrot: (Math.random() * 2 - 1) * 17,
+        w: gw, h: gh, col: pal[Math.floor(Math.random() * pal.length)],
+        grounded: false, life: 22 + Math.random() * 10,
+      });
+    }
+    ggSpawnParticles(x, y, 26, "#ffde2e", 65, 270, 390, 0.72, 2.8);
+    ggSpawnParticles(x, y, 14, "#fff78f", 40, 180, 320, 0.55, 2.0);
+    if (y >= GG_FLOOR_Y - 38) addGGYellowStain(x, GG_FLOOR_Y, 16 + Math.random() * 10);
+    for (const pl of GG_PLATS) {
+      if (x >= pl.x - 10 && x <= pl.x + pl.w + 10 && Math.abs(y - pl.y) < 34) {
+        addGGYellowStain(x, pl.y, 12 + Math.random() * 10, pl.x, pl.x + pl.w);
+      }
+    }
+  }
+  function updateGGGibs(dt) {
+    for (let i = gg.gibs.length - 1; i >= 0; i--) {
+      const g = gg.gibs[i];
+      g.life -= dt;
+      if (g.life <= 0) { gg.gibs.splice(i, 1); continue; }
+      if (!g.grounded) {
+        const prevY = g.y;
+        g.vy += GG_GRAV * 0.92 * dt;
+        g.x += g.vx * dt; g.y += g.vy * dt; g.rot += g.vrot * dt;
+        if (g.x < 5) { g.x = 5; g.vx = Math.abs(g.vx) * 0.55; g.vrot *= -0.6; }
+        else if (g.x > CAM_W - 5) { g.x = CAM_W - 5; g.vx = -Math.abs(g.vx) * 0.55; g.vrot *= -0.6; }
+        const hh = g.h * 0.5;
+        let hitSurf = false;
+        if (g.vy > 0) {
+          for (const pl of GG_PLATS) {
+            if (g.x >= pl.x && g.x <= pl.x + pl.w && prevY + hh <= pl.y + 4 && g.y + hh >= pl.y) {
+              g.y = pl.y - hh;
+              addGGYellowStain(g.x, pl.y, g.w * 1.45, pl.x, pl.x + pl.w);
+              hitSurf = true; break;
+            }
+          }
+          if (!hitSurf && g.y + hh >= GG_FLOOR_Y) {
+            g.y = GG_FLOOR_Y - hh;
+            addGGYellowStain(g.x, GG_FLOOR_Y, g.w * 1.6);
+            hitSurf = true;
+          }
+        }
+        if (hitSurf) {
+          if (Math.abs(g.vy) > 55) {
+            g.vy = -g.vy * (0.32 + Math.random() * 0.16);
+            g.vx *= 0.66; g.vrot *= 0.55;
+          } else {
+            g.vy = 0; g.vx = 0; g.vrot = 0; g.grounded = true;
+          }
+        }
+      }
+    }
+    for (let i = gg.yellowStains.length - 1; i >= 0; i--) {
+      gg.yellowStains[i].life -= dt;
+      if (gg.yellowStains[i].life <= 0) gg.yellowStains.splice(i, 1);
+    }
+  }
+
   function hurtGGEnemy(e, dmg, isWave = false) {
     if (e.dead) return;
+    const hpBefore = e.hp;
     e.hp -= dmg;
     e.flash = 0.22;
     if (e.sp.trait === "rage" && e.hp > 0) e.rage = true;
@@ -7731,12 +7881,18 @@
     gg.hitStop = 0.032;
     gg.shake = Math.max(gg.shake, 3.5);
     if (e.hp <= 0) {
-      e.dead = true; e.state = "death"; e.vy = -175; e.tongueT = 0;
+      const isOverkill = dmg > hpBefore;
+      e.dead = true; e.gibsBurst = isOverkill; e.state = "death"; e.vy = -175; e.tongueT = 0;
       gg.combo += 1; gg.comboT = 4.2;
       const pts = (200 + e.maxHp * 60) * Math.min(12, gg.combo);
       gg.score += pts;
-      ggSpawnRing(e.x, e.y, e.sp.color, 52, 260, 4);
-      ggSpawnParticles(e.x, e.y, 24, e.sp.color, 70, 240, 210, 0.56, 3);
+      ggSpawnRing(e.x, e.y, isOverkill ? "#ffde2e" : e.sp.color, isOverkill ? 58 : 52, 260, isOverkill ? 4.5 : 4);
+      if (isOverkill) {
+        spawnGGYellowGibs(e.x, e.y);
+        gg.shake = Math.max(gg.shake, 6.5);
+      } else {
+        ggSpawnParticles(e.x, e.y, 24, e.sp.color, 70, 240, 210, 0.56, 3);
+      }
       ggEnemySay(e, "death", true);
       if (Math.random() < 0.78) {
         const ally = gg.enemies.find((a) => a !== e && !a.dead);
@@ -7744,7 +7900,7 @@
       }
       ggPopup(e.x, e.y - 24, `+${pts} ×${gg.combo}`, e.sp.color);
       playSfx("stomp", Math.min(1.55, 0.95 + gg.combo * 0.07));
-      if (Math.random() < 0.72 || gg.hp <= 9) {
+      if (Math.random() < 0.20) {
         gg.capsules.push({ x: e.x, y: e.y - 10, vy: -160, life: 9.5 });
       }
     } else {
@@ -7815,7 +7971,7 @@
       return;
     }
     if (gg.phase === "cutscene") {
-      if (code === "Escape") { playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
+      if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
       if (["Space", "Enter", "KeyZ", "KeyE"].includes(code)) {
         const txt = GG_DIALOGUE[gg.dlgIdx].txt;
         if (gg.dlgChars < txt.length) gg.dlgChars = txt.length;
@@ -7839,7 +7995,7 @@
     if (code === "Tab" || code === "KeyB") {
       if (gg.phase !== "glory_kill" && gg.phase !== "gk_menu") { toggleGGEndless(); return; }
     }
-    if (code === "Escape") { playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
+    if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
     if (code === "KeyR" && ["fight", "gameover", "win"].includes(gg.phase)) { playSfx("click", 1.1); startGGFight(); return; }
     if (code === "KeyG" && ["fight", "gameover", "win"].includes(gg.phase)) { gg.gkPrevPhase = gg.phase; gg.phase = "gk_menu"; return; }
     if (gg.phase === "fight") {
@@ -8128,12 +8284,14 @@
       const c = gg.capsules[i];
       c.life -= dt; c.vy += GG_GRAV * dt; c.y = Math.min(GG_FLOOR_Y - 7, c.y + c.vy * dt);
       if (Math.hypot(c.x - gg.px, c.y - gg.py) < 20) {
-        gg.hp = Math.min(GG_MAX_HP, gg.hp + 5);
+        gg.hp = Math.min(GG_MAX_HP, gg.hp + 3);
         playSfx("one_up", 1.25);
-        ggPopup(c.x, c.y - 8, "+5 HP", "#73f5ff");
+        ggPopup(c.x, c.y - 8, "+3 HP", "#73f5ff");
         gg.capsules.splice(i, 1);
       } else if (c.life <= 0) gg.capsules.splice(i, 1);
     }
+
+    updateGGGibs(dt);
 
     for (let i = gg.popups.length - 1; i >= 0; i--) {
       gg.popups[i].life -= dt; gg.popups[i].y -= 28 * dt;
@@ -8524,44 +8682,67 @@
     if (danger > 0.02) ctx.filter = `saturate(${Math.round((1 - danger * 0.78) * 100)}%)`;
     else ctx.filter = "none";
 
+    const drawGGParallax = (imgKey, scrollPx, bottomY, scaleY, alpha) => {
+      const im = imgs[imgKey];
+      if (!im || !im.width) return;
+      const tw = im.width * scaleY, th = im.height * scaleY;
+      if (tw <= 1) return;
+      let ox = ((scrollPx % tw) + tw) % tw - tw;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      while (ox < CAM_W) {
+        ctx.drawImage(im, ox, bottomY - th, tw + 1, th);
+        ox += tw;
+      }
+      ctx.restore();
+    };
+
     ctx.fillStyle = "#0d051a"; ctx.fillRect(0, 0, CAM_W, CAM_H);
     ctx.fillStyle = "rgba(23,8,41,0.65)"; ctx.fillRect(0, 0, CAM_W, 195);
     ctx.fillStyle = "rgba(36,10,46,0.55)"; ctx.fillRect(0, 195, CAM_W, 80);
     const pulse = 0.5 + 0.5 * Math.sin(gg.t * 2.6);
-    const bBoost = gg.musicBass * 36 + gg.beatPulse * 18;
-    ctx.fillStyle = `rgba(122,20,87,${0.12 + gg.musicBass * 0.12})`;
+    const bBoost = gg.musicBass * 42 + gg.beatPulse * 22;
+    ctx.fillStyle = `rgba(122,20,87,${0.14 + gg.musicBass * 0.14})`;
     ctx.beginPath(); ctx.arc(288, 118, 148 + pulse * 14 + bBoost, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(224,41,92,${0.16 + gg.beatPulse * 0.14})`;
+    ctx.fillStyle = `rgba(224,41,92,${0.18 + gg.beatPulse * 0.16})`;
     ctx.beginPath(); ctx.arc(288, 118, 96 + pulse * 10 + bBoost * 0.72, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(255,107,71,${0.14 + gg.musicMid * 0.18})`;
+    ctx.fillStyle = `rgba(255,107,71,${0.16 + gg.musicMid * 0.20})`;
     ctx.beginPath(); ctx.arc(288, 118, 54 + pulse * 6 + bBoost * 0.45, 0, Math.PI * 2); ctx.fill();
     // Vertical tear seam
-    ctx.strokeStyle = `rgba(255,140,217,${0.48 + gg.musicHigh * 0.4})`; ctx.lineWidth = 3 + gg.beatPulse * 2.5;
+    ctx.strokeStyle = `rgba(255,140,217,${0.48 + gg.musicHigh * 0.42})`; ctx.lineWidth = 3 + gg.beatPulse * 2.5;
     ctx.beginPath(); ctx.moveTo(288, 22); ctx.lineTo(288 + Math.sin(gg.t * 4) * 6, 118); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,140,217,${0.35 + gg.musicMid * 0.35})`; ctx.lineWidth = 2 + gg.beatPulse * 1.5;
+    ctx.strokeStyle = `rgba(255,140,217,${0.35 + gg.musicMid * 0.38})`; ctx.lineWidth = 2 + gg.beatPulse * 1.5;
     ctx.beginPath(); ctx.moveTo(288 + Math.sin(gg.t * 4) * 6, 118); ctx.lineTo(288 - Math.sin(gg.t * 3.2) * 5, 214); ctx.stroke();
 
-    // 16 Music-Reactive Neon Spectrum Equalizer Bars
+    // Parallax Layer 1: distant smooth mountains (bgdark3)
+    const camShift = gg.px - CAM_W * 0.5;
+    drawGGParallax("gg_bg_far", -camShift * 0.07 - gg.t * 2.2, GG_FLOOR_Y - 56, 0.62, 0.62);
+
+    // 16 Music-Reactive Neon Spectrum Equalizer Bars (BGM ONLY, high sensitivity!)
     const eqW = 18, eqGap = 6, eqStart = (CAM_W - (16 * (eqW + eqGap) - eqGap)) / 2;
     for (let i = 0; i < 16; i++) {
       const v = gg.specBands[i] || 0;
-      const bh = 6 + v * 92, bx = eqStart + i * (eqW + eqGap);
-      ctx.fillStyle = v > 0.55 ? `rgba(255,56,138,${0.26 + v * 0.28})` : `rgba(71,224,255,${0.18 + v * 0.22})`;
+      const bh = 6 + v * 116, bx = eqStart + i * (eqW + eqGap);
+      ctx.fillStyle = v > 0.52 ? `rgba(255,56,138,${0.30 + v * 0.36})` : `rgba(71,224,255,${0.22 + v * 0.30})`;
       ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, bh);
-      ctx.fillStyle = `rgba(255,209,245,${0.32 + v * 0.5})`;
-      ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, 2.5);
+      ctx.fillStyle = `rgba(255,219,250,${0.42 + v * 0.55})`;
+      ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, 3);
     }
+
+    // Parallax Layers 2 & 3: mid craggy hills (bgdark2) & near jagged peaks (bgdark1)
+    drawGGParallax("gg_bg_mid", -camShift * 0.16 - gg.t * 4.2, GG_FLOOR_Y + 2, 0.68, 0.78);
+    drawGGParallax("gg_bg_near", -camShift * 0.28 - gg.t * 6.5, GG_FLOOR_Y + 2, 0.56, 0.86);
 
     // Parallax broken obsidian pillars (runes ripple with music mids!)
     const pillars = [[24, 52, 26, 222], [142, 92, 22, 182], [412, 86, 22, 188], [526, 48, 28, 226]];
     for (const [px0, py0, pw, ph] of pillars) {
-      ctx.fillStyle = "rgba(20,15,36,0.92)"; ctx.fillRect(px0, py0, pw, ph);
-      ctx.fillStyle = `rgba(82,46,112,${0.65 + gg.musicMid * 0.25})`; ctx.fillRect(px0 + 2, py0, 3, ph);
-      ctx.fillStyle = `rgba(242,64,122,${0.32 + gg.beatPulse * 0.45})`; ctx.fillRect(px0 + pw - 4, py0, 2, ph);
+      ctx.fillStyle = "rgba(20,15,36,0.72)"; ctx.fillRect(px0, py0, pw, ph);
+      ctx.fillStyle = `rgba(82,46,112,${0.55 + gg.musicMid * 0.30})`; ctx.fillRect(px0 + 2, py0, 3, ph);
+      ctx.fillStyle = `rgba(242,64,122,${0.32 + gg.beatPulse * 0.48})`; ctx.fillRect(px0 + pw - 4, py0, 2, ph);
       let ri = 0;
       for (let ry = py0 + 22; ry < GG_FLOOR_Y - 18; ry += 28) {
         const bv = gg.specBands[ri % 16] || 0.3;
-        ctx.fillStyle = `rgba(255,${Math.round(82 + bv * 100)},148,${0.28 + bv * 0.68})`;
+        ctx.fillStyle = `rgba(255,${Math.round(82 + bv * 105)},148,${0.28 + bv * 0.70})`;
         ctx.fillRect(px0 + 8, ry, 10, 2.5);
         ri++;
       }
@@ -8578,32 +8759,72 @@
 
     // Rising embers (brighter on beats!)
     for (const em of gg.embers) {
-      const es = em.s * (1 + gg.beatPulse * 0.45);
-      ctx.globalAlpha = Math.min(1, em.a + gg.beatPulse * 0.3); ctx.fillStyle = em.col;
+      const es = em.s * (1 + gg.beatPulse * 0.48);
+      ctx.globalAlpha = Math.min(1, em.a + gg.beatPulse * 0.32); ctx.fillStyle = em.col;
       ctx.fillRect(em.x, em.y, es, es);
     }
     ctx.globalAlpha = 1;
 
-    // Perspective cracked neon rift floor (flashes with bass kicks!)
-    ctx.fillStyle = "#170f26"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, CAM_H - GG_FLOOR_Y);
-    ctx.strokeStyle = `rgba(242,56,133,${0.22 + gg.musicBass * 0.35})`; ctx.lineWidth = 1 + gg.beatPulse * 0.8;
+    // Tiled Gunsaw floor using attached stone tiles + beat-reactive neon trim!
+    const fTopImg = imgs["gg_tile_floor_top"];
+    if (fTopImg && fTopImg.width) {
+      for (let fx = 0; fx < CAM_W; fx += 50) ctx.drawImage(fTopImg, fx, GG_FLOOR_Y, 50, 50);
+    } else {
+      ctx.fillStyle = "#170f26"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, CAM_H - GG_FLOOR_Y);
+    }
+    ctx.strokeStyle = `rgba(242,56,133,${0.14 + gg.musicBass * 0.28})`; ctx.lineWidth = 1 + gg.beatPulse * 0.6;
     for (let gx = -120; gx < CAM_W + 160; gx += 48) {
       ctx.beginPath(); ctx.moveTo(288 + (gx - 288) * 0.65, GG_FLOOR_Y); ctx.lineTo(gx, CAM_H); ctx.stroke();
     }
-    ctx.strokeStyle = `rgba(242,56,133,${0.22 + gg.musicMid * 0.28})`; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, GG_FLOOR_Y + 14); ctx.lineTo(CAM_W, GG_FLOOR_Y + 14); ctx.stroke();
-    ctx.strokeStyle = `rgba(107,219,255,${0.16 + gg.musicHigh * 0.32})`;
-    ctx.beginPath(); ctx.moveTo(0, GG_FLOOR_Y + 32); ctx.lineTo(CAM_W, GG_FLOOR_Y + 32); ctx.stroke();
-    ctx.fillStyle = `rgb(255,${Math.round(71 + gg.beatPulse * 89)},${Math.round(138 + gg.beatPulse * 50)})`; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, 4);
-    ctx.fillStyle = `rgba(115,235,255,${0.55 + gg.musicBass * 0.4})`; ctx.fillRect(0, GG_FLOOR_Y + 4, CAM_W, 2);
+    ctx.fillStyle = `rgba(255,${Math.round(71 + gg.beatPulse * 89)},${Math.round(138 + gg.beatPulse * 50)},0.82)`; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, 2.5);
+    ctx.fillStyle = `rgba(115,235,255,${0.42 + gg.musicBass * 0.38})`; ctx.fillRect(0, GG_FLOOR_Y + 2.5, CAM_W, 1.5);
 
-    // 4 Tactical glowing platforms
+    // 4 Tactical Gunsaw tiled platforms
+    const pTopImg = imgs["gg_tile_plat_top"], railImg = imgs["gg_tile_rail"];
     for (const pl of GG_PLATS) {
-      ctx.fillStyle = "rgba(15,10,30,0.72)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
-      ctx.fillStyle = "#2e3057"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-      ctx.fillStyle = "#73ebff"; ctx.fillRect(pl.x, pl.y, pl.w, 3);
-      ctx.fillStyle = "rgba(255,77,148,0.78)"; ctx.fillRect(pl.x + 2, pl.y + pl.h - 2, pl.w - 4, 2);
+      ctx.fillStyle = "rgba(10,7,23,0.68)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
+      if (pTopImg && pTopImg.width) {
+        for (let px0 = pl.x; px0 < pl.x + pl.w; px0 += 20) {
+          const pw = Math.min(20, pl.x + pl.w - px0);
+          ctx.drawImage(pTopImg, 0, 0, pw * 1.5, 16, px0, pl.y, pw, pl.h);
+        }
+      } else {
+        ctx.fillStyle = "#2e3057"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+      }
+      if (railImg && railImg.width) {
+        for (let rx = pl.x; rx < pl.x + pl.w; rx += 32) {
+          const rw = Math.min(32, pl.x + pl.w - rx);
+          ctx.drawImage(railImg, 0, 0, rw, 4, rx, pl.y, rw, 3);
+        }
+      }
+      ctx.fillStyle = "rgba(255,77,148,0.68)"; ctx.fillRect(pl.x + 2, pl.y + pl.h - 1.5, pl.w - 4, 1.5);
     }
+
+    // Persistent yellow overkill surface stains on floor & platforms
+    for (const st of gg.yellowStains) {
+      const sa = Math.max(0, Math.min(1, st.life / 4));
+      ctx.globalAlpha = 0.88 * sa; ctx.fillStyle = st.col;
+      ctx.fillRect(st.x, st.y, st.w, st.h);
+      ctx.globalAlpha = 0.72 * sa; ctx.fillStyle = "#fff585";
+      ctx.fillRect(st.x + 1, st.y - 0.8, Math.max(2, st.w - 2), 1.4);
+    }
+    ctx.globalAlpha = 1;
+
+    // Flying & settled yellow overkill chunks / limbs under physics
+    for (const g of gg.gibs) {
+      const ga = Math.max(0, Math.min(1, g.life / 3));
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.rot);
+      ctx.globalAlpha = 0.72 * ga; ctx.fillStyle = "#3d2400";
+      ctx.fillRect(-g.w * 0.5 - 0.6, -g.h * 0.5 - 0.6, g.w + 1.2, g.h + 1.2);
+      ctx.globalAlpha = ga; ctx.fillStyle = g.col;
+      ctx.fillRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h);
+      ctx.globalAlpha = 0.65 * ga; ctx.fillStyle = "#fffab0";
+      ctx.fillRect(-g.w * 0.5, -g.h * 0.5, g.w, Math.max(1, g.h * 0.32));
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
 
     if (gg.phase === "glory_kill") {
       ctx.filter = "none";
@@ -8642,6 +8863,7 @@
     }
 
     for (const e of gg.enemies) {
+      if (e.gibsBurst) continue;
       const st = e.dead ? "death" : e.state;
       const im = imgs[`gunsaw_${e.id}_${st}`] || imgs[`gunsaw_${e.id}`];
       const al = e.sp.trait === "cloak" ? 0.52 + 0.36 * Math.sin(gg.t * 4.5) : 1.0;

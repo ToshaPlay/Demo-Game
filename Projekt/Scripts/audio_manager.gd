@@ -5,6 +5,7 @@ var bgm_streams: Dictionary = {}
 var sfx_players: Array[AudioStreamPlayer] = []
 var bgm_player: AudioStreamPlayer
 var bgm_tween: Tween
+var bgm_bus_idx: int = 0
 var muted: bool = false
 var current_bgm: String = ""
 
@@ -80,9 +81,34 @@ func _ready() -> void:
 		p.bus = "Master"
 		add_child(p)
 		sfx_players.append(p)
+	bgm_bus_idx = AudioServer.get_bus_index("BGM")
+	if bgm_bus_idx == -1:
+		AudioServer.add_bus()
+		bgm_bus_idx = AudioServer.get_bus_count() - 1
+		AudioServer.set_bus_name(bgm_bus_idx, "BGM")
+		AudioServer.set_bus_send(bgm_bus_idx, "Master")
 	bgm_player = AudioStreamPlayer.new()
+	bgm_player.bus = "BGM"
 	bgm_player.volume_db = -9.5
 	add_child(bgm_player)
+
+
+func get_bgm_bus_idx() -> int:
+	return bgm_bus_idx
+
+
+func reset_bgm_fx() -> void:
+	if bgm_player != null:
+		bgm_player.pitch_scale = 1.0
+	if bgm_bus_idx >= 0 and bgm_bus_idx < AudioServer.get_bus_count():
+		for i in range(AudioServer.get_bus_effect_count(bgm_bus_idx)):
+			var eff := AudioServer.get_bus_effect(bgm_bus_idx, i)
+			if eff is AudioEffectDistortion:
+				eff.drive = 0.0
+				eff.pre_gain = 0.0
+				eff.post_gain = 0.0
+			elif eff is AudioEffectLowPassFilter:
+				eff.cutoff_hz = 20500.0
 
 
 func play_sfx(sfx_name: String, pitch: float = 1.0, volume_db: float = 999.0) -> void:
@@ -148,6 +174,7 @@ func stop_bgm() -> void:
 	if bgm_tween and bgm_tween.is_valid():
 		bgm_tween.kill()
 	bgm_player.stop()
+	reset_bgm_fx()
 
 
 func toggle_mute() -> bool:

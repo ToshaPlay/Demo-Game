@@ -208,6 +208,7 @@ const BATTLE_LINES := {
 var hero_tex := {}
 var gs_tex := {}
 var gk_scene_tex := {}
+var env_tex := {}
 
 var phase := "cutscene"  # cutscene | fight | glory_kill | gk_menu | win | gameover
 var t := 0.0
@@ -268,6 +269,8 @@ var flashes: Array = []
 var bolts: Array = []
 var embers: Array = []
 var speech_bubbles: Array = []
+var gibs: Array = []
+var yellow_stains: Array = []
 var bolt_cd := 1.2
 var after_cd := 0.0
 
@@ -284,8 +287,10 @@ var _view_scale := 2.0
 var _view_off := Vector2.ZERO
 var _cur_off := Vector2.ZERO
 
-# Music-reactive visualizer + low-HP state
+# Music-reactive visualizer (BGM bus ONLY) + HP distortion + low-HP state
 var spec_inst: AudioEffectSpectrumAnalyzerInstance = null
+var bgm_dist: AudioEffectDistortion = null
+var bgm_lpf: AudioEffectLowPassFilter = null
 var spec_bands: PackedFloat32Array = PackedFloat32Array()
 var music_bass := 0.0
 var music_mid := 0.0
@@ -327,20 +332,43 @@ func _init_music_analyzer() -> void:
 	spec_bands.resize(16)
 	for i in range(16):
 		spec_bands[i] = 0.0
-	var bus_idx := 0
-	var found_idx := -1
+	# Attach analyzer BEFORE distortion/lowpass on dedicated BGM bus ONLY (never SFX!)
+	var bus_idx := AudioManager.get_bgm_bus_idx()
+	var spec_idx := -1
+	bgm_dist = null
+	bgm_lpf = null
 	for i in range(AudioServer.get_bus_effect_count(bus_idx)):
-		if AudioServer.get_bus_effect(bus_idx, i) is AudioEffectSpectrumAnalyzer:
-			found_idx = i
-			break
-	if found_idx == -1:
+		var e := AudioServer.get_bus_effect(bus_idx, i)
+		if e is AudioEffectSpectrumAnalyzer and spec_idx == -1:
+			spec_idx = i
+		elif e is AudioEffectDistortion and bgm_dist == null:
+			bgm_dist = e
+		elif e is AudioEffectLowPassFilter and bgm_lpf == null:
+			bgm_lpf = e
+	if spec_idx == -1:
 		var eff := AudioEffectSpectrumAnalyzer.new()
 		eff.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_512
-		AudioServer.add_bus_effect(bus_idx, eff)
-		found_idx = AudioServer.get_bus_effect_count(bus_idx) - 1
-	var inst := AudioServer.get_bus_effect_instance(bus_idx, found_idx)
+		AudioServer.add_bus_effect(bus_idx, eff, 0)
+		spec_idx = 0
+	if bgm_dist == null:
+		bgm_dist = AudioEffectDistortion.new()
+		bgm_dist.mode = AudioEffectDistortion.MODE_OVERDRIVE
+		bgm_dist.drive = 0.0
+		bgm_dist.pre_gain = 0.0
+		bgm_dist.post_gain = 0.0
+		AudioServer.add_bus_effect(bus_idx, bgm_dist)
+	if bgm_lpf == null:
+		bgm_lpf = AudioEffectLowPassFilter.new()
+		bgm_lpf.cutoff_hz = 20500.0
+		bgm_lpf.resonance = 0.5
+		AudioServer.add_bus_effect(bus_idx, bgm_lpf)
+	var inst := AudioServer.get_bus_effect_instance(bus_idx, spec_idx)
 	if inst is AudioEffectSpectrumAnalyzerInstance:
 		spec_inst = inst
+
+
+func _exit_tree() -> void:
+	AudioManager.reset_bgm_fx()
 
 
 func _load_textures() -> void:
@@ -370,6 +398,12 @@ func _load_textures() -> void:
 		var gkp := "res://Assets/Sprites/gk_scene_%s.png" % sid
 		if ResourceLoader.exists(gkp):
 			gk_scene_tex[sid] = load(gkp)
+
+	var env_keys := ["gg_bg_far", "gg_bg_mid", "gg_bg_near", "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail"]
+	for ek in env_keys:
+		var ep := "res://Assets/Sprites/%s.png" % ek
+		if ResourceLoader.exists(ep):
+			env_tex[ek] = load(ep)
 
 
 func _init_embers() -> void:
@@ -446,6 +480,7 @@ func _toggle_endless() -> void:
 
 
 func _exit_gauntlet() -> void:
+	AudioManager.reset_bgm_fx()
 	AudioManager.play_sfx("click", 0.9)
 	if GameManager.return_to_dev:
 		GameManager.go_to_dev_room()
@@ -647,6 +682,9 @@ func _start_fight() -> void:
 	flashes.clear()
 	bolts.clear()
 	speech_bubbles.clear()
+	gibs.clear()
+	yellow_stains.clear()
+	AudioManager.reset_bgm_fx()
 	flash_a = 0.85
 	flash_col = Color(1.0, 0.25, 0.35)
 	_spawn_rift_bolt()
@@ -757,7 +795,7 @@ func _spawn_wave(wnum: int) -> void:
 		_spawn_ring(Vector2(sx, sy), sp["color"], 36.0, 175.0, 2.5)
 		_spawn_particles(Vector2(sx, sy), 10, sp["color"], 35.0, 130.0, 110.0, 0.42, 2.4)
 
-	if wnum > 1 and (is_boss or wnum > TOTAL_WAVES):
+	if wnum > 1 and (is_boss or wnum > TOTAL_WAVES) and rng.randf() < 0.20:
 		capsules.append({"x": W * 0.5 + rng.randf_range(-80.0, 80.0), "y": 90.0, "vy": 0.0, "life": 12.0})
 	_spawn_rift_bolt()
 	AudioManager.play_sfx("lightning", 1.15 if is_boss else 1.0)
@@ -851,6 +889,7 @@ func _process(delta: float) -> void:
 	_update_enemies(dt)
 	_update_projectiles(dt)
 	_update_capsules(dt)
+	_update_gibs(dt)
 	_update_popups(dt)
 
 	var alive := 0
@@ -876,13 +915,17 @@ func _update_music_fx(dt: float) -> void:
 	var raw_high := 0.0
 	var got_real := false
 	if spec_inst != null:
-		var freqs := [32.0, 60.0, 95.0, 140.0, 200.0, 290.0, 410.0, 580.0, 820.0, 1150.0, 1600.0, 2200.0, 3100.0, 4200.0, 5600.0, 7600.0]
+		var freqs := [30.0, 52.0, 82.0, 125.0, 185.0, 265.0, 380.0, 540.0, 760.0, 1080.0, 1520.0, 2100.0, 2900.0, 4000.0, 5500.0, 7800.0]
 		var total := 0.0
 		for i in range(16):
 			var f0: float = freqs[i]
-			var f1: float = f0 * 1.38
+			var f1: float = f0 * 1.42
 			var mag: Vector2 = spec_inst.get_magnitude_for_frequency_range(f0, f1)
-			var energy_v := clampf(mag.length() * 6.5, 0.0, 1.0)
+			# High-sensitivity logarithmic dB scaling tuned for BGM-only bus!
+			var db := linear_to_db(maxf(mag.length(), 0.00001))
+			var boost := 1.0 + (float(i) / 15.0) * 0.35
+			var energy_v := clampf(((db + 58.0) / 34.0) * boost, 0.0, 1.0)
+			energy_v = pow(energy_v, 0.85)
 			total += energy_v
 			if i < 4:
 				raw_bass += energy_v
@@ -890,8 +933,9 @@ func _update_music_fx(dt: float) -> void:
 				raw_mid += energy_v
 			else:
 				raw_high += energy_v
-			spec_bands[i] = lerpf(spec_bands[i], energy_v, minf(1.0, dt * 16.0))
-		got_real = total > 0.08
+			var rate := 26.0 if energy_v > spec_bands[i] else 9.5
+			spec_bands[i] = lerpf(spec_bands[i], energy_v, minf(1.0, dt * rate))
+		got_real = total > 0.04
 	if got_real:
 		raw_bass /= 4.0
 		raw_mid /= 6.0
@@ -899,23 +943,49 @@ func _update_music_fx(dt: float) -> void:
 	else:
 		# Graceful 138 BPM rhythmic pulse fallback when muted/silent
 		var bpm_phase := t * (138.0 / 60.0) * TAU
-		raw_bass = 0.25 + 0.55 * pow(maxf(0.0, sin(bpm_phase * 0.5)), 4.0)
-		raw_mid = 0.20 + 0.35 * (0.5 + 0.5 * sin(bpm_phase * 0.75 + 0.6))
-		raw_high = 0.14 + 0.28 * (0.5 + 0.5 * sin(bpm_phase * 1.5 + 1.2))
+		raw_bass = 0.25 + 0.62 * pow(maxf(0.0, sin(bpm_phase * 0.5)), 3.0)
+		raw_mid = 0.22 + 0.42 * (0.5 + 0.5 * sin(bpm_phase * 0.75 + 0.6))
+		raw_high = 0.16 + 0.36 * (0.5 + 0.5 * sin(bpm_phase * 1.5 + 1.2))
 		for i in range(16):
-			var wave_v := clampf(0.18 + raw_bass * (1.0 - float(i) / 16.0) * 0.72 + absf(sin(t * 7.5 + float(i) * 0.65)) * 0.30, 0.0, 1.0)
-			spec_bands[i] = lerpf(spec_bands[i], wave_v, minf(1.0, dt * 12.0))
+			var wave_v := clampf(0.16 + raw_bass * (1.0 - float(i) / 16.0) * 0.78 + absf(sin(t * 8.2 + float(i) * 0.65)) * 0.34, 0.0, 1.0)
+			spec_bands[i] = lerpf(spec_bands[i], wave_v, minf(1.0, dt * 16.0))
 
 	prev_bass = music_bass
-	music_bass = lerpf(music_bass, raw_bass, minf(1.0, dt * 14.0))
-	music_mid = lerpf(music_mid, raw_mid, minf(1.0, dt * 12.0))
-	music_high = lerpf(music_high, raw_high, minf(1.0, dt * 14.0))
-	if music_bass - prev_bass > 0.095 and music_bass > 0.32:
+	music_bass = lerpf(music_bass, raw_bass, minf(1.0, dt * 20.0))
+	music_mid = lerpf(music_mid, raw_mid, minf(1.0, dt * 16.0))
+	music_high = lerpf(music_high, raw_high, minf(1.0, dt * 18.0))
+	if music_bass - prev_bass > 0.055 and music_bass > 0.24:
 		beat_pulse = 1.0
-		if phase == "fight" and rng.randf() < 0.28:
+		if phase == "fight" and rng.randf() < 0.32:
 			_spawn_rift_bolt()
 	else:
-		beat_pulse = maxf(0.0, beat_pulse - dt * 3.8)
+		beat_pulse = maxf(0.0, beat_pulse - dt * 3.6)
+
+	# Music distortion, low-pass muffling & pitch warp as HP decreases!
+	if phase == "fight":
+		var hp_ratio := clampf(hp_disp / float(MAX_HP), 0.0, 1.0)
+		var danger := clampf((0.92 - hp_ratio) / 0.92, 0.0, 1.0)
+		var is_crit := hp <= int(MAX_HP * 0.25)
+		var hb := pow(maxf(0.0, sin(t * 5.2)), 8.0) + 0.55 * pow(maxf(0.0, sin(t * 5.2 - 0.58)), 10.0)
+		if bgm_dist != null:
+			bgm_dist.drive = clampf(danger * danger * 0.64 + (0.12 + hb * 0.14 if is_crit else 0.0), 0.0, 0.80)
+			bgm_dist.pre_gain = danger * 5.2
+			bgm_dist.post_gain = -danger * 3.6
+		if bgm_lpf != null:
+			var target_cut := lerpf(20500.0, 980.0, danger * danger) - (hb * 360.0 if is_crit else 0.0)
+			bgm_lpf.cutoff_hz = maxf(480.0, target_cut)
+		if AudioManager.bgm_player != null:
+			var wobble := sin(t * (2.6 + danger * 5.0)) * danger * danger * 0.032
+			AudioManager.bgm_player.pitch_scale = clampf(1.0 - danger * 0.15 - (0.05 + hb * 0.05 if is_crit else 0.0) + wobble, 0.72, 1.03)
+	else:
+		if bgm_dist != null:
+			bgm_dist.drive = 0.0
+			bgm_dist.pre_gain = 0.0
+			bgm_dist.post_gain = 0.0
+		if bgm_lpf != null:
+			bgm_lpf.cutoff_hz = 20500.0
+		if AudioManager.bgm_player != null:
+			AudioManager.bgm_player.pitch_scale = 1.0
 
 
 func _update_vfx(dt: float) -> void:
@@ -1372,11 +1442,11 @@ func _update_capsules(dt: float) -> void:
 		c["vy"] += GRAVITY * 0.65 * dt
 		c["y"] = minf(FLOOR_Y - 8.0, c["y"] + c["vy"] * dt)
 		if Vector2(c["x"] - px, c["y"] - py).length() < 22.0:
-			hp = mini(MAX_HP, hp + 5)
+			hp = mini(MAX_HP, hp + 3)
 			energy = minf(100.0, energy + 28.0)
 			_spawn_ring(Vector2(c["x"], c["y"]), Color(0.35, 0.92, 1.0), 34.0, 180.0, 2.5)
 			_spawn_particles(Vector2(c["x"], c["y"]), 14, Color(0.45, 0.96, 1.0), 40.0, 140.0, 60.0, 0.42, 2.2)
-			_popup(Vector2(c["x"], c["y"] - 18.0), "+5 HP  +EN", Color(0.4, 0.95, 1.0))
+			_popup(Vector2(c["x"], c["y"] - 18.0), "+3 HP  +EN", Color(0.4, 0.95, 1.0))
 			AudioManager.play_sfx("one_up", 1.25)
 			continue
 		if c["life"] > 0.0:
@@ -1394,9 +1464,124 @@ func _update_popups(dt: float) -> void:
 	popups = alive
 
 
+func _add_yellow_stain(x: float, y: float, w: float, min_x: float = 0.0, max_x: float = W) -> void:
+	if yellow_stains.size() >= 200:
+		yellow_stains.remove_at(0)
+	var sw := clampf(w, 4.0, 24.0)
+	var sx := clampf(x - sw * 0.5, min_x, maxf(min_x, max_x - sw))
+	var pal := [Color(1.0, 0.88, 0.16), Color(0.95, 0.72, 0.0), Color(1.0, 0.95, 0.42), Color(0.82, 0.56, 0.0)]
+	yellow_stains.append({
+		"x": sx,
+		"y": y,
+		"w": sw,
+		"h": rng.randf_range(2.2, 4.5),
+		"col": pal[rng.randi() % pal.size()],
+		"life": rng.randf_range(26.0, 38.0),
+	})
+
+
+func _spawn_yellow_gibs(pos: Vector2) -> void:
+	var pal := [
+		Color(1.0, 0.95, 0.46),
+		Color(1.0, 0.86, 0.18),
+		Color(0.96, 0.72, 0.0),
+		Color(0.86, 0.58, 0.0),
+		Color(0.60, 0.38, 0.0),
+	]
+	var count := rng.randi_range(12, 16)
+	for i in range(count):
+		if gibs.size() >= 150:
+			gibs.remove_at(0)
+		var ang := rng.randf_range(-PI * 0.96, -0.04) if i < 9 else rng.randf_range(0.0, TAU)
+		var spd := rng.randf_range(95.0, 285.0)
+		var gw := rng.randf_range(4.0, 11.0)
+		var gh := rng.randf_range(2.5, 8.5)
+		if i == 0:
+			gw = 8.5
+			gh = 8.5  # chunky head piece
+		elif i <= 4:
+			gw = rng.randf_range(8.0, 13.0)
+			gh = rng.randf_range(3.0, 4.5)  # flying limbs
+		gibs.append({
+			"x": pos.x + rng.randf_range(-6.0, 6.0),
+			"y": pos.y + rng.randf_range(-8.0, 4.0),
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd - rng.randf_range(45.0, 125.0),
+			"rot": rng.randf_range(0.0, TAU),
+			"vrot": rng.randf_range(-17.0, 17.0),
+			"w": gw,
+			"h": gh,
+			"col": pal[rng.randi() % pal.size()],
+			"grounded": false,
+			"life": rng.randf_range(22.0, 32.0),
+		})
+	_spawn_particles(pos, 26, Color(1.0, 0.88, 0.18), 65.0, 270.0, 390.0, 0.72, 2.8)
+	_spawn_particles(pos, 14, Color(1.0, 0.97, 0.56), 40.0, 180.0, 320.0, 0.55, 2.0)
+	if pos.y >= FLOOR_Y - 38.0:
+		_add_yellow_stain(pos.x, FLOOR_Y, rng.randf_range(16.0, 26.0))
+	for pl in PLATS:
+		if pos.x >= pl.position.x - 10.0 and pos.x <= pl.end.x + 10.0 and absf(pos.y - pl.position.y) < 34.0:
+			_add_yellow_stain(pos.x, pl.position.y, rng.randf_range(12.0, 22.0), pl.position.x, pl.end.x)
+
+
+func _update_gibs(dt: float) -> void:
+	var alive_g: Array = []
+	for g in gibs:
+		g["life"] -= dt
+		if g["life"] <= 0.0:
+			continue
+		if not g["grounded"]:
+			var prev_y: float = g["y"]
+			g["vy"] += GRAVITY * 0.92 * dt
+			g["x"] += g["vx"] * dt
+			g["y"] += g["vy"] * dt
+			g["rot"] += g["vrot"] * dt
+			if g["x"] < 5.0:
+				g["x"] = 5.0
+				g["vx"] = absf(g["vx"]) * 0.55
+				g["vrot"] *= -0.6
+			elif g["x"] > W - 5.0:
+				g["x"] = W - 5.0
+				g["vx"] = -absf(g["vx"]) * 0.55
+				g["vrot"] *= -0.6
+			var half_h := float(g["h"]) * 0.5
+			var hit_surface := false
+			if g["vy"] > 0.0:
+				for pl in PLATS:
+					if g["x"] >= pl.position.x and g["x"] <= pl.end.x and prev_y + half_h <= pl.position.y + 4.0 and g["y"] + half_h >= pl.position.y:
+						g["y"] = pl.position.y - half_h
+						_add_yellow_stain(g["x"], pl.position.y, float(g["w"]) * 1.45, pl.position.x, pl.end.x)
+						hit_surface = true
+						break
+				if not hit_surface and g["y"] + half_h >= FLOOR_Y:
+					g["y"] = FLOOR_Y - half_h
+					_add_yellow_stain(g["x"], FLOOR_Y, float(g["w"]) * 1.6)
+					hit_surface = true
+			if hit_surface:
+				if absf(g["vy"]) > 55.0:
+					g["vy"] = -g["vy"] * rng.randf_range(0.32, 0.48)
+					g["vx"] *= 0.66
+					g["vrot"] *= 0.55
+				else:
+					g["vy"] = 0.0
+					g["vx"] = 0.0
+					g["vrot"] = 0.0
+					g["grounded"] = true
+		alive_g.append(g)
+	gibs = alive_g
+
+	var alive_s: Array = []
+	for s in yellow_stains:
+		s["life"] -= dt
+		if s["life"] > 0.0:
+			alive_s.append(s)
+	yellow_stains = alive_s
+
+
 func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 	if e["dead"]:
 		return
+	var hp_before: int = int(e["hp"])
 	e["hp"] -= dmg
 	e["flash"] = 0.22
 	if e["sp"]["trait"] == "rage" and e["hp"] > 0:
@@ -1408,7 +1593,9 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 	var epos := Vector2(e["x"], e["y"])
 	_spawn_particles(epos, 12 if e["hp"] <= 0 else 7, e["sp"]["color"], 45.0, 180.0, 190.0, 0.42, 2.6)
 	if e["hp"] <= 0:
+		var is_overkill := dmg > hp_before
 		e["dead"] = true
+		e["gibs_burst"] = is_overkill
 		e["state"] = "death"
 		e["vy"] = -175.0
 		e["tongue_t"] = 0.0
@@ -1416,8 +1603,12 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		combo_t = 4.2
 		var pts := (200 + int(e["max_hp"]) * 60) * mini(12, combo)
 		score += pts
-		_spawn_ring(epos, e["sp"]["color"], 52.0, 260.0, 4.0)
-		_spawn_particles(epos, 24, e["sp"]["color"], 70.0, 240.0, 210.0, 0.56, 3.0)
+		_spawn_ring(epos, Color(1.0, 0.88, 0.18) if is_overkill else e["sp"]["color"], 58.0 if is_overkill else 52.0, 260.0, 4.5 if is_overkill else 4.0)
+		if is_overkill:
+			_spawn_yellow_gibs(epos)
+			shake = maxf(shake, 6.5)
+		else:
+			_spawn_particles(epos, 24, e["sp"]["color"], 70.0, 240.0, 210.0, 0.56, 3.0)
 		_enemy_say(e, "death", true)
 		# Ally reaction when a comrade falls!
 		if rng.randf() < 0.78:
@@ -1427,7 +1618,7 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 					break
 		_popup(epos + Vector2(0, -24), "+%d ×%d" % [pts, combo], e["sp"]["color"])
 		AudioManager.play_sfx("stomp", minf(1.55, 0.95 + combo * 0.07))
-		if rng.randf() < 0.72 or hp <= 9:
+		if rng.randf() < 0.20:
 			capsules.append({"x": e["x"], "y": e["y"] - 10.0, "vy": -160.0, "life": 9.5})
 	else:
 		if rng.randf() < 0.55:
@@ -1547,6 +1738,8 @@ func _draw() -> void:
 
 	# Enemies
 	for e in enemies:
+		if e.get("gibs_burst", false):
+			continue
 		var sid: String = e["id"]
 		var st: String = "death" if e["dead"] else e["state"]
 		var tex_dict: Dictionary = gs_tex.get(sid, {})
@@ -1649,23 +1842,41 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 0, W, H), Color(flash_col.r, flash_col.g, flash_col.b, flash_a))
 
 
+func _draw_parallax_layer(tex_key: String, scroll_px: float, bottom_y: float, scale_y: float, mod: Color) -> void:
+	if not env_tex.has(tex_key):
+		return
+	var tex: Texture2D = env_tex[tex_key]
+	var tw := float(tex.get_width()) * scale_y
+	var th := float(tex.get_height()) * scale_y
+	if tw <= 1.0:
+		return
+	var ox := fposmod(scroll_px, tw) - tw
+	while ox < W:
+		draw_texture_rect(tex, Rect2(ox, bottom_y - th, tw + 1.0, th), false, mod)
+		ox += tw
+
+
 func _draw_rift_arena() -> void:
 	# Deep multi-layer dimensional sky
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.10))
 	draw_rect(Rect2(0, 0, W, 195), Color(0.09, 0.03, 0.16, 0.65))
 	draw_rect(Rect2(0, 195, W, 80), Color(0.14, 0.04, 0.18, 0.55))
 
-	# Pulsing dimensional tear eye in sky — synced to LIVE music bass & beat kicks!
+	# Pulsing dimensional tear eye in sky — synced to LIVE BGM bass & beat kicks!
 	var pulse := 0.5 + 0.5 * sin(t * 2.6)
-	var b_boost := music_bass * 36.0 + beat_pulse * 18.0
-	draw_circle(Vector2(W * 0.5, 118.0), 148.0 + pulse * 14.0 + b_boost, Color(0.48, 0.08, 0.34, 0.12 + music_bass * 0.12))
-	draw_circle(Vector2(W * 0.5, 118.0), 96.0 + pulse * 10.0 + b_boost * 0.72, Color(0.88, 0.16, 0.36, 0.16 + beat_pulse * 0.14))
-	draw_circle(Vector2(W * 0.5, 118.0), 54.0 + pulse * 6.0 + b_boost * 0.45, Color(1.0, 0.42, 0.28, 0.14 + music_mid * 0.18))
+	var b_boost := music_bass * 42.0 + beat_pulse * 22.0
+	draw_circle(Vector2(W * 0.5, 118.0), 148.0 + pulse * 14.0 + b_boost, Color(0.48, 0.08, 0.34, 0.14 + music_bass * 0.14))
+	draw_circle(Vector2(W * 0.5, 118.0), 96.0 + pulse * 10.0 + b_boost * 0.72, Color(0.88, 0.16, 0.36, 0.18 + beat_pulse * 0.16))
+	draw_circle(Vector2(W * 0.5, 118.0), 54.0 + pulse * 6.0 + b_boost * 0.45, Color(1.0, 0.42, 0.28, 0.16 + music_mid * 0.20))
 	# Vertical tear fissure seam
-	draw_line(Vector2(W * 0.5, 22.0), Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Color(1.0, 0.55, 0.85, 0.48 + music_high * 0.4), 3.0 + beat_pulse * 2.5)
-	draw_line(Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Vector2(W * 0.5 - sin(t * 3.2) * 5.0, 214.0), Color(1.0, 0.55, 0.85, 0.35 + music_mid * 0.35), 2.0 + beat_pulse * 1.5)
+	draw_line(Vector2(W * 0.5, 22.0), Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Color(1.0, 0.55, 0.85, 0.48 + music_high * 0.42), 3.0 + beat_pulse * 2.5)
+	draw_line(Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Vector2(W * 0.5 - sin(t * 3.2) * 5.0, 214.0), Color(1.0, 0.55, 0.85, 0.35 + music_mid * 0.38), 2.0 + beat_pulse * 1.5)
 
-	# 16 Music-Reactive Neon Spectrum Equalizer Bars along far Rift Horizon!
+	# Parallax Layer 1: distant smooth mountains (bgdark3)
+	var cam_shift := px - W * 0.5
+	_draw_parallax_layer("gg_bg_far", -cam_shift * 0.07 - t * 2.2, FLOOR_Y - 56.0, 0.62, Color(0.56, 0.42, 0.78, 0.66))
+
+	# 16 Music-Reactive Neon Spectrum Equalizer Bars (BGM ONLY, boosted sensitivity!)
 	var eq_count := spec_bands.size()
 	if eq_count == 16:
 		var bw_eq := 18.0
@@ -1673,22 +1884,26 @@ func _draw_rift_arena() -> void:
 		var start_x := (W - (float(eq_count) * (bw_eq + gap_eq) - gap_eq)) * 0.5
 		for i in range(eq_count):
 			var v := spec_bands[i]
-			var bh_eq := 6.0 + v * 92.0
+			var bh_eq := 6.0 + v * 116.0
 			var bx_eq := start_x + float(i) * (bw_eq + gap_eq)
-			var bar_col := Color(0.28, 0.88, 1.0, 0.18 + v * 0.22).lerp(Color(1.0, 0.22, 0.54, 0.28 + v * 0.26), v)
+			var bar_col := Color(0.28, 0.88, 1.0, 0.22 + v * 0.30).lerp(Color(1.0, 0.22, 0.54, 0.36 + v * 0.34), v)
 			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, bh_eq), bar_col)
-			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, 2.5), Color(1.0, 0.82, 0.96, 0.32 + v * 0.5))
+			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, 3.0), Color(1.0, 0.86, 0.98, 0.42 + v * 0.55))
+
+	# Parallax Layer 2 & 3: mid craggy hills (bgdark2) & near jagged peaks (bgdark1)
+	_draw_parallax_layer("gg_bg_mid", -cam_shift * 0.16 - t * 4.2, FLOOR_Y + 2.0, 0.68, Color(0.68, 0.56, 0.84, 0.82))
+	_draw_parallax_layer("gg_bg_near", -cam_shift * 0.28 - t * 6.5, FLOOR_Y + 2.0, 0.56, Color(0.84, 0.74, 0.92, 0.88))
 
 	# Parallax broken obsidian rift pillars (runes ripple with music mids!)
 	var pillars := [Rect2(24, 52, 26, 222), Rect2(142, 92, 22, 182), Rect2(412, 86, 22, 188), Rect2(526, 48, 28, 226)]
 	for pr in pillars:
-		draw_rect(pr, Color(0.08, 0.06, 0.14, 0.92))
-		draw_rect(Rect2(pr.position.x + 2, pr.position.y, 3, pr.size.y), Color(0.32, 0.18, 0.44, 0.65 + music_mid * 0.25))
-		draw_rect(Rect2(pr.end.x - 4, pr.position.y, 2, pr.size.y), Color(0.95, 0.25, 0.48, 0.32 + beat_pulse * 0.45))
+		draw_rect(pr, Color(0.08, 0.06, 0.14, 0.72))
+		draw_rect(Rect2(pr.position.x + 2, pr.position.y, 3, pr.size.y), Color(0.32, 0.18, 0.44, 0.55 + music_mid * 0.30))
+		draw_rect(Rect2(pr.end.x - 4, pr.position.y, 2, pr.size.y), Color(0.95, 0.25, 0.48, 0.32 + beat_pulse * 0.48))
 		var r_idx := 0
 		for ry in range(int(pr.position.y) + 22, int(FLOOR_Y) - 18, 28):
 			var band_v := spec_bands[r_idx % 16] if spec_bands.size() == 16 else 0.3
-			draw_rect(Rect2(pr.position.x + 8, ry, 10, 2.5), Color(1.0, 0.32 + band_v * 0.4, 0.58, 0.28 + band_v * 0.68))
+			draw_rect(Rect2(pr.position.x + 8, ry, 10, 2.5), Color(1.0, 0.32 + band_v * 0.42, 0.58, 0.28 + band_v * 0.70))
 			r_idx += 1
 
 	# Sky lightning bolts
@@ -1700,24 +1915,62 @@ func _draw_rift_arena() -> void:
 	# Rising rift embers (brighter on beats!)
 	for em in embers:
 		var em_c: Color = em["col"]
-		var em_s: float = float(em["s"]) * (1.0 + beat_pulse * 0.45)
-		draw_rect(Rect2(em["x"], em["y"], em_s, em_s), Color(em_c.r, em_c.g, em_c.b, minf(1.0, em_c.a + beat_pulse * 0.3)))
+		var em_s: float = float(em["s"]) * (1.0 + beat_pulse * 0.48)
+		draw_rect(Rect2(em["x"], em["y"], em_s, em_s), Color(em_c.r, em_c.g, em_c.b, minf(1.0, em_c.a + beat_pulse * 0.32)))
 
-	# Perspective cracked neon rift floor (flashes with bass kicks!)
-	draw_rect(Rect2(0, FLOOR_Y, W, H - FLOOR_Y), Color(0.09, 0.06, 0.15))
+	# Tiled Gunsaw Floor (using attached stone tiles + subtle beat-reactive rift trim!)
+	if env_tex.has("gg_tile_floor_top"):
+		var ftop: Texture2D = env_tex["gg_tile_floor_top"]
+		var fx := 0.0
+		while fx < W:
+			draw_texture_rect(ftop, Rect2(fx, FLOOR_Y, 50.0, 50.0), false, Color(0.92, 0.88, 1.0))
+			fx += 50.0
+	else:
+		draw_rect(Rect2(0, FLOOR_Y, W, H - FLOOR_Y), Color(0.09, 0.06, 0.15))
 	for gx in range(-120, int(W) + 160, 48):
-		draw_line(Vector2(W * 0.5 + (gx - W * 0.5) * 0.65, FLOOR_Y), Vector2(gx, H), Color(0.95, 0.22, 0.52, 0.22 + music_bass * 0.35), 1.0 + beat_pulse * 0.8)
-	draw_line(Vector2(0, FLOOR_Y + 14), Vector2(W, FLOOR_Y + 14), Color(0.95, 0.22, 0.52, 0.22 + music_mid * 0.28), 1.0)
-	draw_line(Vector2(0, FLOOR_Y + 32), Vector2(W, FLOOR_Y + 32), Color(0.42, 0.86, 1.0, 0.16 + music_high * 0.32), 1.0)
-	draw_rect(Rect2(0, FLOOR_Y, W, 4), Color(1.0, 0.28 + beat_pulse * 0.35, 0.54 + beat_pulse * 0.2))
-	draw_rect(Rect2(0, FLOOR_Y + 4, W, 2), Color(0.45, 0.92, 1.0, 0.55 + music_bass * 0.4))
+		draw_line(Vector2(W * 0.5 + (gx - W * 0.5) * 0.65, FLOOR_Y), Vector2(gx, H), Color(0.95, 0.22, 0.52, 0.14 + music_bass * 0.28), 1.0 + beat_pulse * 0.6)
+	draw_rect(Rect2(0, FLOOR_Y, W, 2.5), Color(1.0, 0.28 + beat_pulse * 0.35, 0.54 + beat_pulse * 0.2, 0.82))
+	draw_rect(Rect2(0, FLOOR_Y + 2.5, W, 1.5), Color(0.45, 0.92, 1.0, 0.42 + music_bass * 0.38))
 
-	# 4 Tactical glowing runestone platforms
+	# 4 Tactical Gunsaw tiled platforms
 	for pl in PLATS:
-		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.06, 0.04, 0.12, 0.72))
-		draw_rect(pl, Color(0.18, 0.19, 0.34))
-		draw_rect(Rect2(pl.position.x, pl.position.y, pl.size.x, 3), Color(0.45, 0.92, 1.0))
-		draw_rect(Rect2(pl.position.x + 2, pl.end.y - 2, pl.size.x - 4, 2), Color(1.0, 0.30, 0.58, 0.78))
+		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.04, 0.03, 0.09, 0.68))
+		if env_tex.has("gg_tile_plat_top"):
+			var ptex: Texture2D = env_tex["gg_tile_plat_top"]
+			var ppx := pl.position.x
+			while ppx < pl.end.x:
+				var pw := minf(20.0, pl.end.x - ppx)
+				draw_texture_rect_region(ptex, Rect2(ppx, pl.position.y, pw, pl.size.y), Rect2(0, 0, pw * 1.5, 16), Color(0.96, 0.92, 1.0))
+				ppx += pw
+		else:
+			draw_rect(pl, Color(0.18, 0.19, 0.34))
+		if env_tex.has("gg_tile_rail"):
+			var rtex: Texture2D = env_tex["gg_tile_rail"]
+			var rrx := pl.position.x
+			while rrx < pl.end.x:
+				var rw := minf(32.0, pl.end.x - rrx)
+				draw_texture_rect_region(rtex, Rect2(rrx, pl.position.y, rw, 3.0), Rect2(0, 0, rw, 4), Color.WHITE)
+				rrx += rw
+		draw_rect(Rect2(pl.position.x + 2, pl.end.y - 1.5, pl.size.x - 4, 1.5), Color(1.0, 0.30, 0.58, 0.68))
+
+	# Persistent yellow overkill surface stains on floor & platforms
+	for st in yellow_stains:
+		var sa := clampf(float(st["life"]) / 4.0, 0.0, 1.0)
+		var sc: Color = st["col"]
+		draw_rect(Rect2(st["x"], st["y"], st["w"], st["h"]), Color(sc.r, sc.g, sc.b, 0.88 * sa))
+		draw_rect(Rect2(st["x"] + 1.0, st["y"] - 0.8, maxf(2.0, float(st["w"]) - 2.0), 1.4), Color(1.0, 0.96, 0.52, 0.72 * sa))
+
+	# Flying / settled yellow overkill chunks & limbs (rotated!)
+	for g in gibs:
+		var ga := clampf(float(g["life"]) / 3.0, 0.0, 1.0)
+		var gc: Color = g["col"]
+		var gw: float = g["w"]
+		var gh: float = g["h"]
+		draw_set_transform(_cur_off + Vector2(g["x"], g["y"]) * _view_scale, float(g["rot"]), Vector2(_view_scale, _view_scale))
+		draw_rect(Rect2(-gw * 0.5 - 0.6, -gh * 0.5 - 0.6, gw + 1.2, gh + 1.2), Color(0.24, 0.14, 0.0, 0.72 * ga))
+		draw_rect(Rect2(-gw * 0.5, -gh * 0.5, gw, gh), Color(gc.r, gc.g, gc.b, ga))
+		draw_rect(Rect2(-gw * 0.5, -gh * 0.5, gw, maxf(1.0, gh * 0.32)), Color(1.0, 0.98, 0.68, 0.65 * ga))
+	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
 
 func _draw_low_hp_fx(font: Font) -> void:
