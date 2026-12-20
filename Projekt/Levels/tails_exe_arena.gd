@@ -835,7 +835,11 @@ func _process_battle(delta: float) -> void:
 		"blood_geyser":
 			if sub_step < 2 and sub_t >= float(sub_step) * 0.95:
 				sub_step += 1
-				var xs: Array[float] = [84.0, 200.0, 316.0, 432.0, 512.0] if sub_step == 1 else [140.0, 256.0, 372.0, 476.0]
+				var xs: Array[float] = []
+				if sub_step == 1:
+					xs.assign([84.0, 200.0, 316.0, 432.0, 512.0])
+				else:
+					xs.assign([140.0, 256.0, 372.0, 476.0])
 				for gx in xs:
 					geysers.append({"x": gx, "warn": 0.68, "life": 1.32, "max_life": 1.32, "w": 30.0})
 				AudioManager.play_sfx("exe_static", 0.92)
