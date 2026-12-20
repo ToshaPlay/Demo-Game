@@ -47,7 +47,10 @@ func _ready() -> void:
 	for sfx_id in SFX_NAMES:
 		var path := "res://Assets/Audio/%s.wav" % sfx_id
 		if ResourceLoader.exists(path):
-			sfx_streams[sfx_id] = load(path)
+			var wst: Resource = load(path)
+			if wst is AudioStreamWAV:
+				wst.loop_mode = AudioStreamWAV.LOOP_DISABLED
+			sfx_streams[sfx_id] = wst
 	for sfx_id in SFX_MP3_NAMES:
 		var mpath := "res://Assets/Audio/%s.mp3" % sfx_id
 		if ResourceLoader.exists(mpath):
@@ -96,6 +99,21 @@ func play_sfx(sfx_name: String, pitch: float = 1.0, volume_db: float = 999.0) ->
 	fallback.pitch_scale = pitch
 	fallback.volume_db = target_db
 	fallback.play()
+
+
+func stop_sfx(sfx_name: String) -> void:
+	if not sfx_streams.has(sfx_name):
+		return
+	var target: Resource = sfx_streams[sfx_name]
+	for p in sfx_players:
+		if p.playing and p.stream == target:
+			p.stop()
+
+
+func stop_all_sfx() -> void:
+	for p in sfx_players:
+		if p.playing:
+			p.stop()
 
 
 func _start_bgm_with_fade(bgm_name: String, offset: float) -> void:

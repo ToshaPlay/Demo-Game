@@ -1753,32 +1753,22 @@
         if (a.realm === "void_ring") exitVoidRingRealm(a);
         if ($("exeHpBox")) $("exeHpBox").style.display = "none";
         stopBgm();
-        if (a.godMode) {
-          a.bstate = "god_exec_rise";
-          a.bt = 1.45;
-          a.godExecHeroX = Math.max(76, Math.min(440, a.px));
-          a.godExecHeroY = Math.min(236, a.py);
-          a.bx = 288;
-          a.by = 92;
-          a.bdir = 1;
-          a.cinemaSub = "ТЫ ОСМЕЛИЛСЯ БРОСИТЬ ВЫЗОВ БОГУ...";
-          a.staticT = 0.50;
-          a.flash = Math.max(a.flash, 0.90);
-          playSfx("exe_static");
-          playSfx("exe_teleport", 0.65);
-          updateExeHud();
-          return;
-        }
-        // Trigger classic Sonic.exe grab-and-throw onto spikes sequence!
-        a.bstate = "grab_approach";
-        a.bt = 0.36;
-        a.cinemaSub = "ОН ТЕБЯ ДОГНАЛ...";
-        a.grabHeroX = Math.max(76, Math.min(440, a.px));
-        a.grabHeroY = Math.min(238, a.py);
-        a.bx = a.grabHeroX + 24;
-        a.by = a.grabHeroY - 4;
-        a.bdir = -1;
-        playSfx("exe_teleport");
+        a.throwSfxPlayed = false;
+        a.grabHeroX = Math.max(42, Math.min(466, a.px));
+        a.grabHeroY = Math.max(92, Math.min(240, a.py));
+        a.grabExeStartX = a.bx;
+        a.grabExeStartY = a.by;
+        a.grabFlyP = 0;
+        const sideOff = a.bx < a.grabHeroX ? -24 : 24;
+        const dist = Math.hypot(a.grabHeroX + sideOff - a.bx, a.grabHeroY - 4 - a.by);
+        a.grabFlyDur = Math.max(0.28, Math.min(0.56, dist / 540));
+        a.bdir = a.grabHeroX >= a.bx ? 1 : -1;
+        a.bstate = "grab_fly_in";
+        a.bt = a.grabFlyDur;
+        a.cinemaSub = a.godMode ? "ТЫ ОСМЕЛИЛСЯ БРОСИТЬ ВЫЗОВ БОГУ..." : "СТОЙ НА МЕСТЕ...";
+        a.staticT = a.godMode ? 0.34 : 0.18;
+        a.flash = Math.max(a.flash, a.godMode ? 0.65 : 0.42);
+        playSfx(a.godMode ? "exe_static" : "exe_teleport", a.godMode ? 0.72 : 1.18);
         updateExeHud();
         return;
       }
@@ -2209,18 +2199,60 @@
     if (a.bstate.startsWith("grab_") || a.bstate === "spike_impact") {
       a.bt -= dt;
       a.cinemaBar = Math.min(38, a.cinemaBar + dt * 115);
-      if (a.bstate === "grab_approach") {
+      if (a.bstate === "grab_fly_in") {
+        a.grabFlyP = Math.min(1, a.grabFlyP + dt / Math.max(0.12, a.grabFlyDur));
+        const easeP = 1 - Math.pow(1 - a.grabFlyP, 2.4);
+        const sideOff = a.grabExeStartX < a.grabHeroX ? -24 : 24;
+        const cx = a.grabHeroX + sideOff;
+        const cy = a.grabHeroY - 4;
+        a.bx = a.grabExeStartX + (cx - a.grabExeStartX) * easeP;
+        a.by = a.grabExeStartY + (cy - a.grabExeStartY) * easeP - 18 * Math.sin(a.grabFlyP * Math.PI);
+        a.bdir = a.grabHeroX >= a.bx ? 1 : -1;
+        a.cinemaZoom = Math.min(1.26, a.cinemaZoom + dt * 0.52);
+        if (Math.floor(animTime * 28) % 2 === 0) a.afterimages.push({ x: a.bx, y: a.by, dir: a.bdir, s: "exe_lunge_1", a: 0.62 });
+        if (a.grabFlyP >= 1) {
+          a.bx = cx;
+          a.by = cy;
+          a.flash = 0.72;
+          a.shake = 0.36;
+          a.blastRings.push({ x: a.grabHeroX, y: a.grabHeroY, r: 6, maxR: 68, life: 0.34, maxLife: 0.34, col: "#ff384c" });
+          playSfx("exe_hit", 0.92);
+          if (a.godMode) {
+            a.bstate = "god_exec_rise";
+            a.bt = 1.45;
+            a.godExecHeroX = a.grabHeroX;
+            a.godExecHeroY = a.grabHeroY;
+            a.bx = 288;
+            a.by = 92;
+            a.bdir = 1;
+            a.staticT = 0.45;
+            a.flash = Math.max(a.flash, 0.90);
+            playSfx("exe_static");
+            playSfx("exe_teleport", 0.65);
+          } else {
+            a.bstate = "grab_approach";
+            a.bt = 0.30;
+            a.cinemaSub = "ПОПАЛСЯ!";
+          }
+        }
+      } else if (a.bstate === "grab_approach") {
         a.cinemaZoom = Math.min(1.38, a.cinemaZoom + dt * 1.1);
+        a.grabHeroX = a.bx + 24 * a.bdir;
+        a.grabHeroY = a.by - 3;
         if (a.bt <= 0) {
           a.bstate = "grab_taunt";
           a.bt = 1.65;
           a.bdir = 1;
+          a.grabTauntBaseX = Math.max(76, Math.min(392, a.bx));
+          a.grabTauntBaseY = Math.min(224, a.by);
           a.cinemaSub = "ХА-ХА-ХА... ПРЯМО НА ШИПЫ!";
           playSfx("exe_laugh");
           setExePopup("ХА-ХА-ХА! НА ШИПЫ!", "#ff3846", 1.5);
         }
       } else if (a.bstate === "grab_taunt") {
         a.bdir = 1;
+        a.bx += (a.grabTauntBaseX - a.bx) * Math.min(1, dt * 3.8);
+        a.by += (a.grabTauntBaseY - a.by) * Math.min(1, dt * 3.8);
         a.cinemaZoom = Math.min(1.48, a.cinemaZoom + dt * 0.16);
         a.grabHeroX = a.bx + 24;
         a.grabHeroY = a.by - 3 + Math.sin(animTime * 28) * 3;
@@ -2231,7 +2263,10 @@
           a.throwStartX = a.grabHeroX;
           a.throwStartY = a.grabHeroY;
           a.cinemaSub = "ПРОЩАЙ.";
-          playSfx("death_fall", 1.15);
+          if (!a.throwSfxPlayed) {
+            a.throwSfxPlayed = true;
+            playSfx("death_fall", 1.15);
+          }
         }
       } else if (a.bstate === "grab_throw") {
         a.throwP = Math.min(1, a.throwP + dt / 0.62);
@@ -2528,7 +2563,7 @@
         a.bt = 0.62;
         a.bvx = a.bdir * 465;
         a.dashLeft -= 1;
-        playSfx("death_fall", 1.48);
+        playSfx("dropkick", 0.98);
       }
     } else if (a.bstate === "double_lunge") {
       a.bx = Math.max(40, Math.min(472, a.bx + a.bvx * dt));
@@ -3173,6 +3208,7 @@
     // Sonic.exe sprite (4-frame animated laughing taunt!)
     let sp = imgs.exe_idle_0;
     if (a.bstate === "appear" || a.bstate === "grab_approach") sp = imgs[`exe_appear_${Math.floor(animTime * 10) % 3}`];
+    else if (a.bstate === "grab_fly_in") sp = imgs.exe_lunge_1 || imgs[`exe_chase_${Math.floor(animTime * 16) % 2}`];
     else if (a.bstate === "chase") sp = imgs[`exe_chase_${Math.floor(animTime * 9) % 2}`];
     else if (a.bstate === "lunge_warn" || a.bstate === "double_lunge_warn") sp = imgs.exe_lunge_0;
     else if (a.bstate === "lunge" || a.bstate === "double_lunge") sp = imgs[`exe_lunge_${Math.floor(animTime * 14) % 2}`];
@@ -3402,7 +3438,13 @@
         ctx.fillStyle = gh;
         ctx.beginPath(); ctx.arc(a.grabHeroX, a.grabHeroY, 38, 0, Math.PI * 2); ctx.fill();
       }
-      const hm = a.bstate === "spike_impact" ? imgs.hero_ko : imgs.hero_grabbed;
+      if (a.bstate === "grab_fly_in") {
+        const lockR = 42 + (20 - 42) * a.grabFlyP;
+        ctx.strokeStyle = "rgba(255, 56, 76, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(a.grabHeroX, a.grabHeroY, lockR, 0, Math.PI * 2); ctx.stroke();
+      }
+      const hm = a.bstate === "spike_impact" ? imgs.hero_ko : (a.bstate === "grab_fly_in" ? (imgs.hero_hurt || imgs.hero_idle_0) : imgs.hero_grabbed);
       if (hm) {
         ctx.save();
         ctx.translate(Math.round(a.grabHeroX), Math.round(a.grabHeroY));

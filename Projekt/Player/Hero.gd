@@ -394,7 +394,10 @@ func apply_damage(source_x: float, knock_up: float = -220.0, cause: String = "en
 	var zero_health := GameManager.take_health_damage(cause)
 	add_shake(5.5)
 	if zero_health:
-		start_defeat_animation(cause, source_x)
+		if GameManager.exe_arena_active and GameManager.lives <= 1:
+			start_defeat_animation("exe_freeze", source_x)
+		else:
+			start_defeat_animation(cause, source_x)
 	else:
 		AudioManager.play_sfx("hurt")
 		invuln_timer = 1.35
@@ -421,6 +424,16 @@ func start_defeat_animation(cause: String, source_x: float) -> void:
 	anim.modulate = Color.WHITE
 	anim.play("hurt")
 	match cause:
+		"exe_freeze":
+			velocity = Vector2.ZERO
+			death_vel = Vector2.ZERO
+			anim.rotation = 0.0
+			anim.scale = Vector2.ONE
+			anim.position = Vector2(0, -5)
+			anim.modulate = Color(1.0, 0.88, 0.90, 1.0)
+			anim.pause()
+			GameManager.exe_defeat_grab_pending = true
+			_spawn_dust(global_position, Color(1.0, 0.22, 0.30, 0.9), 10)
 		"fall":
 			AudioManager.play_sfx("death_fall")
 			death_vel = Vector2(0.0, 260.0)
@@ -439,6 +452,11 @@ func start_defeat_animation(cause: String, source_x: float) -> void:
 func _process_death_animation(delta: float) -> void:
 	death_timer += delta
 	match death_cause:
+		"exe_freeze":
+			# Frozen right where we stood while Sonic.exe flies in to grab us!
+			velocity = Vector2.ZERO
+			anim.position.x = sin(death_timer * 52.0) * 1.1 if death_timer < 0.28 else 0.0
+			return
 		"fall":
 			# Tumble downward fast with spin
 			global_position.y += death_vel.y * delta
