@@ -429,7 +429,10 @@
     "gunsaw_crystal", "gunsaw_velvet", "gunsaw_icke", "gunsaw_shelly", "gunsaw_dune",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
       .flatMap((id) => ["idle","alert","move","attack","death"].map((st) => `gunsaw_${id}_${st}`)),
-    ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","ko","victory_0","victory_1"].map((k) => `gg_hero_${k}`),
+    ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","ko","victory_0","victory_1",
+      "low_idle_0","low_idle_1","low_run_0","low_run_1","low_run_2","low_run_3","low_jump_0","low_fall_0",
+      "ls_idle_0","ls_idle_1","ls_run_0","ls_run_1","ls_run_2","ls_run_3","ls_jump_0","ls_fall_0","ls_aura_0","ls_aura_1",
+      "ls_low_idle_0","ls_low_idle_1","ls_low_run_0","ls_low_run_1","ls_low_run_2","ls_low_run_3","ls_low_jump_0","ls_low_fall_0"].map((k) => `gg_hero_${k}`),
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
     "gg_bg_far", "gg_bg_mid", "gg_bg_near",
     "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail",
@@ -6181,6 +6184,9 @@
       { label: "gg_double_jump (4)", fps: 16, frames: ["gg_hero_double_jump_0","gg_hero_double_jump_1","gg_hero_double_jump_2","gg_hero_double_jump_3"] },
       { label: "gg_poses", fps: 2, frames: ["gg_hero_crouch","gg_hero_dropkick_0","gg_hero_hurt","gg_hero_ko"] },
       { label: "gg_victory (2)", fps: 5, frames: ["gg_hero_victory_0","gg_hero_victory_1"] },
+      { label: "gg_low_hp (8)", fps: 8, frames: ["gg_hero_low_idle_0","gg_hero_low_idle_1","gg_hero_low_run_0","gg_hero_low_run_1","gg_hero_low_run_2","gg_hero_low_run_3","gg_hero_low_jump_0","gg_hero_low_fall_0"] },
+      { label: "gg_last_stand (10)", fps: 8, frames: ["gg_hero_ls_idle_0","gg_hero_ls_idle_1","gg_hero_ls_run_0","gg_hero_ls_run_1","gg_hero_ls_run_2","gg_hero_ls_run_3","gg_hero_ls_jump_0","gg_hero_ls_fall_0","gg_hero_ls_aura_0","gg_hero_ls_aura_1"] },
+      { label: "gg_ls_low_hp (8)", fps: 8, frames: ["gg_hero_ls_low_idle_0","gg_hero_ls_low_idle_1","gg_hero_ls_low_run_0","gg_hero_ls_low_run_1","gg_hero_ls_low_run_2","gg_hero_ls_low_run_3","gg_hero_ls_low_jump_0","gg_hero_ls_low_fall_0"] },
     ]},
     { name: "Глорикиллы (сцены 15)", clips: [
       { label: "all 15 scenes", fps: 1, frames: ["gk_scene_experiment","gk_scene_albino","gk_scene_orange","gk_scene_milky","gk_scene_leapy","gk_scene_chompy","gk_scene_roza","gk_scene_voyager","gk_scene_baron","gk_scene_chik","gk_scene_crystal","gk_scene_velvet","gk_scene_icke","gk_scene_shelly","gk_scene_dune"] },
@@ -9048,10 +9054,11 @@
         const fim = imgs[`gunsaw_${fid}_death`] || imgs[`gunsaw_${fid}`];
         drawGGSpr(fim, fx, GG_FLOOR_Y - 11, true, 1.0, curWho === fid ? 0.96 : 0.62);
       }
-      let hx = 152, hy = GG_FLOOR_Y - 16, hSc = 1.1, hKey = `idle_${Math.floor(gg.t * 3) % 2}`, hA = 1.0;
+      const wPfx = gg.lastStandActive ? "ls_" : "";
+      let hx = 152, hy = GG_FLOOR_Y - 16, hSc = 1.1, hKey = `${wPfx}idle_${Math.floor(gg.t * 3) % 2}`, hA = 1.0;
       if (gg.winWalking) {
         hx = 152 + (452 - 152) * wp; hy = (GG_FLOOR_Y - 16) + 4 * wp;
-        hSc = 1.1 + (0.42 - 1.1) * wp; hKey = `run_${Math.floor(gg.t * 7.5) % 4}`;
+        hSc = 1.1 + (0.42 - 1.1) * wp; hKey = `${wPfx}run_${Math.floor(gg.t * 7.5) % 4}`;
         hA = Math.max(0, Math.min(1, 1 - Math.max(0, (wp - 0.68) / 0.32)));
       }
       drawGGSpr(ggHeroImg(hKey), hx, hy, false, hSc, hA);
@@ -9163,9 +9170,23 @@
     }
 
     const crouchHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
-    let hKey = gg.hp <= 0 ? "ko" : gg.kickT > 0 ? "dropkick_0" : !gg.onGround ? (gg.jumpsLeft === 0 ? `double_jump_${Math.floor(gg.t * 16) % 4}` : (gg.vy < 0 ? "jump_0" : "fall_0")) : Math.abs(gg.vx) > 8 ? `run_${Math.floor(gg.t * 11) % 4}` : crouchHeld ? "crouch" : `idle_${Math.floor(gg.t * 5) % 2}`;
+    const hPfx = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
+    let hKey;
+    if (gg.hp <= 0) hKey = "ko";
+    else if (gg.kickT > 0) hKey = "dropkick_0";
+    else if (!gg.onGround) {
+      if (gg.jumpsLeft === 0) hKey = `double_jump_${Math.floor(gg.t * 16) % 4}`;
+      else { const bk = gg.vy < 0 ? "jump_0" : "fall_0"; hKey = (hPfx && imgs[`gg_hero_${hPfx}${bk}`]) ? `${hPfx}${bk}` : bk; }
+    } else if (Math.abs(gg.vx) > 8) {
+      const bk = `run_${Math.floor(gg.t * 11) % 4}`; hKey = (hPfx && imgs[`gg_hero_${hPfx}${bk}`]) ? `${hPfx}${bk}` : bk;
+    } else if (crouchHeld) {
+      hKey = "crouch";
+    } else {
+      const bk = `idle_${Math.floor(gg.t * 5) % 2}`; hKey = (hPfx && imgs[`gg_hero_${hPfx}${bk}`]) ? `${hPfx}${bk}` : bk;
+    }
     if (gg.phase === "last_stand") {
-      hKey = gg.lastStandT >= 0.72 ? (Math.floor(gg.lastStandT * 8) % 2 === 0 ? "victory_0" : "victory_1") : "ko";
+      if (gg.lastStandT < 0.72) hKey = imgs["gg_hero_ls_aura_0"] ? "ls_aura_0" : "ko";
+      else hKey = imgs["gg_hero_ls_aura_1"] ? (Math.floor(gg.lastStandT * 8) % 2 === 0 ? "ls_aura_1" : "ls_idle_1") : "victory_0";
       const lp = Math.min(1, gg.lastStandT / 0.72);
       const outA = Math.max(0, Math.min(1, (2.45 - gg.lastStandT) / 0.85));
       ctx.fillStyle = `rgba(16,8,0,${0.42 * outA})`; ctx.fillRect(0, 0, CAM_W, CAM_H);

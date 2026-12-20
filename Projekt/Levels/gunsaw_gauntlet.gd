@@ -408,6 +408,10 @@ func _load_textures() -> void:
 		"double_jump_0", "double_jump_1", "double_jump_2", "double_jump_3",
 		"dropkick_0", "hurt", "ko",
 		"victory_0", "victory_1",
+		"low_idle_0", "low_idle_1", "low_run_0", "low_run_1", "low_run_2", "low_run_3", "low_jump_0", "low_fall_0",
+		"ls_idle_0", "ls_idle_1", "ls_run_0", "ls_run_1", "ls_run_2", "ls_run_3", "ls_jump_0", "ls_fall_0",
+		"ls_aura_0", "ls_aura_1",
+		"ls_low_idle_0", "ls_low_idle_1", "ls_low_run_0", "ls_low_run_1", "ls_low_run_2", "ls_low_run_3", "ls_low_jump_0", "ls_low_fall_0",
 	]
 	for hk in h_keys:
 		var gg_path := "res://Assets/Sprites/gg_hero_%s.png" % hk
@@ -1934,20 +1938,37 @@ func _popup(pos: Vector2, txt: String, col: Color) -> void:
 	popups.append({"x": pos.x, "y": pos.y, "txt": txt, "col": col, "life": 0.92})
 
 
+func _hero_state_prefix() -> String:
+	if last_stand_active and hp < 10:
+		return "ls_low_"
+	if last_stand_active:
+		return "ls_"
+	if hp < 10:
+		return "low_"
+	return ""
+
+
 func _hero_anim_key() -> String:
 	if hp <= 0:
 		return "ko"
 	if kick_t > 0.0:
 		return "dropkick_0"
+	var pfx: String = _hero_state_prefix()
+	var base_k: String = ""
 	if not on_ground:
 		if jumps_left == 0:
 			return "double_jump_%d" % (int(t * 16.0) % 4)
-		return "jump_0" if vy < 0.0 else "fall_0"
-	if absf(vx) > 8.0:
-		return "run_%d" % (int(t * 11.0) % 4)
-	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
+		base_k = "jump_0" if vy < 0.0 else "fall_0"
+	elif absf(vx) > 8.0:
+		base_k = "run_%d" % (int(t * 11.0) % 4)
+	elif Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
 		return "crouch"
-	return "idle_%d" % (int(t * 5.0) % 2)
+	else:
+		base_k = "idle_%d" % (int(t * 5.0) % 2)
+	var sk: String = pfx + base_k
+	if pfx != "" and hero_tex.has(sk):
+		return sk
+	return base_k
 
 
 func _draw() -> void:
@@ -2063,7 +2084,10 @@ func _draw() -> void:
 
 	var h_key := _hero_anim_key()
 	if phase == "last_stand":
-		h_key = "victory_0" if last_stand_t >= 0.72 and int(last_stand_t * 8.0) % 2 == 0 else ("victory_1" if last_stand_t >= 0.72 else "ko")
+		if last_stand_t < 0.72:
+			h_key = "ls_aura_0" if hero_tex.has("ls_aura_0") else "ko"
+		else:
+			h_key = ("ls_aura_1" if int(last_stand_t * 8.0) % 2 == 0 else "ls_idle_1") if hero_tex.has("ls_aura_1") else "victory_0"
 		# Golden sky light column & radial halo around hero
 		var lp: float = clampf(last_stand_t / 0.72, 0.0, 1.0)
 		var out_a: float = clampf((2.45 - last_stand_t) / 0.85, 0.0, 1.0)
@@ -2444,16 +2468,17 @@ func _draw_win_cutscene(font: Font) -> void:
 			_draw_spr(ftex, Vector2(float(fo["x"]), FLOOR_Y - 11.0), true, 1.0, f_col)
 
 	# Hero standing during farewell dialogue -> walking into the glowing sunset!
+	var w_pfx: String = "ls_" if last_stand_active else ""
 	var hx: float = 152.0
 	var hy: float = FLOOR_Y - 16.0
 	var h_sc: float = 1.1
-	var h_key: String = "idle_0" if int(t * 3.0) % 2 == 0 else "idle_1"
+	var h_key: String = w_pfx + ("idle_0" if int(t * 3.0) % 2 == 0 else "idle_1")
 	var h_alpha: float = 1.0
 	if win_walking:
 		hx = lerpf(152.0, 452.0, wp)
 		hy = lerpf(FLOOR_Y - 16.0, FLOOR_Y - 12.0, wp)
 		h_sc = lerpf(1.1, 0.42, wp)
-		h_key = "run_%d" % (int(t * 7.5) % 4)
+		h_key = w_pfx + ("run_%d" % (int(t * 7.5) % 4))
 		h_alpha = clampf(1.0 - maxf(0.0, (wp - 0.68) / 0.32), 0.0, 1.0)
 	if hero_tex.has(h_key):
 		var h_tint: Color = Color(1.0, 0.88, 0.68, h_alpha).lerp(Color(1.0, 0.96, 0.78, h_alpha), wp)
