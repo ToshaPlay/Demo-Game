@@ -216,13 +216,13 @@ func set_debug_lives(val: int) -> void:
 	debug_lives_override = 0 if val <= 0 else clampi(val, 1, 99)
 	if debug_lives_override > 0:
 		lives = debug_lives_override
+	else:
+		lives = START_LIVES
+	hud_updated.emit()
 
 
 func set_debug_bee_godmode(enabled: bool) -> void:
 	debug_bee_godmode = enabled
-	else:
-		lives = START_LIVES
-	hud_updated.emit()
 
 
 func start_level(level_idx: int, reset_total: bool = false, keep_checkpoint: bool = false) -> void:
