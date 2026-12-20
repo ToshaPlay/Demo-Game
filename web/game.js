@@ -6415,13 +6415,15 @@
       }
       if (gg.phase === "cutscene") {
         handleGunsawGauntletKey("Space");
+      } else if (gg.phase === "glory_kill" && gg.gkT >= 0.45) {
+        gg.phase = gg.gkFromMenu ? "gk_menu" : "gameover";
       } else if (gg.phase === "gk_menu") {
         for (let i = 0; i < GUNSAW_ORDER.length; i++) {
           const ci = i % 5, ri = Math.floor(i / 5);
           const bx = 54 + ci * 94, by = 86 + ri * 58;
           if (mx >= bx && mx <= bx + 86 && my >= by && my <= by + 48) {
             gg.gkSel = i;
-            triggerGGGloryKill(GUNSAW_ORDER[i]);
+            triggerGGGloryKill(GUNSAW_ORDER[i], true);
             return;
           }
         }
@@ -7468,7 +7470,7 @@
       enemies: [], projs: [], capsules: [], popups: [],
       particles: [], afterimages: [], rings: [], flashes: [], bolts: [], embers,
       boltCd: 1.2, afterCd: 0,
-      gkSpecies: "baron", gkT: 0, gkSel: 0,
+      gkSpecies: "baron", gkT: 0, gkSel: 0, gkFromMenu: false, gkPrevPhase: "fight", gkSfxStage: 0,
     };
     playBgm("gunsaw_boss");
   }
@@ -7547,12 +7549,14 @@
     gg.shake = isBoss ? 7 : 4.5;
   }
 
-  function triggerGGGloryKill(sid) {
+  function triggerGGGloryKill(sid, fromMenu = false) {
     gg.gkSpecies = GG_GLORY_KILLS[sid] ? sid : "baron";
+    gg.gkFromMenu = !!fromMenu;
+    gg.gkSfxStage = 0;
     gg.phase = "glory_kill";
     gg.gkT = 0;
     gg.shake = 10;
-    gg.flashA = 0.9;
+    gg.flashA = 0.72;
     gg.flashCol = GG_GLORY_KILLS[gg.gkSpecies].col;
     gg.projs = [];
     playSfx("glory_kill", 1.0);
@@ -7638,8 +7642,12 @@
 
   function handleGunsawGauntletKey(code) {
     if (!gg) return;
+    if (gg.phase === "glory_kill") {
+      if (["Escape", "Space", "Enter"].includes(code)) gg.phase = gg.gkFromMenu ? "gk_menu" : "gameover";
+      return;
+    }
     if (gg.phase === "cutscene") {
-      if (code === "Escape") { startGGFight(); return; }
+      if (code === "Escape") { playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
       if (["Space", "Enter", "KeyZ", "KeyE"].includes(code)) {
         const txt = GG_DIALOGUE[gg.dlgIdx].txt;
         if (gg.dlgChars < txt.length) gg.dlgChars = txt.length;
@@ -7656,8 +7664,8 @@
       else if (code === "ArrowRight" || code === "KeyD") gg.gkSel = (gg.gkSel + 1) % n;
       else if (code === "ArrowUp" || code === "KeyW") gg.gkSel = (gg.gkSel - 5 + n) % n;
       else if (code === "ArrowDown" || code === "KeyS") gg.gkSel = (gg.gkSel + 5) % n;
-      else if (code === "Enter" || code === "Space") triggerGGGloryKill(GUNSAW_ORDER[gg.gkSel]);
-      else if (code === "Escape" || code === "KeyG") gg.phase = "fight";
+      else if (code === "Enter" || code === "Space") triggerGGGloryKill(GUNSAW_ORDER[gg.gkSel], true);
+      else if (code === "Escape" || code === "KeyG") gg.phase = gg.gkPrevPhase || "fight";
       return;
     }
     if (code === "Tab" || code === "KeyB") {
@@ -7665,7 +7673,7 @@
     }
     if (code === "Escape") { playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
     if (code === "KeyR" && ["fight", "gameover", "win"].includes(gg.phase)) { playSfx("click", 1.1); startGGFight(); return; }
-    if (code === "KeyG" && ["fight", "gameover", "win"].includes(gg.phase)) { gg.phase = "gk_menu"; return; }
+    if (code === "KeyG" && ["fight", "gameover", "win"].includes(gg.phase)) { gg.gkPrevPhase = gg.phase; gg.phase = "gk_menu"; return; }
     if (gg.phase === "fight") {
       const downHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
       const isJump = ["Space", "KeyW", "ArrowUp"].includes(code);
@@ -7751,7 +7759,19 @@
     }
     if (gg.phase === "glory_kill") {
       gg.gkT += dt;
-      if (gg.gkT >= 3.0) gg.phase = "gameover";
+      if (gg.gkSfxStage === 0 && gg.gkT >= 0.72) {
+        gg.gkSfxStage = 1; gg.shake = 8;
+        playSfx(["icke", "dune", "crystal"].includes(gg.gkSpecies) ? "dropkick" : "click", gg.gkSpecies === "albino" ? 1.25 : 0.72);
+      } else if (gg.gkSfxStage === 1 && gg.gkT >= 1.25) {
+        gg.gkSfxStage = 2; gg.shake = 10; playSfx("hurt", 0.92);
+      } else if (gg.gkSfxStage === 2 && gg.gkT >= 1.85) {
+        gg.gkSfxStage = 3; gg.shake = 12; gg.flashA = 0.75; gg.flashCol = GG_GLORY_KILLS[gg.gkSpecies].col;
+        playSfx(["baron", "orange", "roza"].includes(gg.gkSpecies) ? "shockwave" : "stomp", 0.85);
+      } else if (gg.gkSfxStage === 3 && gg.gkT >= 2.26) {
+        gg.gkSfxStage = 4;
+        playSfx("text_blip", ["leapy", "crystal", "chompy", "velvet"].includes(gg.gkSpecies) ? 1.25 : 0.82);
+      }
+      if (gg.gkT >= 3.85) gg.phase = gg.gkFromMenu ? "gk_menu" : "gameover";
       return;
     }
     if (gg.phase !== "fight") return;
@@ -7911,6 +7931,322 @@
     ctx.restore();
   }
 
+  function drawGGSprRot(im, x, y, flipH = false, sc = 1.0, rotDeg = 0, alpha = 1.0) {
+    if (!im || !im.complete || !im.naturalWidth) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (rotDeg) ctx.rotate((rotDeg * Math.PI) / 180);
+    if (flipH) ctx.scale(-1, 1);
+    const w = im.naturalWidth * sc, h = im.naturalHeight * sc;
+    ctx.drawImage(im, Math.round(-w / 2), Math.round(-h / 2), Math.round(w), Math.round(h));
+    ctx.restore();
+  }
+
+  function renderGGGloryKill() {
+    const sid = gg.gkSpecies;
+    const gkd = GG_GLORY_KILLS[sid];
+    const col = gkd.col;
+    const gt = gg.gkT;
+    const fy = 228, scA = 2.6, scH = 2.4;
+
+    ctx.fillStyle = "#0a030d"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+    ctx.fillStyle = col + "22"; ctx.beginPath(); ctx.arc(CAM_W / 2, 146, 145 + Math.sin(gt * 9) * 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col + "28"; ctx.beginPath(); ctx.arc(CAM_W / 2, 146, 86 + Math.sin(gt * 14) * 10, 0, Math.PI * 2); ctx.fill();
+    if (gt >= 0.55 && gt < 2.25) {
+      ctx.strokeStyle = col + "47"; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 18; i++) {
+        const ang = (i / 18) * Math.PI * 2 + gt * 1.4;
+        const r0 = 72 + Math.sin(gt * 30 + i) * 14;
+        ctx.beginPath(); ctx.moveTo(CAM_W / 2 + Math.cos(ang) * r0, 146 + Math.sin(ang) * r0); ctx.lineTo(CAM_W / 2 + Math.cos(ang) * 320, 146 + Math.sin(ang) * 200); ctx.stroke();
+      }
+    }
+    ctx.fillStyle = "#170d1f"; ctx.fillRect(0, fy, CAM_W, CAM_H - fy);
+    ctx.fillStyle = col; ctx.fillRect(0, fy, CAM_W, 3);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, CAM_W, 38); ctx.fillRect(0, CAM_H - 56, CAM_W, 56);
+
+    if (gt >= 1.85 && gt < 2.22) {
+      const scImg = imgs[`gk_scene_${sid}`];
+      if (scImg && scImg.complete && scImg.naturalWidth) {
+        const cp = Math.min(1, Math.max(0, (gt - 1.85) / 0.37));
+        const punch = 1.22 + (1.0 - 1.22) * Math.min(1, cp * 2.5);
+        const dw = 346 * punch, dh = 211 * punch;
+        const jx = Math.sin(gt * 60) * 5 * (1 - cp), jy = Math.cos(gt * 52) * 3.5 * (1 - cp);
+        const dx = CAM_W / 2 - dw / 2 + jx, dy = CAM_H / 2 - 9 - dh / 2 + jy;
+        ctx.fillStyle = col; ctx.fillRect(dx - 5, dy - 5, dw + 10, dh + 10);
+        ctx.drawImage(scImg, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+      }
+      ctx.textAlign = "center"; ctx.fillStyle = col; ctx.font = "bold 13px monospace";
+      ctx.fillText(`GLORY KILL  —  ${gkd.name}`, CAM_W / 2, 26);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 10px monospace";
+      ctx.fillText(`${sid.toUpperCase()}: "${gkd.line}"`, CAM_W / 2, CAM_H - 28);
+      return;
+    }
+
+    let ax = 175, ay = fy - 42, aFlip = false, aSt = "alert", aRot = 0, aAlpha = 1;
+    let hx = 380, hy = fy - 38, hFlip = true, hKey = "idle_0", hRot = 0, hAlpha = 1, hVis = true;
+    let reactIcon = "";
+    const pIn = Math.min(1, Math.max(0, gt / 0.65));
+    const pAct = Math.min(1, Math.max(0, (gt - 0.65) / 1.20));
+    const pPost = Math.min(1, Math.max(0, (gt - 2.22) / 1.55));
+    const isPost = gt >= 2.22;
+
+    if (sid === "experiment") {
+      if (!isPost) {
+        ax = 110 + (272 - 110) * Math.min(1, pIn * 1.4); aSt = gt < 0.65 ? "move" : "attack";
+        hKey = gt < 0.65 ? "crouch" : "hurt";
+        if (gt >= 0.65) {
+          const shots = Math.floor((gt - 0.65) * 3);
+          hx = 335 + shots * 18 + Math.sin(gt * 60) * 4;
+          if ((gt - 0.65) % 0.33 < 0.14) {
+            ctx.fillStyle = "rgba(255,230,115,0.9)"; ctx.beginPath(); ctx.arc(ax + 34, ay - 6, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#fff5a6"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ax + 30, ay - 6); ctx.lineTo(hx, ay - 6); ctx.stroke();
+          }
+          hRot = Math.min(24, pAct * 28);
+        }
+      } else {
+        ax = 250 - Math.min(1, pPost * 2.5) * 58;
+        ay = fy - 42 - (pPost < 0.5 ? Math.abs(Math.sin(pPost * Math.PI * 2)) * 18 : 0);
+        aSt = pPost < 0.55 ? "alert" : "idle"; hx = 408; hy = fy - 24; hKey = "ko"; hRot = 86; reactIcon = "?! (пот)";
+      }
+    } else if (sid === "albino") {
+      if (!isPost) {
+        ax = 128; aSt = gt < 1.15 ? "alert" : "attack";
+        const ly = ay - 40 + (hy - 8 - (ay - 40)) * Math.min(1, gt / 0.95);
+        ctx.strokeStyle = "rgba(255,46,56,0.78)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ax + 26, ay - 6); ctx.lineTo(CAM_W, ly); ctx.stroke();
+        if (gt >= 1.15) {
+          ctx.strokeStyle = "#fffacc"; ctx.lineWidth = 12 * (1 - pAct * 0.4); ctx.beginPath(); ctx.moveTo(ax + 24, ay - 6); ctx.lineTo(CAM_W, hy - 6); ctx.stroke();
+          ctx.fillStyle = "rgba(255,255,230,0.82)"; ctx.beginPath(); ctx.arc(hx, hy - 6, 34 * Math.sin(Math.min(1, (gt - 1.15) / 0.65) * Math.PI), 0, Math.PI * 2); ctx.fill();
+          hx = 380 + (gt - 1.15) * 145; hKey = "hurt"; hRot = (gt - 1.15) * 85;
+        }
+      } else {
+        ax = 148; aSt = "idle"; hx = 456; hy = fy - 24; hKey = "ko"; hRot = 90;
+        ctx.strokeStyle = `rgba(255,245,204,${0.45 + 0.35 * Math.sin(gt * 8)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax + 12, ay - 36); ctx.lineTo(ax + 12, ay - 68); ctx.stroke();
+        reactIcon = "TARGET OFF";
+      }
+    } else if (sid === "orange") {
+      if (!isPost) {
+        ax = 130 + (224 - 130) * Math.min(1, pIn * 1.5); aSt = gt >= 0.65 ? "attack" : "move";
+        if (gt >= 0.65) {
+          const mx = ax + 34 + (396 - (ax + 34)) * pAct;
+          ctx.fillStyle = "#ffa638"; ctx.beginPath(); ctx.arc(mx, hy - 14, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#ff731f"; ctx.beginPath(); ctx.arc(mx - 12, hy + 8, 10, 0, Math.PI * 2); ctx.fill();
+          if (pAct > 0.52) {
+            ctx.fillStyle = "rgba(255,140,36,0.72)"; ctx.beginPath(); ctx.arc(396, hy - 6, 42 * (pAct - 0.5) * 2, 0, Math.PI * 2); ctx.fill();
+            hKey = "ko"; hy = fy - 38 - Math.sin(((pAct - 0.52) / 0.48) * Math.PI) * 62; hRot = (pAct - 0.52) * 180;
+          } else { hKey = "hurt"; hx = 380 + Math.sin(gt * 45) * 5; }
+        }
+      } else {
+        ax = 216; ay = fy - 42 - Math.abs(Math.sin(pPost * Math.PI * 4)) * 28; aSt = Math.floor(pPost * 6) % 2 === 0 ? "alert" : "idle";
+        hx = 432; hy = fy - 24; hKey = "ko"; hRot = 88; reactIcon = "HA! BOOM!";
+      }
+    } else if (sid === "milky") {
+      if (!isPost) {
+        ax = 152; aSt = gt >= 0.7 ? "attack" : "alert";
+        const rr = Math.max(24, 88 - pIn * 64);
+        ctx.strokeStyle = "#ff3d47"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx, hy, rr, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(hx - rr - 6, hy); ctx.lineTo(hx + rr + 6, hy); ctx.moveTo(hx, hy - rr - 6); ctx.lineTo(hx, hy + rr + 6); ctx.stroke();
+        if (gt >= 0.7) {
+          const bi = Math.floor((gt - 0.7) / 0.32); hx = 365 + Math.min(3, bi) * 18; hKey = bi < 3 ? "hurt" : "ko";
+          if ((gt - 0.7) % 0.32 < 0.14) { ctx.strokeStyle = "#8cf5ff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ax + 26, ay - 6); ctx.lineTo(hx, hy - 6); ctx.stroke(); }
+        }
+      } else {
+        ax = 186; aSt = "idle"; hx = 420; hy = fy - 24; hKey = "ko"; hRot = 90;
+        const scX = 380 + (460 - 380) * (0.5 + 0.5 * Math.sin(gt * 6));
+        ctx.strokeStyle = "rgba(115,255,166,0.55)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(scX, fy - 72); ctx.lineTo(scX, fy); ctx.stroke();
+        reactIcon = "[OK] 03";
+      }
+    } else if (sid === "leapy") {
+      if (!isPost) {
+        ax = 118 + (290 - 118) * (gt < 0.65 ? pIn : 1);
+        if (gt < 0.65) { ay = fy - 42 - Math.sin(pIn * Math.PI) * 112; aSt = "move"; }
+        else {
+          ay = fy - 42 - (1 - pAct) * 112; aSt = "attack";
+          ctx.strokeStyle = "#f2fa61"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hx, hy); ctx.stroke();
+          ctx.fillStyle = "rgba(255,240,90,0.45)"; ctx.beginPath(); ctx.arc(hx, hy, 26 * pAct, 0, Math.PI * 2); ctx.fill();
+          hKey = pAct < 0.7 ? "hurt" : "ko"; hy = fy - 38 + pAct * 14; hRot = pAct * 82;
+        }
+        ctx.strokeStyle = "rgba(255,250,128,0.22)"; ctx.lineWidth = 18; ctx.beginPath(); ctx.moveTo(ax - 24, 38); ctx.lineTo(ax - 50, fy); ctx.stroke();
+      } else {
+        ax = 230; ay = fy - 42 - Math.abs(Math.sin(pPost * Math.PI * 5)) * 34; aSt = "alert";
+        hx = 398; hy = fy - 24; hKey = "ko"; hRot = 90;
+        if (Math.floor(gt * 9) % 2 === 0) {
+          ctx.fillStyle = "rgba(255,255,230,0.85)"; ctx.beginPath(); ctx.arc(138, 96, 16, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(342, 84, 12, 0, Math.PI * 2); ctx.fill();
+        }
+        reactIcon = "*FLASH!*";
+      }
+    } else if (sid === "chompy") {
+      const wh = Math.sin(Math.min(1, gt / 1.9) * Math.PI) * 84;
+      ctx.fillStyle = "rgba(61,112,235,0.42)"; ctx.fillRect(0, fy - wh, CAM_W, wh);
+      if (!isPost) {
+        ax = gt >= 0.65 ? 110 + (345 - 110) * Math.min(1, pAct * 1.4) : 135; aSt = gt >= 0.65 ? "attack" : "move";
+        if (gt >= 0.85) {
+          hx = ax + 24 + Math.sin(gt * 52) * 8; hy = ay - 8 + Math.cos(gt * 48) * 6; hKey = "hurt"; hRot = Math.sin(gt * 35) * 38;
+          ctx.fillStyle = "rgba(173,230,255,0.75)";
+          for (let bi = 0; bi < 6; bi++) { ctx.beginPath(); ctx.arc(hx + Math.sin(gt * 10 + bi) * 30, hy - 18 + Math.cos(gt * 8 + bi) * 20, 5, 0, Math.PI * 2); ctx.fill(); }
+        }
+      } else {
+        ax = 210; ay = fy - 42 - Math.abs(Math.sin(pPost * Math.PI * 6)) * 18; aRot = Math.sin(pPost * Math.PI * 6) * 14; aSt = "idle";
+        hx = 420; hy = fy - 24; hKey = "ko"; hRot = 90; reactIcon = "<3 :D";
+      }
+    } else if (sid === "roza") {
+      if (!isPost) {
+        ax = 165; ay = fy - 46 - Math.sin(gt * 4) * 8; aSt = gt >= 0.6 ? "attack" : "alert";
+        if (gt >= 0.6) {
+          const iceH = Math.min(84, pAct * 120);
+          ctx.fillStyle = "rgba(140,235,255,0.52)"; ctx.fillRect(hx - 34, fy - iceH, 68, iceH);
+          ctx.strokeStyle = "#e0ffff"; ctx.lineWidth = 2.5; ctx.strokeRect(hx - 34, fy - iceH, 68, iceH);
+          ctx.strokeStyle = "rgba(191,250,255,0.72)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ax + 24, ay); ctx.lineTo(hx - 34, fy - iceH / 2); ctx.stroke();
+          hKey = pAct > 0.35 ? "ko" : "hurt";
+        }
+      } else {
+        ax = 152; aFlip = true; aSt = "idle"; hx = 398; hy = fy - 24; hKey = "ko"; hRot = 90;
+        ctx.fillStyle = "rgba(217,250,255,0.8)";
+        for (let si = 0; si < 14; si++) ctx.fillRect((si * 43 + gt * 18) % CAM_W, (si * 29 + gt * 34) % fy, 3, 3);
+        reactIcon = "*Брр...*";
+      }
+    } else if (sid === "voyager") {
+      if (!isPost) {
+        if (gt < 0.6) { ax = 160; aAlpha = 1 - pIn * 0.6; aSt = "alert"; }
+        else {
+          const tele = Math.floor(Math.max(0, gt - 0.6) / 0.36);
+          if (tele % 3 === 0) { ax = hx - 66; ay = fy - 42; aFlip = false; }
+          else if (tele % 3 === 1) { ax = hx + 66; ay = fy - 42; aFlip = true; }
+          else { ax = hx; ay = fy - 118; aFlip = false; }
+          aSt = "attack";
+          for (let sl = 0; sl < Math.min(3, tele + 1); sl++) {
+            const y0 = fy - 76 + sl * 22;
+            ctx.strokeStyle = "#e057c7"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(hx - 62, y0); ctx.lineTo(hx + 62, y0 + 18); ctx.stroke();
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(hx - 56, y0); ctx.lineTo(hx + 56, y0 + 18); ctx.stroke();
+          }
+          hKey = tele < 2 ? "hurt" : "ko"; hx = 380 + Math.sin(gt * 58) * 7;
+        }
+      } else {
+        ax = 340; ay = fy - 96 - Math.sin(gt * 3.5) * 8; aAlpha = 0.56 + 0.25 * Math.sin(gt * 5); aSt = "idle";
+        hx = 388; hy = fy - 24; hKey = "ko"; hRot = 90; reactIcon = "...";
+      }
+    } else if (sid === "baron") {
+      if (!isPost) {
+        ax = 128; aSt = gt >= 0.7 ? "attack" : "alert";
+        if (gt >= 0.7) {
+          for (const deg of [-28, -14, 0, 14, 28]) {
+            const rad = (deg * Math.PI) / 180, lenB = Math.min(420, pAct * 640);
+            ctx.strokeStyle = "#ffc73d"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(ax + 30, ay - 8); ctx.lineTo(ax + 30 + Math.cos(rad) * lenB, ay - 8 + Math.sin(rad) * lenB); ctx.stroke();
+            ctx.strokeStyle = "#ff4238"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax + 30, ay - 8); ctx.lineTo(ax + 30 + Math.cos(rad) * lenB, ay - 8 + Math.sin(rad) * lenB); ctx.stroke();
+          }
+          hx = Math.min(528, 340 + pAct * 280); hKey = "hurt"; hRot = pAct * 65;
+          if (hx >= 522) { ctx.fillStyle = "rgba(255,166,89,0.62)"; ctx.beginPath(); ctx.arc(538, hy, 26, 0, Math.PI * 2); ctx.fill(); }
+        }
+      } else {
+        ax = 178; aSt = "idle"; aRot = 12 * Math.sin(Math.min(1, pPost * 2) * Math.PI * 0.5);
+        hx = 502; hy = fy - 24; hKey = "ko"; hRot = 90;
+        ctx.fillStyle = "rgba(255,214,71,0.78)";
+        for (let ei = 0; ei < 8; ei++) {
+          let ey = (fy - gt * 38 - ei * 19) % fy; if (ey < 38) ey += fy - 38;
+          ctx.fillRect(140 + ei * 42, ey, 3, 3);
+        }
+        reactIcon = "ЧЕСТЬ.";
+      }
+    } else if (sid === "chik") {
+      if (!isPost) {
+        if (gt < 0.65) { ax = 110 + (200 - 110) * pIn; ay = fy - 42 + (72 - (fy - 42)) * pIn; aSt = "move"; }
+        else {
+          ax = 200 + (468 - 200) * pAct; ay = 72 + (fy - 42 - 72) * pAct; aSt = "attack";
+          ctx.strokeStyle = "#f261bd"; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(180, 62); ctx.lineTo(ax, ay); ctx.stroke();
+          if (pAct > 0.42) { hKey = pAct < 0.75 ? "hurt" : "ko"; hy = fy - 38 - Math.sin(((pAct - 0.42) / 0.58) * Math.PI) * 48; hRot = (pAct - 0.42) * 145; }
+        }
+      } else { ax = 456; aFlip = true; aSt = "idle"; hx = 350; hy = fy - 24; hKey = "ko"; hRot = 90; reactIcon = "! УПС"; }
+    } else if (sid === "crystal") {
+      if (!isPost) {
+        ax = 165; aSt = gt >= 0.6 ? "attack" : "alert";
+        if (gt >= 0.6) {
+          if (pAct < 0.35) {
+            const tx = ax + 24 + (380 - (ax + 24)) * (pAct / 0.35);
+            ctx.strokeStyle = "#ff70c2"; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(ax + 22, ay - 6); ctx.lineTo(tx, hy - 6); ctx.stroke(); hKey = "hurt";
+          } else if (pAct < 0.72) {
+            const arc = (pAct - 0.35) / 0.37; hx = 380 + (315 - 380) * arc; hy = fy - 38 - Math.sin(arc * Math.PI) * 116; hRot = arc * -175; hKey = "hurt";
+            ctx.strokeStyle = "#ff70c2"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(ax + 22, ay - 6); ctx.lineTo(hx, hy); ctx.stroke();
+          } else {
+            hx = 320; hy = fy - 24; hKey = "ko"; hRot = 90;
+            ctx.strokeStyle = "#66ff8c"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(320, fy - 4, (pAct - 0.72) * 260, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+      } else {
+        ax = 180; ay = fy - 42 - Math.abs(Math.sin(pPost * Math.PI * 6)) * 22; aSt = Math.floor(pPost * 8) % 2 === 0 ? "alert" : "idle";
+        hx = 335; hy = fy - 24; hKey = "ko"; hRot = 90; reactIcon = ":33";
+      }
+    } else if (sid === "velvet") {
+      if (!isPost) {
+        ax = 160; aSt = gt >= 0.6 ? "attack" : "alert";
+        if (gt >= 0.6) {
+          ctx.strokeStyle = "rgba(242,247,255,0.65)"; ctx.lineWidth = 1.5;
+          for (let wi = 0; wi < 6; wi++) { ctx.beginPath(); ctx.moveTo(ax + 22, ay - 6); ctx.lineTo(hx, 54 + wi * 32); ctx.stroke(); }
+          hy = fy - 38 + (116 - (fy - 38)) * (Math.max(0, pAct - 0.25) / 0.75);
+          ctx.strokeStyle = "#f5faff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx, 38); ctx.lineTo(hx, hy - 22); ctx.stroke();
+          if (pAct > 0.25) { ctx.fillStyle = "rgba(240,245,255,0.84)"; ctx.beginPath(); ctx.arc(hx, hy, 32 * Math.min(1, (pAct - 0.25) * 2.5), 0, Math.PI * 2); ctx.fill(); hKey = "ko"; } else hKey = "hurt";
+        }
+      } else {
+        ax = 205; ay = fy - 46 - Math.sin(gt * 3.8) * 10; aSt = "idle"; hy = 116 + Math.sin(gt * 4.5) * 5;
+        ctx.strokeStyle = "#f5faff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx, 38); ctx.lineTo(hx, hy - 28); ctx.stroke();
+        ctx.fillStyle = "rgba(240,245,255,0.88)"; ctx.beginPath(); ctx.arc(hx, hy, 30, 0, Math.PI * 2); ctx.fill(); hKey = "ko"; reactIcon = "~♡~";
+      }
+    } else if (sid === "icke") {
+      if (!isPost) {
+        const cs = Math.floor(pAct * 3); ax = 135 + (326 - 135) * Math.min(1, pIn * 1.6) + Math.sin(gt * 44) * 6; aSt = gt >= 0.6 ? "attack" : "move";
+        if (gt >= 0.6) {
+          hy = fy - 38 - (cs === 1 ? 48 : cs === 0 ? 16 : 0); hKey = cs < 2 ? "hurt" : "ko"; hRot = Math.sin(gt * 50) * 28 + (cs >= 2 ? 75 : 0);
+          ctx.fillStyle = "rgba(255,87,71,0.68)"; ctx.beginPath(); ctx.arc(ax + 34, hy, 22, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        ax = 290; ay = fy - 42 - Math.abs(Math.sin(pPost * Math.PI * 7)) * 14; aSt = Math.floor(gt * 6) % 2 === 0 ? "attack" : "alert";
+        ctx.fillStyle = "rgba(255,64,56,0.24)"; ctx.beginPath(); ctx.arc(ax, ay, 46 + Math.sin(gt * 18) * 8, 0, Math.PI * 2); ctx.fill();
+        hx = 434; hy = fy - 24; hKey = "ko"; hRot = 90; reactIcon = "ХА! СЛАБАК!";
+      }
+    } else if (sid === "shelly") {
+      if (!isPost) {
+        ax = 148; aSt = gt >= 0.6 ? "attack" : "alert";
+        if (gt >= 0.6) {
+          const pr = Math.min(68, pAct * 110); ctx.fillStyle = "rgba(189,255,0,0.78)"; ctx.fillRect(hx - pr, fy - 12, pr * 2, 14);
+          for (let ai = 0; ai < 7; ai++) { ctx.beginPath(); ctx.arc(hx + Math.sin(gt * 9 + ai) * 36, fy - ((gt * 62 + ai * 16) % 74), 4.5, 0, Math.PI * 2); ctx.fill(); }
+          hx = 380 + Math.sin(gt * 54) * 4; hy = fy - 38 + pAct * 34; hAlpha = Math.max(0.18, 1 - pAct * 0.78); hKey = pAct < 0.6 ? "hurt" : "ko";
+        }
+      } else {
+        ax = 166 + Math.sin(gt * 32) * 5; aSt = Math.floor(gt * 10) % 2 === 0 ? "alert" : "idle";
+        ctx.fillStyle = "rgba(189,255,0,0.65)"; ctx.fillRect(hx - 68, fy - 10, 136, 12); hVis = false; reactIcon = "*КРРК*";
+      }
+    } else {
+      if (!isPost) {
+        if (gt < 0.65) { ax = 112; ay = fy - 36; aSt = "alert"; ctx.fillStyle = "#ff2933"; ctx.beginPath(); ctx.arc(ax + 12, ay - 14, 4, 0, Math.PI * 2); ctx.fill(); }
+        else {
+          const q = Math.min(1, pAct * 1.4); ax = 112 + (342 - 112) * q; ay = fy - 42 - Math.sin(q * Math.PI) * 86; aSt = "attack";
+          if (pAct > 0.45) {
+            ctx.strokeStyle = "#f24052"; ctx.lineWidth = 3.5;
+            for (let cl = 0; cl < 3; cl++) { ctx.beginPath(); ctx.moveTo(hx - 36, fy - 76 + cl * 18); ctx.lineTo(hx + 44, fy - 52 + cl * 18); ctx.stroke(); }
+            hKey = "ko"; hRot = 84; hy = fy - 24;
+          } else hKey = "hurt";
+        }
+      } else { ax = 310 + Math.sin(gt * 2.8) * 18; ay = fy - 38 + Math.abs(Math.sin(gt * 5.6)) * 4; aSt = "move"; hx = 412; hy = fy - 24; hKey = "ko"; hRot = 90; reactIcon = "ГРРРХ..."; }
+    }
+
+    if (hVis) drawGGSprRot(ggHeroImg(hKey), hx, hy, hFlip, scH, hRot, hAlpha);
+    drawGGSprRot(imgs[`gunsaw_${sid}_${aSt}`] || imgs[`gunsaw_${sid}`], ax, ay, aFlip, scA, aRot, aAlpha);
+
+    if (isPost && reactIcon) {
+      const bx = Math.min(CAM_W - 94, Math.max(12, ax - 36)), by = Math.max(46, ay - 76);
+      ctx.fillStyle = "rgba(15,10,30,0.92)"; ctx.fillRect(bx, by, 84, 20);
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.strokeRect(bx, by, 84, 20);
+      ctx.textAlign = "center"; ctx.fillStyle = col; ctx.font = "bold 8px monospace"; ctx.fillText(reactIcon, bx + 42, by + 13);
+    }
+
+    ctx.textAlign = "center"; ctx.fillStyle = col; ctx.font = "bold 13px monospace";
+    ctx.fillText(`GLORY KILL  —  ${gkd.name}`, CAM_W / 2, 26);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 10px monospace";
+    ctx.fillText(`${sid.toUpperCase()}: "${gkd.line}"`, CAM_W / 2, CAM_H - 30);
+    ctx.fillStyle = "#bfcce8"; ctx.font = "7px monospace";
+    ctx.fillText("ESC / SPACE / клик — пропустить", CAM_W / 2, CAM_H - 12);
+  }
+
   function drawMegaManBar(x, y, val, maxVal, cTop, cBot, lbl) {
     const segs = 20, bw = 12, sh = 4, gap = 1, th = segs * (sh + gap) + 4;
     ctx.fillStyle = "rgba(12,18,36,0.94)"; ctx.fillRect(x - 2, y - 2, bw + 4, th + 2);
@@ -8018,27 +8354,7 @@
     }
 
     if (gg.phase === "glory_kill") {
-      const gkd = GG_GLORY_KILLS[gg.gkSpecies];
-      const p = Math.min(1, gg.gkT / 3.0);
-      ctx.fillStyle = "#0a030a"; ctx.fillRect(0, 0, CAM_W, CAM_H);
-      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, CAM_W, 38); ctx.fillRect(0, CAM_H - 56, CAM_W, 56);
-      const scImg = imgs[`gk_scene_${gg.gkSpecies}`];
-      if (scImg && scImg.complete && scImg.naturalWidth) {
-        const punch = 1.18 + (1.0 - 1.18) * Math.min(1, p * 4.0);
-        const dw = 346 * punch, dh = 211 * punch;
-        const jx = Math.sin(gg.gkT * 48) * (5 * (1 - p));
-        const jy = Math.cos(gg.gkT * 42) * (3.5 * (1 - p));
-        const dx = CAM_W / 2 - dw / 2 + jx, dy = CAM_H / 2 - 9 - dh / 2 + jy;
-        ctx.fillStyle = gkd.col + "55"; ctx.fillRect(dx - 4, dy - 4, dw + 8, dh + 8);
-        ctx.drawImage(scImg, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
-      } else {
-        drawGGSpr(imgs[`gunsaw_${gg.gkSpecies}_attack`], 230, 152, false, 3.0);
-        drawGGSpr(ggHeroImg(p < 0.62 ? "hurt" : "ko"), 340, 162, true, 2.7);
-      }
-      ctx.textAlign = "center"; ctx.fillStyle = gkd.col; ctx.font = "bold 13px monospace";
-      ctx.fillText(`GLORY KILL  —  ${gkd.name}`, CAM_W / 2, 26);
-      ctx.fillStyle = "#fff"; ctx.font = "bold 11px monospace";
-      ctx.fillText(`${gg.gkSpecies.toUpperCase()}: "${gkd.line}"`, CAM_W / 2, CAM_H - 26);
+      renderGGGloryKill();
       if (gg.flashA > 0.01) { ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1; }
       ctx.restore();
       return;
@@ -8161,7 +8477,7 @@
         else line += w + " ";
       }
       ctx.fillText(line, 124, ly);
-      ctx.fillStyle = "#bfcce8"; ctx.font = "7px monospace"; ctx.fillText("SPACE / клик — далее   •   ESC — в бой", 340, CAM_H - 20);
+      ctx.fillStyle = "#bfcce8"; ctx.font = "7px monospace"; ctx.fillText("SPACE / клик — далее   •   ESC — выход", 340, CAM_H - 20);
       drawGGEndlessBtn();
     }
 

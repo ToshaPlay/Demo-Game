@@ -121,6 +121,9 @@ var after_cd := 0.0
 var gk_species := "baron"
 var gk_t := 0.0
 var gk_sel := 0
+var gk_from_menu := false
+var gk_prev_phase := "fight"
+var gk_sfx_stage := 0
 
 # Viewport scaling (logical 576x324 -> fills 1152x648 or any window size)
 var _view_scale := 2.0
@@ -255,6 +258,14 @@ func _toggle_endless() -> void:
 	queue_redraw()
 
 
+func _exit_gauntlet() -> void:
+	AudioManager.play_sfx("click", 0.9)
+	if GameManager.return_to_dev:
+		GameManager.go_to_dev_room()
+	else:
+		GameManager.go_to_level_select()
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var mp: Vector2 = _screen_to_game(event.position)
@@ -264,22 +275,30 @@ func _input(event: InputEvent) -> void:
 				return
 		if phase == "cutscene":
 			_advance_dialogue()
+		elif phase == "glory_kill" and gk_t >= 0.45:
+			phase = "gk_menu" if gk_from_menu else "gameover"
 		elif phase == "gk_menu":
 			_click_gk_menu(mp)
 		return
 
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	var k: int = event.keycode
+	var k: int = event.keycode if event.keycode != 0 else event.physical_keycode
+	var is_esc: bool = (k == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE or event.is_action_pressed("ui_cancel"))
 
 	if k == KEY_TAB or k == KEY_B:
 		if phase != "glory_kill" and phase != "gk_menu":
 			_toggle_endless()
 			return
 
+	if phase == "glory_kill":
+		if is_esc or k == KEY_SPACE or k == KEY_ENTER:
+			phase = "gk_menu" if gk_from_menu else "gameover"
+		return
+
 	if phase == "cutscene":
-		if k == KEY_ESCAPE:
-			_start_fight()
+		if is_esc:
+			_exit_gauntlet()
 		elif k == KEY_SPACE or k == KEY_ENTER or k == KEY_Z or k == KEY_E:
 			_advance_dialogue()
 		return
@@ -295,14 +314,13 @@ func _input(event: InputEvent) -> void:
 		elif k == KEY_DOWN or k == KEY_S:
 			gk_sel = (gk_sel + 5) % n
 		elif k == KEY_ENTER or k == KEY_SPACE:
-			_trigger_glory_kill(GunsawData.ORDER[gk_sel])
-		elif k == KEY_ESCAPE or k == KEY_G:
-			phase = "fight"
+			_trigger_glory_kill(GunsawData.ORDER[gk_sel], true)
+		elif is_esc or k == KEY_G:
+			phase = gk_prev_phase
 		return
 
-	if k == KEY_ESCAPE:
-		AudioManager.play_sfx("click", 0.9)
-		GameManager.return_from_test_scene()
+	if is_esc:
+		_exit_gauntlet()
 		return
 
 	if k == KEY_R and (phase == "fight" or phase == "gameover" or phase == "win"):
@@ -311,6 +329,7 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if k == KEY_G and (phase == "fight" or phase == "gameover" or phase == "win"):
+		gk_prev_phase = phase
 		phase = "gk_menu"
 		return
 
@@ -401,7 +420,7 @@ func _click_gk_menu(mp: Vector2) -> void:
 		var r := Rect2(54 + ci * 94, 86 + ri * 58, 86, 48)
 		if r.has_point(mp):
 			gk_sel = i
-			_trigger_glory_kill(GunsawData.ORDER[i])
+			_trigger_glory_kill(GunsawData.ORDER[i], true)
 			return
 
 
@@ -572,8 +591,25 @@ func _process(delta: float) -> void:
 
 	if phase == "glory_kill":
 		gk_t += dt
-		if gk_t >= 3.0:
-			phase = "gameover"
+		if gk_sfx_stage == 0 and gk_t >= 0.72:
+			gk_sfx_stage = 1
+			shake = 8.0
+			AudioManager.play_sfx("dropkick" if gk_species in ["icke", "dune", "crystal"] else "tick", 1.25 if gk_species == "albino" else 0.72)
+		elif gk_sfx_stage == 1 and gk_t >= 1.25:
+			gk_sfx_stage = 2
+			shake = 10.0
+			AudioManager.play_sfx("hurt", 0.92)
+		elif gk_sfx_stage == 2 and gk_t >= 1.85:
+			gk_sfx_stage = 3
+			shake = 12.0
+			flash_a = 0.75
+			flash_col = GLORY_KILLS[gk_species]["col"]
+			AudioManager.play_sfx("shockwave" if gk_species in ["baron", "orange", "roza"] else "stomp", 0.85)
+		elif gk_sfx_stage == 3 and gk_t >= 2.26:
+			gk_sfx_stage = 4
+			AudioManager.play_sfx("text_blip", 1.25 if gk_species in ["leapy", "crystal", "chompy", "velvet"] else 0.82)
+		if gk_t >= 3.85:
+			phase = "gk_menu" if gk_from_menu else "gameover"
 		queue_redraw()
 		return
 
@@ -1035,15 +1071,17 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 		_trigger_glory_kill(src_id)
 
 
-func _trigger_glory_kill(sid: String) -> void:
+func _trigger_glory_kill(sid: String, from_menu: bool = false) -> void:
 	gk_species = sid if GLORY_KILLS.has(sid) else "baron"
+	gk_from_menu = from_menu
+	gk_sfx_stage = 0
 	phase = "glory_kill"
 	gk_t = 0.0
-	shake = 12.0
-	flash_a = 0.92
+	shake = 10.0
+	flash_a = 0.72
 	flash_col = GLORY_KILLS[gk_species]["col"]
 	projs.clear()
-	_spawn_particles(Vector2(W * 0.5, H * 0.5), 36, flash_col, 70.0, 260.0, 120.0, 0.65, 3.0)
+	_spawn_particles(Vector2(W * 0.5, H * 0.5), 32, flash_col, 70.0, 260.0, 120.0, 0.65, 3.0)
 	AudioManager.play_sfx("glory_kill", 1.0)
 
 
@@ -1309,31 +1347,517 @@ func _draw_cutscene(font: Font) -> void:
 	draw_string(font, Vector2(124, H - 70), d["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, d["col"])
 	var shown: String = String(d["txt"]).substr(0, int(dlg_chars))
 	draw_multiline_string(font, Vector2(124, H - 50), shown, HORIZONTAL_ALIGNMENT_LEFT, 384, 9, -1, Color.WHITE)
-	draw_string(font, Vector2(315, H - 20), "SPACE / клик — далее  •  ESC — в бой", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(0.75, 0.80, 0.92))
+	draw_string(font, Vector2(315, H - 20), "SPACE / клик — далее  •  ESC — выход", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(0.75, 0.80, 0.92))
 
 
 func _draw_glory_kill(font: Font) -> void:
 	var gkd: Dictionary = GLORY_KILLS[gk_species]
 	var col: Color = gkd["col"]
-	var p := clampf(gk_t / 3.0, 0.0, 1.0)
-	draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.01, 0.04))
+	var gt := gk_t
+	var fy := 228.0
+	var sc_a := 2.6
+	var sc_h := 2.4
+
+	# Dramatic arena backdrop + letterbox
+	draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.01, 0.05))
+	draw_circle(Vector2(W * 0.5, 146.0), 145.0 + sin(gt * 9.0) * 14.0, Color(col.r, col.g, col.b, 0.14))
+	draw_circle(Vector2(W * 0.5, 146.0), 86.0 + sin(gt * 14.0) * 10.0, Color(col.r, col.g, col.b, 0.16))
+	# Radial comic speed lines during active duel
+	if gt >= 0.55 and gt < 2.25:
+		for i in range(18):
+			var ang := float(i) / 18.0 * TAU + gt * 1.4
+			var r0 := 72.0 + sin(gt * 30.0 + float(i)) * 14.0
+			draw_line(Vector2(W * 0.5 + cos(ang) * r0, 146.0 + sin(ang) * r0), Vector2(W * 0.5 + cos(ang) * 320.0, 146.0 + sin(ang) * 200.0), Color(col.r, col.g, col.b, 0.28), 1.5)
+	# Floor stage
+	draw_rect(Rect2(0, fy, W, H - fy), Color(0.09, 0.05, 0.12))
+	draw_rect(Rect2(0, fy, W, 3), col)
 	draw_rect(Rect2(0, 0, W, 38), Color.BLACK)
 	draw_rect(Rect2(0, H - 56, W, 56), Color.BLACK)
 
-	# Draw our bespoke composite Glory Kill scene (hero + enemy together!)
-	var sc_tex: Texture2D = gk_scene_tex.get(gk_species, null)
-	if sc_tex != null:
-		var punch := lerpf(1.18, 1.0, minf(1.0, p * 4.0))
-		var dw := 346.0 * punch
-		var dh := 211.0 * punch
-		var jx := sin(gk_t * 48.0) * (5.0 * (1.0 - p))
-		var jy := cos(gk_t * 42.0) * (3.5 * (1.0 - p))
-		var dest := Rect2(W * 0.5 - dw * 0.5 + jx, H * 0.5 - 9.0 - dh * 0.5 + jy, dw, dh)
-		draw_rect(dest.grow(4.0), Color(col.r, col.g, col.b, 0.28 + 0.2 * sin(gk_t * 22.0)))
-		draw_texture_rect(sc_tex, dest, false)
+	# Climax brief comic poster flash (1.85s..2.22s) so BOTH animation + composite art shine!
+	if gt >= 1.85 and gt < 2.22:
+		var sc_tex: Texture2D = gk_scene_tex.get(gk_species, null)
+		if sc_tex != null:
+			var cp := clampf((gt - 1.85) / 0.37, 0.0, 1.0)
+			var punch := lerpf(1.22, 1.0, minf(1.0, cp * 2.5))
+			var dw := 346.0 * punch
+			var dh := 211.0 * punch
+			var jx := sin(gt * 60.0) * 5.0 * (1.0 - cp)
+			var jy := cos(gt * 52.0) * 3.5 * (1.0 - cp)
+			var dest := Rect2(W * 0.5 - dw * 0.5 + jx, H * 0.5 - 9.0 - dh * 0.5 + jy, dw, dh)
+			draw_rect(dest.grow(5.0), col)
+			draw_texture_rect(sc_tex, dest, false)
+		draw_string(font, Vector2(0, 26), "GLORY KILL  —  %s" % gkd["name"], HORIZONTAL_ALIGNMENT_CENTER, W, 13, col)
+		draw_string(font, Vector2(0, H - 28), "%s: \"%s\"" % [gk_species.to_upper(), gkd["line"]], HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color.WHITE)
+		return
+
+	# Base animated choreography state for Attacker & Hero
+	var ax := 175.0
+	var ay := fy - 42.0
+	var a_flip := false
+	var a_st := "alert"
+	var a_rot := 0.0
+	var a_mod := Color.WHITE
+
+	var hx := 380.0
+	var hy := fy - 38.0
+	var h_flip := true
+	var h_key := "idle_0"
+	var h_rot := 0.0
+	var h_mod := Color.WHITE
+	var h_vis := true
+	var react_icon := ""
+
+	var p_in := clampf(gt / 0.65, 0.0, 1.0)
+	var p_act := clampf((gt - 0.65) / 1.20, 0.0, 1.0)
+	var p_post := clampf((gt - 2.22) / 1.55, 0.0, 1.0)
+	var is_post := gt >= 2.22
+
+	if gk_species == "experiment":
+		if not is_post:
+			ax = lerpf(110.0, 272.0, minf(1.0, p_in * 1.4))
+			a_st = "move" if gt < 0.65 else "attack"
+			h_key = "crouch" if gt < 0.65 else "hurt"
+			if gt >= 0.65:
+				var shots := int((gt - 0.65) * 3.0)
+				hx = 335.0 + float(shots) * 18.0 + sin(gt * 60.0) * 4.0
+				if fmod(gt - 0.65, 0.33) < 0.14:
+					draw_circle(Vector2(ax + 34.0, ay - 6.0), 18.0, Color(1.0, 0.90, 0.45, 0.9))
+					draw_line(Vector2(ax + 30.0, ay - 6.0), Vector2(hx, ay - 6.0), Color(1.0, 0.96, 0.65), 4.0)
+				h_rot = minf(24.0, p_act * 28.0)
+		else:
+			# Shocked nervous recoil reaction!
+			ax = 250.0 - minf(1.0, p_post * 2.5) * 58.0
+			ay = fy - 42.0 - absf(sin(p_post * PI * 2.0)) * (18.0 if p_post < 0.5 else 0.0)
+			a_st = "alert" if p_post < 0.55 else "idle"
+			hx = 408.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 86.0
+			react_icon = "?! (пот)"
+
+	elif gk_species == "albino":
+		if not is_post:
+			ax = 128.0
+			a_st = "alert" if gt < 1.15 else "attack"
+			# Laser sight sweeps onto hero chest
+			var ly := lerpf(ay - 40.0, hy - 8.0, minf(1.0, gt / 0.95))
+			draw_line(Vector2(ax + 26.0, ay - 6.0), Vector2(W, ly), Color(1.0, 0.18, 0.22, 0.78), 1.5)
+			if gt >= 1.15:
+				draw_line(Vector2(ax + 24.0, ay - 6.0), Vector2(W, hy - 6.0), Color(1.0, 0.98, 0.88), 12.0 * (1.0 - p_act * 0.4))
+				draw_circle(Vector2(hx, hy - 6.0), 34.0 * sin(clampf((gt - 1.15) / 0.65, 0.0, 1.0) * PI), Color(1.0, 1.0, 0.9, 0.82))
+				hx = 380.0 + (gt - 1.15) * 145.0
+				h_key = "hurt"
+				h_rot = (gt - 1.15) * 85.0
+				h_mod = Color(1.8, 1.7, 1.4)
+			else:
+				h_key = "idle_0"
+		else:
+			# Calm stoic sniper stance with golden glint
+			ax = 148.0
+			a_st = "idle"
+			hx = 456.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			draw_line(Vector2(ax + 12.0, ay - 36.0), Vector2(ax + 12.0, ay - 68.0), Color(1.0, 0.96, 0.80, 0.45 + 0.35 * sin(gt * 8.0)), 2.0)
+			react_icon = "TARGET OFF"
+
+	elif gk_species == "orange":
+		if not is_post:
+			ax = lerpf(130.0, 224.0, minf(1.0, p_in * 1.5))
+			a_st = "attack" if gt >= 0.65 else "move"
+			if gt >= 0.65:
+				var mx := lerpf(ax + 34.0, 396.0, p_act)
+				draw_circle(Vector2(mx, hy - 14.0), 10.0, Color(1.0, 0.65, 0.22))
+				draw_circle(Vector2(mx - 12.0, hy + 8.0), 10.0, Color(1.0, 0.45, 0.12))
+				if p_act > 0.52:
+					draw_circle(Vector2(396.0, hy - 6.0), 42.0 * (p_act - 0.5) * 2.0, Color(1.0, 0.55, 0.14, 0.72))
+					h_key = "ko"
+					hy = fy - 38.0 - sin((p_act - 0.52) / 0.48 * PI) * 62.0
+					h_rot = (p_act - 0.52) * 180.0
+				else:
+					h_key = "hurt"
+					hx = 380.0 + sin(gt * 45.0) * 5.0
+		else:
+			# Celebratory heavy bounce!
+			ax = 216.0
+			ay = fy - 42.0 - absf(sin(p_post * PI * 4.0)) * 28.0
+			a_st = "alert" if int(p_post * 6.0) % 2 == 0 else "idle"
+			hx = 432.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 88.0
+			react_icon = "HA! BOOM!"
+
+	elif gk_species == "milky":
+		if not is_post:
+			ax = 152.0
+			a_st = "attack" if gt >= 0.7 else "alert"
+			var rr := maxf(24.0, 88.0 - p_in * 64.0)
+			draw_arc(Vector2(hx, hy), rr, 0.0, TAU, 24, Color(1.0, 0.24, 0.28, 0.88), 2.0)
+			draw_line(Vector2(hx - rr - 6.0, hy), Vector2(hx + rr + 6.0, hy), Color(1.0, 0.24, 0.28, 0.75), 1.5)
+			draw_line(Vector2(hx, hy - rr - 6.0), Vector2(hx, hy + rr + 6.0), Color(1.0, 0.24, 0.28, 0.75), 1.5)
+			if gt >= 0.7:
+				var bidx := int((gt - 0.7) / 0.32)
+				hx = 365.0 + float(mini(3, bidx)) * 18.0
+				h_key = "hurt" if bidx < 3 else "ko"
+				if fmod(gt - 0.7, 0.32) < 0.14:
+					draw_line(Vector2(ax + 26.0, ay - 6.0), Vector2(hx, hy - 6.0), Color(0.55, 0.96, 1.0), 4.0)
+		else:
+			# Crisp robotic scan + green checkmark
+			ax = 186.0
+			a_st = "idle"
+			hx = 420.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			var scan_x := lerpf(380.0, 460.0, 0.5 + 0.5 * sin(gt * 6.0))
+			draw_line(Vector2(scan_x, fy - 72.0), Vector2(scan_x, fy), Color(0.45, 1.0, 0.65, 0.55), 2.0)
+			react_icon = "[OK] 03"
+
+	elif gk_species == "leapy":
+		if not is_post:
+			# High arc dive-shot spotlight!
+			ax = lerpf(118.0, 290.0, p_in if gt < 0.65 else 1.0)
+			if gt < 0.65:
+				ay = fy - 42.0 - sin(p_in * PI) * 112.0
+				a_st = "move"
+			else:
+				ay = fy - 42.0 - (1.0 - p_act) * 112.0
+				a_st = "attack"
+				draw_line(Vector2(ax, ay), Vector2(hx, hy), Color(0.95, 0.98, 0.38, 0.85), 5.0)
+				draw_circle(Vector2(hx, hy), 26.0 * p_act, Color(1.0, 0.94, 0.35, 0.45))
+				h_key = "hurt" if p_act < 0.7 else "ko"
+				hy = fy - 38.0 + p_act * 14.0
+				h_rot = p_act * 82.0
+			# Spotlight cone from ceiling
+			draw_line(Vector2(ax - 24.0, 38.0), Vector2(ax - 50.0, fy), Color(1.0, 0.98, 0.5, 0.22), 18.0)
+		else:
+			# Ecstatic star jump pose + camera flashes!
+			ax = 230.0
+			ay = fy - 42.0 - absf(sin(p_post * PI * 5.0)) * 34.0
+			a_st = "alert"
+			hx = 398.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			if int(gt * 9.0) % 2 == 0:
+				draw_circle(Vector2(138.0, 96.0), 16.0, Color(1.0, 1.0, 0.9, 0.85))
+				draw_circle(Vector2(342.0, 84.0), 12.0, Color(1.0, 1.0, 0.9, 0.75))
+			react_icon = "*FLASH!*"
+
+	elif gk_species == "chompy":
+		# Crashing abyssal wave!
+		var wh := sin(minf(1.0, gt / 1.9) * PI) * 84.0
+		draw_rect(Rect2(0, fy - wh, W, wh), Color(0.24, 0.44, 0.92, 0.42))
+		if not is_post:
+			ax = lerpf(110.0, 345.0, minf(1.0, p_act * 1.4)) if gt >= 0.65 else 135.0
+			a_st = "attack" if gt >= 0.65 else "move"
+			if gt >= 0.85:
+				hx = ax + 24.0 + sin(gt * 52.0) * 8.0
+				hy = ay - 8.0 + cos(gt * 48.0) * 6.0
+				h_key = "hurt"
+				h_rot = sin(gt * 35.0) * 38.0
+				for bi in range(6):
+					draw_circle(Vector2(hx + sin(gt * 10.0 + float(bi)) * 30.0, hy - 18.0 + cos(gt * 8.0 + float(bi)) * 20.0), 5.0, Color(0.68, 0.90, 1.0, 0.75))
+		else:
+			ax = 210.0
+			ay = fy - 42.0 - absf(sin(p_post * PI * 6.0)) * 18.0
+			a_rot = sin(p_post * PI * 6.0) * 14.0
+			a_st = "idle"
+			hx = 420.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			react_icon = "<3 :D"
+
+	elif gk_species == "roza":
+		if not is_post:
+			ax = 165.0
+			ay = fy - 46.0 - sin(gt * 4.0) * 8.0
+			a_st = "attack" if gt >= 0.6 else "alert"
+			if gt >= 0.6:
+				var ice_h := minf(84.0, p_act * 120.0)
+				draw_rect(Rect2(hx - 34.0, fy - ice_h, 68.0, ice_h), Color(0.55, 0.92, 1.0, 0.52))
+				draw_rect(Rect2(hx - 34.0, fy - ice_h, 68.0, ice_h), Color(0.88, 1.0, 1.0, 0.92), false, 2.5)
+				draw_line(Vector2(ax + 24.0, ay), Vector2(hx - 34.0, fy - ice_h * 0.5), Color(0.75, 0.98, 1.0, 0.72), 4.0)
+				h_key = "ko" if p_act > 0.35 else "hurt"
+				h_mod = Color(0.65, 0.94, 1.25)
+		else:
+			# Coldly turns her back + drifting snow
+			ax = 152.0
+			a_flip = true
+			a_st = "idle"
+			hx = 398.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			h_mod = Color(0.62, 0.92, 1.2)
+			for si in range(14):
+				var sx_f := fmod(float(si) * 43.0 + gt * 18.0, W)
+				var sy_f := fmod(float(si) * 29.0 + gt * 34.0, fy)
+				draw_rect(Rect2(sx_f, sy_f, 3, 3), Color(0.85, 0.98, 1.0, 0.8))
+			react_icon = "*Брр...*"
+
+	elif gk_species == "voyager":
+		if not is_post:
+			var tele := int(maxf(0.0, gt - 0.6) / 0.36)
+			if gt < 0.6:
+				ax = 160.0
+				a_mod = Color(1.0, 1.0, 1.0, 1.0 - p_in * 0.6)
+				a_st = "alert"
+			else:
+				if tele % 3 == 0:
+					ax = hx - 66.0
+					ay = fy - 42.0
+					a_flip = false
+				elif tele % 3 == 1:
+					ax = hx + 66.0
+					ay = fy - 42.0
+					a_flip = true
+				else:
+					ax = hx
+					ay = fy - 118.0
+					a_flip = false
+				a_st = "attack"
+				# 3 rapid magenta claw slashes across Hero!
+				for sl in range(mini(3, tele + 1)):
+					var y0 := fy - 76.0 + float(sl) * 22.0
+					draw_line(Vector2(hx - 62.0, y0), Vector2(hx + 62.0, y0 + 18.0), Color(0.88, 0.34, 0.78, 0.92), 4.0)
+					draw_line(Vector2(hx - 56.0, y0), Vector2(hx + 56.0, y0 + 18.0), Color.WHITE, 1.5)
+				h_key = "hurt" if tele < 2 else "ko"
+				hx = 380.0 + sin(gt * 58.0) * 7.0
+		else:
+			# Translucent hovering shadow watching prey
+			ax = 340.0
+			ay = fy - 96.0 - sin(gt * 3.5) * 8.0
+			a_mod = Color(1.0, 0.75, 1.0, 0.56 + 0.25 * sin(gt * 5.0))
+			a_st = "idle"
+			hx = 388.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			react_icon = "..."
+
+	elif gk_species == "baron":
+		if not is_post:
+			ax = 128.0
+			a_st = "attack" if gt >= 0.7 else "alert"
+			if gt >= 0.7:
+				for deg in [-28, -14, 0, 14, 28]:
+					var rad := deg_to_rad(float(deg))
+					var len_b := minf(420.0, p_act * 640.0)
+					draw_line(Vector2(ax + 30.0, ay - 8.0), Vector2(ax + 30.0 + cos(rad) * len_b, ay - 8.0 + sin(rad) * len_b), Color(1.0, 0.78, 0.24, 0.85), 5.0)
+					draw_line(Vector2(ax + 30.0, ay - 8.0), Vector2(ax + 30.0 + cos(rad) * len_b, ay - 8.0 + sin(rad) * len_b), Color(1.0, 0.26, 0.22), 2.0)
+				hx = minf(528.0, 340.0 + p_act * 280.0)
+				h_key = "hurt"
+				h_rot = p_act * 65.0
+				if hx >= 522.0:
+					draw_circle(Vector2(538.0, hy), 26.0, Color(1.0, 0.65, 0.35, 0.62))
+		else:
+			# Solemn dignified honor bow + rising golden embers!
+			ax = 178.0
+			a_st = "idle"
+			a_rot = 12.0 * sin(minf(1.0, p_post * 2.0) * PI * 0.5)
+			hx = 502.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			for ei in range(8):
+				var ex := 140.0 + float(ei) * 42.0
+				var ey := fmod(fy - gt * 38.0 - float(ei) * 19.0, fy)
+				if ey < 38.0:
+					ey += fy - 38.0
+				draw_rect(Rect2(ex, ey, 3, 3), Color(1.0, 0.84, 0.28, 0.78))
+			react_icon = "ЧЕСТЬ."
+
+	elif gk_species == "chik":
+		if not is_post:
+			if gt < 0.65:
+				ax = lerpf(110.0, 200.0, p_in)
+				ay = lerpf(fy - 42.0, 72.0, p_in)
+				a_st = "move"
+			else:
+				ax = lerpf(200.0, 468.0, p_act)
+				ay = lerpf(72.0, fy - 42.0, p_act)
+				a_st = "attack"
+				draw_line(Vector2(180.0, 62.0), Vector2(ax, ay), Color(0.95, 0.38, 0.74, 0.9), 7.0)
+				if p_act > 0.42:
+					h_key = "hurt" if p_act < 0.75 else "ko"
+					hy = fy - 38.0 - sin((p_act - 0.42) / 0.58 * PI) * 48.0
+					h_rot = (p_act - 0.42) * 145.0
+		else:
+			# Casual shrug / incident at work!
+			ax = 456.0
+			a_flip = true
+			a_st = "idle"
+			hx = 350.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			react_icon = "! УПС"
+
+	elif gk_species == "crystal":
+		if not is_post:
+			ax = 165.0
+			a_st = "attack" if gt >= 0.6 else "alert"
+			if gt >= 0.6:
+				var q := p_act
+				if q < 0.35:
+					# Tongue extends and grabs hero!
+					var tx := lerpf(ax + 24.0, 380.0, q / 0.35)
+					draw_line(Vector2(ax + 22.0, ay - 6.0), Vector2(tx, hy - 6.0), Color(1.0, 0.44, 0.76), 7.0)
+					h_key = "hurt"
+				elif q < 0.72:
+					# Physically yank & swing hero overhead in suplex arc!
+					var arc := (q - 0.35) / 0.37
+					hx = lerpf(380.0, 315.0, arc)
+					hy = fy - 38.0 - sin(arc * PI) * 116.0
+					h_rot = arc * -175.0
+					h_key = "hurt"
+					draw_line(Vector2(ax + 22.0, ay - 6.0), Vector2(hx, hy), Color(1.0, 0.44, 0.76), 6.0)
+				else:
+					# SLAM into floor with green shock ring!
+					hx = 320.0
+					hy = fy - 24.0
+					h_key = "ko"
+					h_rot = 90.0
+					draw_arc(Vector2(320.0, fy - 4.0), (q - 0.72) * 260.0, 0.0, TAU, 28, Color(0.40, 1.0, 0.55, 0.9), 4.0)
+		else:
+			# Goofy happy bounce!
+			ax = 180.0
+			ay = fy - 42.0 - absf(sin(p_post * PI * 6.0)) * 22.0
+			a_st = "alert" if int(p_post * 8.0) % 2 == 0 else "idle"
+			hx = 335.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			react_icon = ":33"
+
+	elif gk_species == "velvet":
+		if not is_post:
+			ax = 160.0
+			a_st = "attack" if gt >= 0.6 else "alert"
+			if gt >= 0.6:
+				for wi in range(6):
+					var wy := 54.0 + float(wi) * 32.0
+					draw_line(Vector2(ax + 22.0, ay - 6.0), Vector2(hx, wy), Color(0.95, 0.97, 1.0, 0.65), 1.5)
+				# Cocoon wraps hero & hoists him up to ceiling!
+				hy = lerpf(fy - 38.0, 116.0, maxf(0.0, p_act - 0.25) / 0.75)
+				draw_line(Vector2(hx, 38.0), Vector2(hx, hy - 22.0), Color(0.96, 0.98, 1.0, 0.85), 2.0)
+				if p_act > 0.25:
+					draw_circle(Vector2(hx, hy), 32.0 * minf(1.0, (p_act - 0.25) * 2.5), Color(0.94, 0.96, 1.0, 0.84))
+					h_key = "ko"
+				else:
+					h_key = "hurt"
+		else:
+			# Smug dangle + heart sparks
+			ax = 205.0
+			ay = fy - 46.0 - sin(gt * 3.8) * 10.0
+			a_st = "idle"
+			hy = 116.0 + sin(gt * 4.5) * 5.0
+			draw_line(Vector2(hx, 38.0), Vector2(hx, hy - 28.0), Color(0.96, 0.98, 1.0, 0.88), 2.0)
+			draw_circle(Vector2(hx, hy), 30.0, Color(0.94, 0.96, 1.0, 0.88))
+			h_key = "ko"
+			react_icon = "~♡~"
+
+	elif gk_species == "icke":
+		if not is_post:
+			var combo_step := int(p_act * 3.0)
+			ax = lerpf(135.0, 326.0, minf(1.0, p_in * 1.6)) + sin(gt * 44.0) * 6.0
+			a_st = "attack" if gt >= 0.6 else "move"
+			if gt >= 0.6:
+				hy = fy - 38.0 - (48.0 if combo_step == 1 else (16.0 if combo_step == 0 else 0.0))
+				h_key = "hurt" if combo_step < 2 else "ko"
+				h_rot = sin(gt * 50.0) * 28.0 + (75.0 if combo_step >= 2 else 0.0)
+				draw_circle(Vector2(ax + 34.0, hy), 22.0, Color(1.0, 0.34, 0.28, 0.68))
+		else:
+			# Aggressive rage flexing!
+			ax = 290.0
+			ay = fy - 42.0 - absf(sin(p_post * PI * 7.0)) * 14.0
+			a_st = "attack" if int(gt * 6.0) % 2 == 0 else "alert"
+			a_mod = Color(1.35, 0.72, 0.72)
+			draw_circle(Vector2(ax, ay), 46.0 + sin(gt * 18.0) * 8.0, Color(1.0, 0.25, 0.22, 0.24))
+			hx = 434.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			react_icon = "ХА! СЛАБАК!"
+
+	elif gk_species == "shelly":
+		if not is_post:
+			ax = 148.0
+			a_st = "attack" if gt >= 0.6 else "alert"
+			if gt >= 0.6:
+				var puddle_r := minf(68.0, p_act * 110.0)
+				draw_rect(Rect2(hx - puddle_r, fy - 12.0, puddle_r * 2.0, 14.0), Color(0.74, 1.0, 0.0, 0.78))
+				for ai in range(7):
+					var bx := hx + sin(gt * 9.0 + float(ai)) * 36.0
+					var by := fy - fmod(gt * 62.0 + float(ai) * 16.0, 74.0)
+					draw_circle(Vector2(bx, by), 4.5, Color(0.74, 1.0, 0.0, 0.76))
+				# Hero visibly shakes & melts down into acid pool!
+				hx = 380.0 + sin(gt * 54.0) * 4.0
+				hy = fy - 38.0 + p_act * 34.0
+				h_mod = Color(0.68, 1.25, 0.35, maxf(0.18, 1.0 - p_act * 0.78))
+				h_key = "hurt" if p_act < 0.6 else "ko"
+		else:
+			# Eerie insect jitter clicks!
+			ax = 166.0 + sin(gt * 32.0) * 5.0
+			a_st = "alert" if int(gt * 10.0) % 2 == 0 else "idle"
+			draw_rect(Rect2(hx - 68.0, fy - 10.0, 136.0, 12.0), Color(0.74, 1.0, 0.0, 0.65))
+			h_vis = false
+			react_icon = "*КРРК*"
+
+	else: # dune
+		if not is_post:
+			if gt < 0.65:
+				ax = 112.0
+				ay = fy - 36.0
+				a_st = "alert"
+				draw_circle(Vector2(ax + 12.0, ay - 14.0), 4.0, Color(1.0, 0.16, 0.2))
+			else:
+				ax = lerpf(112.0, 342.0, minf(1.0, p_act * 1.4))
+				ay = fy - 42.0 - sin(minf(1.0, p_act * 1.4) * PI) * 86.0
+				a_st = "attack"
+				if p_act > 0.45:
+					for cl in range(3):
+						draw_line(Vector2(hx - 36.0, fy - 76.0 + float(cl) * 18.0), Vector2(hx + 44.0, fy - 52.0 + float(cl) * 18.0), Color(0.95, 0.25, 0.32, 0.9), 3.5)
+					h_key = "ko"
+					h_rot = 84.0
+					hy = fy - 24.0
+				else:
+					h_key = "hurt"
+		else:
+			# Predatory prowling crouch bobbing slowly
+			ax = 310.0 + sin(gt * 2.8) * 18.0
+			ay = fy - 38.0 + absf(sin(gt * 5.6)) * 4.0
+			a_st = "move"
+			hx = 412.0
+			hy = fy - 24.0
+			h_key = "ko"
+			h_rot = 90.0
+			react_icon = "ГРРРХ..."
+
+	# Draw Hero & Attacker sprites cleanly rotated + flipped preserving 2x viewport scale!
+	if h_vis and hero_tex.has(h_key):
+		_draw_spr_rot(hero_tex[h_key], Vector2(hx, hy), h_flip, sc_h, h_rot, h_mod)
+	var a_dict: Dictionary = gs_tex.get(gk_species, {})
+	var a_tex: Texture2D = a_dict.get(a_st, a_dict.get("idle", null))
+	if a_tex != null:
+		_draw_spr_rot(a_tex, Vector2(ax, ay), a_flip, sc_a, a_rot, a_mod)
+
+	# Post-kill enemy reaction badge bubble!
+	if is_post and react_icon != "":
+		var bx := clampf(ax - 36.0, 12.0, W - 94.0)
+		var by := maxf(46.0, ay - 76.0)
+		draw_rect(Rect2(bx, by, 84.0, 20.0), Color(0.06, 0.04, 0.12, 0.92))
+		draw_rect(Rect2(bx, by, 84.0, 20.0), col, false, 1.5)
+		draw_string(font, Vector2(bx, by + 13.0), react_icon, HORIZONTAL_ALIGNMENT_CENTER, 84, 8, col)
 
 	draw_string(font, Vector2(0, 26), "GLORY KILL  —  %s" % gkd["name"], HORIZONTAL_ALIGNMENT_CENTER, W, 13, col)
-	draw_string(font, Vector2(0, H - 28), "%s: \"%s\"" % [gk_species.to_upper(), gkd["line"]], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color.WHITE)
+	draw_string(font, Vector2(0, H - 30), "%s: \"%s\"" % [gk_species.to_upper(), gkd["line"]], HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color.WHITE)
+	draw_string(font, Vector2(0, H - 12), "ESC / SPACE / клик — пропустить", HORIZONTAL_ALIGNMENT_CENTER, W, 7, Color(0.75, 0.80, 0.92))
 
 
 func _draw_win(font: Font) -> void:
@@ -1372,6 +1896,14 @@ func _draw_gk_menu(font: Font) -> void:
 			draw_texture_rect(sc, Rect2(r.position.x + 3, r.position.y + 3, 80, 34), false)
 		draw_string(font, r.position + Vector2(3, 45), sid.to_upper().substr(0, 10), HORIZONTAL_ALIGNMENT_CENTER, 80, 7, GLORY_KILLS[sid]["col"])
 	draw_string(font, Vector2(0, H - 54), "Стрелки/клик — выбор  •  ENTER — смотреть сцену глорикилла  •  ESC — назад", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(0.85, 0.90, 1.0))
+
+
+func _draw_spr_rot(tex: Texture2D, pos: Vector2, flip_x: bool, sc: float, rot_deg: float, mod: Color) -> void:
+	var sz := tex.get_size() * sc
+	var sx_s := -_view_scale if flip_x else _view_scale
+	draw_set_transform(_cur_off + pos * _view_scale, deg_to_rad(rot_deg), Vector2(sx_s, _view_scale))
+	draw_texture_rect(tex, Rect2(-sz.x * 0.5, -sz.y * 0.5, sz.x, sz.y), false, mod)
+	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
 
 func _draw_spr(tex: Texture2D, pos: Vector2, flip_x: bool, sc: float, mod: Color) -> void:
