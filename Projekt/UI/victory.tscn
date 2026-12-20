@@ -1,0 +1,117 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://UI/victory.gd" id="1_vic"]
+[ext_resource type="Texture2D" path="res://Bacground/jyngli.png" id="2_bg"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/goal_orange.png" id="3_og"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vic"]
+bg_color = Color(0.08, 0.11, 0.18, 0.88)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.8, 0.24, 0.96)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 32.0
+content_margin_top = 26.0
+content_margin_right = 32.0
+content_margin_bottom = 26.0
+
+[node name="Victory" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_vic")
+
+[node name="Backdrop" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.04, 0.12, 0.48)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(480, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_vic")
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.3, 1)
+theme_override_font_sizes/font_size = 36
+text = "ПОБЕДА!"
+horizontal_alignment = 1
+
+[node name="Orange" type="TextureRect" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(88, 88)
+layout_mode = 2
+pivot_offset = Vector2(44, 44)
+size_flags_horizontal = 4
+texture = ExtResource("3_og")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Summary" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Вы прошли все уровни!"
+horizontal_alignment = 1
+
+[node name="BtnVideo" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "СМОТРЕТЬ WELL DONE"
+
+[node name="BtnEnding" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "СМОТРЕТЬ КОНЦОВКУ"
+
+[node name="BtnReplay" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "ИГРАТЬ СНАЧАЛА"
+
+[node name="BtnMenu" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "ГЛАВНОЕ МЕНЮ"
+
+[connection signal="pressed" from="Center/Panel/VBox/BtnVideo" to="." method="_on_video_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnEnding" to="." method="_on_ending_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnReplay" to="." method="_on_replay_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnMenu" to="." method="_on_menu_pressed"]

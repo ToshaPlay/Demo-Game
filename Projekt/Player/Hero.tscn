@@ -1,67 +1,313 @@
-[gd_scene load_steps=5 format=3 uid="uid://o7kxeihtb4be"]
+[gd_scene load_steps=47 format=3]
 
-[ext_resource type="Script" path="res://Player/Hero.gd" id="1_3u2w7"]
-[ext_resource type="Texture2D" uid="uid://r6suv1pk3tka" path="res://Player/Life_icon.png" id="1_t5x31"]
+[ext_resource type="Script" path="res://Player/Hero.gd" id="1_hero"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_idle_0.png" id="2_i0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_idle_1.png" id="3_i1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_idle_2.png" id="4_i2"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_idle_3.png" id="5_i3"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_run_0.png" id="6_r0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_run_1.png" id="7_r1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_run_2.png" id="8_r2"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_run_3.png" id="9_r3"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_run_4.png" id="10_r4"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_run_5.png" id="11_r5"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_jump_0.png" id="12_j0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_jump_1.png" id="13_j1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_double_jump_0.png" id="14_dj0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_double_jump_1.png" id="15_dj1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_double_jump_2.png" id="16_dj2"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_double_jump_3.png" id="17_dj3"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_fall_0.png" id="18_f0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_fall_1.png" id="19_f1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_land.png" id="20_lnd"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_skid.png" id="21_skd"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_crouch.png" id="22_crc"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_dash_0.png" id="23_ds0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_dash_1.png" id="24_ds1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_hurt.png" id="25_hrt"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_grabbed.png" id="26_grb"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_victory_0.png" id="27_v0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_victory_1.png" id="28_v1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_ko.png" id="29_ko"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_idle_0.png" id="30_pi0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_idle_1.png" id="31_pi1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_idle_2.png" id="32_pi2"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_idle_3.png" id="33_pi3"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_run_0.png" id="34_pr0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_run_1.png" id="35_pr1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_run_2.png" id="36_pr2"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_panic_run_3.png" id="37_pr3"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_dropkick_0.png" id="38_dk0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_dropkick_1.png" id="39_dk1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_dropkick_back.png" id="40_dkb"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_taunt_0.png" id="41_t0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_taunt_1.png" id="42_t1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_taunt_2.png" id="43_t2"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_taunt_panic.png" id="44_tp"]
 
-[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_jwigt"]
-radius = 9.0
-height = 26.0
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_hero"]
+radius = 6.5
+height = 24.0
 
-[sub_resource type="SpriteFrames" id="SpriteFrames_iyd3r"]
+[sub_resource type="SpriteFrames" id="SpriteFrames_hero"]
 animations = [{
 "frames": [{
 "duration": 1.0,
-"texture": ExtResource("1_t5x31")
+"texture": ExtResource("22_crc")
 }],
-"loop": false,
-"name": &"Fall",
+"loop": true,
+"name": &"crouch",
 "speed": 5.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": ExtResource("1_t5x31")
+"texture": ExtResource("23_ds0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("24_ds1")
+}],
+"loop": true,
+"name": &"dash",
+"speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("14_dj0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("15_dj1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_dj2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_dj3")
+}],
+"loop": true,
+"name": &"double_jump",
+"speed": 18.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("38_dk0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("39_dk1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("39_dk1")
 }],
 "loop": false,
-"name": &"Idle",
+"name": &"dropkick",
+"speed": 14.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("40_dkb")
+}],
+"loop": true,
+"name": &"dropkick_back",
+"speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("18_f0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("19_f1")
+}],
+"loop": true,
+"name": &"fall",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("26_grb")
+}],
+"loop": true,
+"name": &"grabbed",
 "speed": 5.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": ExtResource("1_t5x31")
+"texture": ExtResource("25_hrt")
 }],
-"loop": false,
-"name": &"Jump",
+"loop": true,
+"name": &"hurt",
 "speed": 5.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": ExtResource("1_t5x31")
+"texture": ExtResource("2_i0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_i1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_i2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_i3")
+}],
+"loop": true,
+"name": &"idle",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("12_j0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_j1")
 }],
 "loop": false,
+"name": &"jump",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("29_ko")
+}],
+"loop": true,
+"name": &"ko",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("20_lnd")
+}],
+"loop": false,
+"name": &"land",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("30_pi0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("31_pi1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("32_pi2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("33_pi3")
+}],
+"loop": true,
+"name": &"panic_idle",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("34_pr0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("35_pr1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("36_pr2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("37_pr3")
+}],
+"loop": true,
+"name": &"panic_run",
+"speed": 15.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_r0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_r1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_r2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_r3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_r4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_r5")
+}],
+"loop": true,
 "name": &"run",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("21_skd")
+}],
+"loop": false,
+"name": &"skid",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("27_v0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("28_v1")
+}],
+"loop": true,
+"name": &"victory",
+"speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("41_t0")
+}],
+"loop": true,
+"name": &"taunt_0",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("42_t1")
+}],
+"loop": true,
+"name": &"taunt_1",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("43_t2")
+}],
+"loop": true,
+"name": &"taunt_2",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("44_tp")
+}],
+"loop": true,
+"name": &"taunt_panic",
 "speed": 5.0
 }]
 
-[node name="CharacterBody2D" type="CharacterBody2D"]
-script = ExtResource("1_3u2w7")
+[node name="Hero" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 1
+floor_snap_length = 4.0
+script = ExtResource("1_hero")
 
-[node name="Box_Playr" type="CollisionShape2D" parent="."]
-position = Vector2(9, 13)
-shape = SubResource("CapsuleShape2D_jwigt")
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CapsuleShape2D_hero")
 
-[node name="Plaer_move" type="AnimatedSprite2D" parent="."]
-position = Vector2(9, 13)
-scale = Vector2(0.101563, 0.0808594)
-sprite_frames = SubResource("SpriteFrames_iyd3r")
-animation = &"Idle"
-autoplay = "Idle"
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+position = Vector2(0, -5)
+sprite_frames = SubResource("SpriteFrames_hero")
+animation = &"idle"
+autoplay = "idle"
 
 [node name="Camera2D" type="Camera2D" parent="."]
 zoom = Vector2(2, 2)
-process_callback = 0
-limit_left = 0
-limit_top = -1000000
-limit_right = 1270
-limit_bottom = 670
 position_smoothing_enabled = true
+position_smoothing_speed = 7.0
 drag_horizontal_enabled = true
+drag_left_margin = 0.08
+drag_right_margin = 0.08

@@ -1,0 +1,107 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://Mobs/boss.gd" id="1_boss"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_idle.png" id="2_i"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_run_0.png" id="3_r0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_run_1.png" id="4_r1"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_run_2.png" id="5_r2"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_run_3.png" id="6_r3"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_windup.png" id="7_w"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_charge.png" id="8_c"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/boss_dead.png" id="9_d"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_boss"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("8_c")
+}],
+"loop": true,
+"name": &"charge",
+"speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("9_d")
+}],
+"loop": false,
+"name": &"dead",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_i")
+}],
+"loop": true,
+"name": &"idle",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("3_r0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_r1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_r2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6_r3")
+}],
+"loop": true,
+"name": &"run",
+"speed": 9.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("7_w")
+}],
+"loop": true,
+"name": &"windup",
+"speed": 6.0
+}]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_boss"]
+radius = 12.0
+height = 38.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bhit"]
+size = Vector2(28, 26)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bstomp"]
+size = Vector2(30, 12)
+
+[node name="BossKnight" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_boss")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+position = Vector2(0, -3)
+scale = Vector2(1.25, 1.25)
+sprite_frames = SubResource("SpriteFrames_boss")
+animation = &"idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, 1)
+shape = SubResource("CapsuleShape2D_boss")
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2(0, 5)
+shape = SubResource("RectangleShape2D_bhit")
+
+[node name="StompBox" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StompBox"]
+position = Vector2(0, -16)
+shape = SubResource("RectangleShape2D_bstomp")
+
+[connection signal="body_entered" from="Hitbox" to="." method="_on_hitbox_body_entered"]
+[connection signal="body_entered" from="StompBox" to="." method="_on_stomp_box_body_entered"]

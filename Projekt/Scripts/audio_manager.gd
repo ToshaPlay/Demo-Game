@@ -1,0 +1,142 @@
+extends Node
+
+var sfx_streams: Dictionary = {}
+var bgm_streams: Dictionary = {}
+var sfx_players: Array[AudioStreamPlayer] = []
+var bgm_player: AudioStreamPlayer
+var bgm_tween: Tween
+var muted: bool = false
+var current_bgm: String = ""
+
+const BGM_VOLUME_DB := {
+	"exe_chase": -20.5,     # MP3s are ~10 dB hotter than synthesized WAVs; leveled smoothly (~70% target)
+	"exe_choke": -20.5,
+	"exe_last_life": -21.0,
+}
+const DEFAULT_BGM_DB := -12.6 # ~70% linear amplitude of previous -9.5 dB
+
+const SFX_NAMES := [
+	"jump", "double_jump", "coin", "stomp", "hurt", "spring",
+	"checkpoint", "key", "unlock", "crumble", "click",
+	"boss_hit", "boss_defeat", "level_clear", "game_over", "victory",
+	"powerup", "shield_break", "one_up", "tick", "lamp_off",
+	"continue_yes", "death_fall", "death_spikes", "death_enemy", "life_lost",
+	"text_blip", "lightning", "boss_laugh", "intro_sting",
+	"exe_teleport", "exe_deflect", "exe_hit", "exe_static", "dropkick", "orange_drop", "taunt",
+	"parry", "shockwave", "glory_kill",
+]
+
+const SFX_MP3_NAMES := ["exe_laugh"]
+const SFX_DEFAULT_DB := {
+	"exe_laugh": -12.5, # User-supplied Sonic.exe Remake laugh — kept noticeably quieter
+}
+
+const BGM_LOOP_OFFSETS := {
+	"exe_last_life": 25.0,
+}
+
+const BGM_NAMES := [
+	"menu", "main", "intro", "level1", "level2", "level3", "level4",
+	"boss", "boss_fail", "continue", "gameover", "ending_good", "ending_true",
+	"exe_boss", "exe_fail", "exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss",
+]
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for sfx_id in SFX_NAMES:
+		var path := "res://Assets/Audio/%s.wav" % sfx_id
+		if ResourceLoader.exists(path):
+			sfx_streams[sfx_id] = load(path)
+	for sfx_id in SFX_MP3_NAMES:
+		var mpath := "res://Assets/Audio/%s.mp3" % sfx_id
+		if ResourceLoader.exists(mpath):
+			var st: Resource = load(mpath)
+			if st is AudioStreamMP3:
+				st.loop = false
+			sfx_streams[sfx_id] = st
+	for bname in BGM_NAMES:
+		var bpath_mp3 := "res://Assets/Audio/bgm_%s.mp3" % bname
+		var bpath_wav := "res://Assets/Audio/bgm_%s.wav" % bname
+		var bpath := bpath_mp3 if ResourceLoader.exists(bpath_mp3) else bpath_wav
+		if ResourceLoader.exists(bpath):
+			var stream: Resource = load(bpath)
+			if stream is AudioStreamWAV:
+				stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				stream.loop_begin = 0
+				stream.loop_end = int(stream.get_length() * stream.mix_rate)
+			elif stream is AudioStreamMP3:
+				stream.loop = true
+				if BGM_LOOP_OFFSETS.has(bname):
+					stream.loop_offset = float(BGM_LOOP_OFFSETS[bname])
+			bgm_streams[bname] = stream
+	for i in range(8):
+		var p := AudioStreamPlayer.new()
+		p.bus = "Master"
+		add_child(p)
+		sfx_players.append(p)
+	bgm_player = AudioStreamPlayer.new()
+	bgm_player.volume_db = -9.5
+	add_child(bgm_player)
+
+
+func play_sfx(sfx_name: String, pitch: float = 1.0, volume_db: float = 999.0) -> void:
+	if muted or not sfx_streams.has(sfx_name):
+		return
+	var target_db: float = volume_db if volume_db < 900.0 else float(SFX_DEFAULT_DB.get(sfx_name, -4.0))
+	for p in sfx_players:
+		if not p.playing:
+			p.stream = sfx_streams[sfx_name]
+			p.pitch_scale = pitch
+			p.volume_db = target_db
+			p.play()
+			return
+	var fallback: AudioStreamPlayer = sfx_players[0]
+	fallback.stream = sfx_streams[sfx_name]
+	fallback.pitch_scale = pitch
+	fallback.volume_db = target_db
+	fallback.play()
+
+
+func _start_bgm_with_fade(bgm_name: String, offset: float) -> void:
+	if bgm_tween and bgm_tween.is_valid():
+		bgm_tween.kill()
+	var target_db := float(BGM_VOLUME_DB.get(bgm_name, DEFAULT_BGM_DB))
+	var fade_dur := 0.16 if bgm_name == "exe_last_life" else 0.72
+	bgm_player.stream = bgm_streams[bgm_name]
+	bgm_player.volume_db = target_db - (14.0 if bgm_name == "exe_last_life" else 24.0)
+	bgm_player.play(offset)
+	bgm_tween = create_tween()
+	bgm_tween.tween_property(bgm_player, "volume_db", target_db, fade_dur)
+
+
+func play_bgm(bgm_name: String, start_offset: float = -1.0) -> void:
+	if current_bgm == bgm_name and bgm_player.playing:
+		return
+	current_bgm = bgm_name
+	if muted or not bgm_streams.has(bgm_name):
+		if bgm_tween and bgm_tween.is_valid():
+			bgm_tween.kill()
+		bgm_player.stop()
+		return
+	var off := start_offset if start_offset >= 0.0 else float(BGM_LOOP_OFFSETS.get(bgm_name, 0.0))
+	_start_bgm_with_fade(bgm_name, off)
+
+
+func stop_bgm() -> void:
+	current_bgm = ""
+	if bgm_tween and bgm_tween.is_valid():
+		bgm_tween.kill()
+	bgm_player.stop()
+
+
+func toggle_mute() -> bool:
+	muted = not muted
+	if muted:
+		if bgm_tween and bgm_tween.is_valid():
+			bgm_tween.kill()
+		bgm_player.stop()
+	elif current_bgm != "" and bgm_streams.has(current_bgm):
+		var off := float(BGM_LOOP_OFFSETS.get(current_bgm, 0.0))
+		_start_bgm_with_fade(current_bgm, off)
+	return muted

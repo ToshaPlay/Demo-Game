@@ -1,6 +1,10 @@
 extends Area2D
-@onready var videoPlayer = $VideoStreamPlayer
 
-func _on_body_entered(body):
-	if body.name == "Hero":
-		videoPlayer.play()
+var triggered: bool = false
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if triggered or not body.is_in_group("player"):
+		return
+	triggered = true
+	GameManager.complete_level()

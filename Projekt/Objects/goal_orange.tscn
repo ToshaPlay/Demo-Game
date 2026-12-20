@@ -1,0 +1,25 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://Objects/goal_orange.gd" id="1_goal"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/goal_orange.png" id="2_og"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/portal_glow.png" id="3_gl"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_goal"]
+radius = 20.0
+
+[node name="GoalOrange" type="Area2D"]
+collision_layer = 8
+collision_mask = 2
+script = ExtResource("1_goal")
+
+[node name="Glow" type="Sprite2D" parent="."]
+scale = Vector2(1.45, 1.45)
+texture = ExtResource("3_gl")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_og")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_goal")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

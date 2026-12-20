@@ -1,0 +1,132 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://UI/sprite_test.gd" id="1_st"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0.08, 0.11, 0.18, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.36, 0.78, 1, 0.7)
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+
+[node name="SpriteTest" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_st")
+
+[node name="Bg" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.08, 0.14, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Top" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BtnPrevCat" type="Button" parent="Margin/VBox/Top"]
+layout_mode = 2
+text = "◀ ГРУППА"
+
+[node name="CatLabel" type="Label" parent="Margin/VBox/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.75, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "ТЕСТ СПРАЙТОВ"
+horizontal_alignment = 1
+
+[node name="BtnNextCat" type="Button" parent="Margin/VBox/Top"]
+layout_mode = 2
+text = "ГРУППА ▶"
+
+[node name="BtnBack" type="Button" parent="Margin/VBox/Top"]
+layout_mode = 2
+text = "DEV ROOM"
+
+[node name="Stage" type="PanelContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
+
+[node name="Preview" type="TextureRect" parent="Margin/VBox/Stage"]
+texture_filter = 1
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Info" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.45, 1)
+theme_override_font_sizes/font_size = 15
+text = "frame"
+horizontal_alignment = 1
+
+[node name="Controls" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 10
+
+[node name="BtnPrevClip" type="Button" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "◀ КЛИП"
+
+[node name="BtnPrevFrame" type="Button" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "⏮ КАДР"
+
+[node name="BtnPlay" type="Button" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "ПАУЗА"
+
+[node name="BtnNextFrame" type="Button" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "КАДР ⏭"
+
+[node name="BtnNextClip" type="Button" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "КЛИП ▶"
+
+[node name="BtnZoom" type="Button" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "МАСШТАБ"
+
+[connection signal="pressed" from="Margin/VBox/Top/BtnPrevCat" to="." method="_on_prev_cat"]
+[connection signal="pressed" from="Margin/VBox/Top/BtnNextCat" to="." method="_on_next_cat"]
+[connection signal="pressed" from="Margin/VBox/Top/BtnBack" to="." method="_on_back"]
+[connection signal="pressed" from="Margin/VBox/Controls/BtnPrevClip" to="." method="_on_prev_clip"]
+[connection signal="pressed" from="Margin/VBox/Controls/BtnPrevFrame" to="." method="_on_prev_frame"]
+[connection signal="pressed" from="Margin/VBox/Controls/BtnPlay" to="." method="_on_play_toggle"]
+[connection signal="pressed" from="Margin/VBox/Controls/BtnNextFrame" to="." method="_on_next_frame"]
+[connection signal="pressed" from="Margin/VBox/Controls/BtnNextClip" to="." method="_on_next_clip"]
+[connection signal="pressed" from="Margin/VBox/Controls/BtnZoom" to="." method="_on_zoom_toggle"]

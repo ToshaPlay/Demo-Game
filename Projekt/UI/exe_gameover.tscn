@@ -1,0 +1,105 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://UI/exe_gameover.gd" id="1_eg"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/exe_twitch_0.png" id="2_tw"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hp_ring_exe.png" id="3_rexe"]
+
+[node name="ExeGameOver" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_eg")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.0, 0.01, 1)
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 34.0
+offset_right = 360.0
+offset_bottom = 92.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.16, 0.22, 1)
+theme_override_font_sizes/font_size = 44
+text = "ТЫ ПРОИГРАЛ..."
+horizontal_alignment = 1
+
+[node name="TwitchPic" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 396.0
+offset_top = 104.0
+offset_right = 756.0
+offset_bottom = 384.0
+texture = ExtResource("2_tw")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HeroExeRing" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 0
+offset_left = 540.0
+offset_top = 392.0
+offset_right = 612.0
+offset_bottom = 464.0
+texture = ExtResource("3_rexe")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Sub" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -170.0
+offset_bottom = -126.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.72, 0.72, 1)
+theme_override_font_sizes/font_size = 20
+text = "«ХОЧЕШЬ СЫГРАТЬ ЕЩЁ, СМЕРТНЫЙ?»"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -94.0
+offset_right = 220.0
+offset_bottom = -42.0
+grow_horizontal = 2
+grow_vertical = 0
+alignment = 1
+theme_override_constants/separation = 18
+
+[node name="BtnRetry" type="Button" parent="Buttons"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "РЕВАНШ"
+
+[node name="BtnMenu" type="Button" parent="Buttons"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "В МЕНЮ"
+
+[connection signal="pressed" from="Buttons/BtnRetry" to="." method="_on_retry_pressed"]
+[connection signal="pressed" from="Buttons/BtnMenu" to="." method="_on_menu_pressed"]

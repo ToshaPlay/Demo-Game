@@ -1,0 +1,37 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Mobs/bat.gd" id="1_bat"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/bat_0.png" id="2_b0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/bat_1.png" id="3_b1"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_bat"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_b0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_b1")
+}],
+"loop": true,
+"name": &"fly",
+"speed": 9.0
+}]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bat"]
+radius = 9.0
+
+[node name="Bat" type="Area2D"]
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("1_bat")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = SubResource("SpriteFrames_bat")
+animation = &"fly"
+autoplay = "fly"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_bat")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

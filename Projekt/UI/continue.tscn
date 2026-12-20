@@ -1,0 +1,122 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://UI/continue.gd" id="1_cont"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hanging_lamp.png" id="2_lamp"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_sad_sit_0.png" id="3_s0"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/hero_sad_sit_1.png" id="4_s1"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_sit"]
+animations = [{
+"frames": [{
+"duration": 2.4,
+"texture": ExtResource("3_s0")
+}, {
+"duration": 0.45,
+"texture": ExtResource("4_s1")
+}],
+"loop": true,
+"name": &"sit",
+"speed": 3.0
+}]
+
+[node name="ContinueScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_cont")
+
+[node name="Darkness" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.02, 0.03, 1)
+
+[node name="SpotlightStage" type="Node2D" parent="."]
+
+[node name="FloorLine" type="ColorRect" parent="SpotlightStage"]
+offset_top = 418.0
+offset_right = 1152.0
+offset_bottom = 424.0
+color = Color(0.12, 0.11, 0.14, 1)
+
+[node name="FloorGlow" type="Polygon2D" parent="SpotlightStage"]
+color = Color(1, 0.84, 0.45, 0.28)
+polygon = PackedVector2Array(380, 418, 772, 418, 744, 444, 408, 444)
+
+[node name="HeroSit" type="AnimatedSprite2D" parent="SpotlightStage"]
+position = Vector2(576, 372)
+scale = Vector2(3.6, 3.6)
+sprite_frames = SubResource("SpriteFrames_sit")
+animation = &"sit"
+autoplay = "sit"
+
+[node name="LampPivot" type="Node2D" parent="SpotlightStage"]
+position = Vector2(576, -10)
+
+[node name="Cord" type="ColorRect" parent="SpotlightStage/LampPivot"]
+offset_left = -2.0
+offset_right = 2.0
+offset_bottom = 148.0
+color = Color(0.24, 0.24, 0.28, 1)
+
+[node name="LightCone" type="Polygon2D" parent="SpotlightStage/LampPivot"]
+color = Color(1, 0.88, 0.56, 0.22)
+polygon = PackedVector2Array(-38, 166, 38, 166, 196, 428, -196, 428)
+
+[node name="LampSprite" type="Sprite2D" parent="SpotlightStage/LampPivot"]
+position = Vector2(0, 152)
+scale = Vector2(3.2, 3.2)
+texture = ExtResource("2_lamp")
+
+[node name="CenterUI" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 40.0
+offset_bottom = -28.0
+grow_horizontal = 2
+grow_vertical = 2
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="CenterUI"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.44, 1)
+theme_override_font_sizes/font_size = 38
+text = "ПРОДОЛЖИТЬ?"
+horizontal_alignment = 1
+
+[node name="TimerLabel" type="Label" parent="CenterUI"]
+layout_mode = 2
+pivot_offset = Vector2(576, 40)
+theme_override_colors/font_color = Color(1, 0.94, 0.72, 1)
+theme_override_font_sizes/font_size = 56
+text = "10"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="CenterUI"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 20
+
+[node name="BtnContinue" type="Button" parent="CenterUI/Buttons"]
+custom_minimum_size = Vector2(220, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "ПРОДОЛЖИТЬ"
+
+[node name="BtnGiveUp" type="Button" parent="CenterUI/Buttons"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "СДАТЬСЯ"
+
+[connection signal="pressed" from="CenterUI/Buttons/BtnContinue" to="." method="_on_continue_pressed"]
+[connection signal="pressed" from="CenterUI/Buttons/BtnGiveUp" to="." method="_on_give_up_pressed"]
