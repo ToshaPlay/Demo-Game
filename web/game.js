@@ -430,7 +430,7 @@
     "gunsaw_crystal", "gunsaw_velvet", "gunsaw_icke", "gunsaw_shelly", "gunsaw_dune",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
       .flatMap((id) => ["idle","idle_1","idle_2","idle_3","alert","move","move_1","move_2","move_3","jump_0","jump_1","attack","hurt_0","hurt_1","death","panic_0","panic_1","panic_idle_0","panic_idle_1","panic_idle_2","panic_idle_3","panic_move_0","panic_move_1","panic_move_2","panic_move_3"].map((st) => `gunsaw_${id}_${st}`)),
-    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","hurt_0","hurt_1","block","block_hit","parry_0","parry_1","ko","victory_0","victory_1"]
+    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1"]
       .flatMap((k) => [`gg_hero_${k}`, `gg_hero_low_${k}`, `gg_hero_ls_${k}`, `gg_hero_ls_low_${k}`]),
     "gg_hero_ls_aura_0", "gg_hero_ls_aura_1",
     ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].map((k) => `gg_face_${k}`),
@@ -7785,7 +7785,8 @@
       kickCharging: false, kickCharge: 0, kickChargeKey: "", kickDmg: 2,
       frostT: 0, webT: 0, webBreak: 0, webLastDir: 0, webWiggle: 0,
       blockT: 0, blockHitT: 0, blocking: false, parryT: 0, healT: 0, heroHurtT: 0, heroBlood: [],
-      goT: 0, goTimer: 15.0, goThud: false, goDust: [],
+      goT: 0, goTimer: 15.0, goZeroT: 0, goThud: false, goDust: [],
+      rozaT: 0, rozaStep: 0, rozaPetals: [],
       waveR: -1, waveX: 0, waveY: 0,
       combo: 0, comboT: 0, score: 0,
       waveNum: 1, waveBannerT: 0, waveBannerTxt: "", waveBannerCol: "#ff618f",
@@ -7816,7 +7817,8 @@
     gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = ""; gg.kickDmg = 2;
     gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
     gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.parryT = 0; gg.healT = 0; gg.heroHurtT = 0; gg.heroBlood = [];
-    gg.goT = 0; gg.goTimer = 15.0; gg.goThud = false; gg.goDust = [];
+    gg.goT = 0; gg.goTimer = 15.0; gg.goZeroT = 0; gg.goThud = false; gg.goDust = [];
+    gg.rozaT = 0; gg.rozaStep = 0; gg.rozaPetals = [];
     gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.waveDelayT = 0; gg.pendingWave = 0; gg.pendingSpawns = [];
@@ -7979,13 +7981,41 @@
     gg.phase = "gameover";
     gg.goT = 0;
     gg.goTimer = 15.0;
+    gg.goZeroT = 0;
     gg.goThud = false;
     gg.goDust = [];
+    gg.rozaT = 0;
+    gg.rozaStep = 0;
+    gg.rozaPetals = [];
     gg.camZoom = 1.0;
     gg.camFocusX = CAM_W / 2;
     gg.camFocusY = CAM_H / 2;
     resetGGMusicFx();
     playBgm("gg_bad_ending");
+  }
+
+  function enterGGRozaEnding() {
+    gg.phase = "roza_ending";
+    gg.rozaT = 0;
+    gg.rozaStep = 0;
+    gg.rozaPetals = [];
+    for (let i = 0; i < 18; i++) {
+      gg.rozaPetals.push({
+        x: 24 + Math.random() * (CAM_W - 48),
+        y: 108 + Math.random() * (CAM_H - 118),
+        vy: 10 + Math.random() * 16,
+        ph: Math.random() * Math.PI * 2,
+        sz: 1.6 + Math.random() * 1.2,
+        heart: i % 2 === 0,
+      });
+    }
+    gg.shake = 3.5;
+    gg.flashA = 0.35;
+    gg.flashCol = "#ff5cad";
+    playSfx("lightning", 0.72);
+    gg.camZoom = 1.0;
+    gg.camFocusX = CAM_W / 2;
+    gg.camFocusY = CAM_H / 2;
   }
 
   function finishGGLastStand() {
@@ -8181,7 +8211,7 @@
   }
 
   function handleGGHeroBlock(srcX, hx, hy) {
-    gg.blockHitT = 0.16;
+    gg.blockHitT = 0.28;
     gg.energy = Math.min(100, gg.energy + 5);
     gg.vx = (gg.px >= srcX ? 1 : -1) * 110;
     gg.hitStop = Math.max(gg.hitStop, 0.026);
@@ -8383,8 +8413,8 @@
       if (gg.phase !== "glory_kill" && gg.phase !== "gk_menu") { toggleGGEndless(); return; }
     }
     if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
-    if (code === "KeyR" && ["fight", "gameover", "win"].includes(gg.phase)) { playSfx("click", 1.1); startGGFight(); return; }
-    if (code === "KeyG" && ["fight", "gameover", "win"].includes(gg.phase)) { gg.gkPrevPhase = gg.phase; gg.phase = "gk_menu"; return; }
+    if (code === "KeyR" && ["fight", "gameover", "win", "roza_ending"].includes(gg.phase)) { playSfx("click", 1.1); startGGFight(); return; }
+    if (code === "KeyG" && ["fight", "gameover", "win", "roza_ending"].includes(gg.phase)) { gg.gkPrevPhase = gg.phase; gg.phase = "gk_menu"; return; }
     if (gg.phase === "fight") {
       // Web struggle mechanic: alternate Left/Right (A/D) rapidly to rip free!
       if (gg.webT > 0) {
@@ -8625,11 +8655,32 @@
           });
         }
       }
-      if (gg.goT >= 0.95 && gg.goTimer > 0) gg.goTimer = Math.max(0, gg.goTimer - dt);
+      if (gg.goT >= 0.95) {
+        if (gg.goTimer > 0) gg.goTimer = Math.max(0, gg.goTimer - dt);
+        else {
+          gg.goZeroT = (gg.goZeroT || 0) + dt;
+          if (gg.goZeroT >= 0.45) { enterGGRozaEnding(); return; }
+        }
+      }
       gg.goDust = (gg.goDust || []).filter((p) => {
         p.life -= dt; p.vy += 210 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         return p.life > 0 && p.y <= 240;
       });
+      gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
+      return;
+    }
+    if (gg.phase === "roza_ending") {
+      gg.rozaT = (gg.rozaT || 0) + dt;
+      if (gg.rozaStep === 0 && gg.rozaT >= 0.15) { gg.rozaStep = 1; playSfx("text_blip", 1.18); }
+      else if (gg.rozaStep === 1 && gg.rozaT >= 1.35) { gg.rozaStep = 2; gg.shake = 3.0; playSfx("jump", 0.95); }
+      else if (gg.rozaStep === 2 && gg.rozaT >= 1.92) { gg.rozaStep = 3; gg.shake = 3.8; playSfx("text_blip", 1.42); }
+      else if (gg.rozaStep === 3 && gg.rozaT >= 2.85) { gg.rozaStep = 4; playSfx("double_jump", 1.10); }
+      else if (gg.rozaStep === 4 && gg.rozaT >= 5.75) { gg.rozaStep = 5; playSfx("powerup", 0.95); }
+      for (const rp of (gg.rozaPetals || [])) {
+        rp.y += rp.vy * dt;
+        rp.x += Math.sin(gg.rozaT * 1.9 + rp.ph) * 14 * dt;
+        if (rp.y > CAM_H + 6) { rp.y = 104; rp.x = 24 + Math.random() * (CAM_W - 48); }
+      }
       gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
       return;
     }
@@ -8725,7 +8776,7 @@
       }
     } else if (gg.blocking) {
       if (moveIn !== 0) gg.facing = moveIn;
-      gg.vx = moveIn * 218 * spMult * 0.28;
+      gg.vx = moveIn * 218 * spMult * 0.42;
       gg.vy += GG_GRAV * dt;
     } else if ((gg.heroHurtT || 0) > 0.14) {
       gg.vx += (0 - gg.vx) * Math.min(1, dt * 3.5);
@@ -8869,7 +8920,7 @@
             const awayB = gg.px >= e.x ? 1 : -1;
             gg.vx = awayB * 225; gg.vy = -125;
             e.vx = -awayB * 245; e.vy = -135; e.hurtT = 0.22; e.flash = 0.12;
-            gg.blockHitT = 0.18; gg.invuln = Math.max(gg.invuln, 0.24);
+            gg.blockHitT = 0.28; gg.invuln = Math.max(gg.invuln, 0.24);
             gg.energy = Math.min(100, gg.energy + 6);
             gg.hitStop = Math.max(gg.hitStop, 0.032); gg.shake = Math.max(gg.shake, 3.5);
             const mx = (gg.px + e.x) * 0.5, my = (gg.py + e.y) * 0.5;
@@ -9848,7 +9899,15 @@
     if (gg.hp <= 0) hBase = "ko";
     else if ((gg.heroHurtT || 0) > 0) hBase = `hurt_${Math.floor(gg.heroHurtT * 16) % 2}`;
     else if ((gg.parryT || 0) > 0) hBase = gg.parryT > 0.13 ? "parry_0" : "parry_1";
-    else if (gg.blocking) hBase = (gg.blockHitT || 0) > 0 ? "block_hit" : "block";
+    else if (gg.blocking) {
+      if ((gg.blockHitT || 0) > 0) {
+        hBase = gg.blockHitT > 0.19 ? "block_hit_0" : gg.blockHitT > 0.09 ? "block_hit_1" : "block_hit_2";
+      } else if (Math.abs(gg.vx) > 8 && gg.onGround) {
+        hBase = `block_walk_${Math.floor(gg.t * 7.5) % 4}`;
+      } else {
+        hBase = "block";
+      }
+    }
     else if (gg.kickT > 0) hBase = "dropkick_0";
     else if (gg.kickCharging) hBase = "crouch";
     else if (!gg.onGround) {
@@ -9935,12 +9994,13 @@
     }
     const wx = gg.px + (gg.webWiggle || 0);
     if (gg.blocking) {
-      const bHit = (gg.blockHitT || 0) > 0;
+      const bht = gg.blockHitT || 0;
+      const bHit = bht > 0;
       ctx.save();
-      ctx.strokeStyle = bHit ? "rgba(191,250,255,0.68)" : "rgba(140,245,255,0.34)";
-      ctx.lineWidth = bHit ? 2.6 : 1.8;
+      ctx.strokeStyle = bht > 0.14 ? "rgba(199,250,255,0.72)" : bHit ? "rgba(165,248,255,0.48)" : "rgba(140,245,255,0.34)";
+      ctx.lineWidth = bHit ? 2.8 : 1.8;
       ctx.beginPath();
-      ctx.arc(gg.px + gg.facing * 6, gg.py - 2, bHit ? 14 : 12, gg.facing >= 0 ? -Math.PI * 0.45 : Math.PI * 0.55, gg.facing >= 0 ? Math.PI * 0.45 : Math.PI * 1.45);
+      ctx.arc(gg.px + gg.facing * 6, gg.py - 2, bht > 0.14 ? 16.5 : bHit ? 14 : 12, gg.facing >= 0 ? -Math.PI * 0.45 : Math.PI * 0.55, gg.facing >= 0 ? Math.PI * 0.45 : Math.PI * 1.45);
       ctx.stroke();
       ctx.restore();
     }
@@ -10269,6 +10329,226 @@
       ctx.fillStyle = "rgba(214,224,250,0.88)"; ctx.font = "8px monospace";
       ctx.fillText("R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", cx, 310);
       ctx.globalAlpha = 1;
+      drawGGEndlessBtn();
+    }
+
+    if (gg.phase === "roza_ending") {
+      const drawPxHeart = (hx, hy, s, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(hx - s * 2.0, hy - s * 1.5, s * 1.6, s * 1.6);
+        ctx.fillRect(hx + s * 0.4, hy - s * 1.5, s * 1.6, s * 1.6);
+        ctx.fillRect(hx - s * 2.2, hy - s * 0.4, s * 4.4, s * 1.4);
+        ctx.fillRect(hx - s * 1.5, hy + s * 0.8, s * 3.0, s * 1.1);
+        ctx.fillRect(hx - s * 0.7, hy + s * 1.7, s * 1.4, s * 0.9);
+      };
+      const drawRBubble = (bx0, by0, txt, bCol, alpha = 1) => {
+        if (alpha <= 0.02) return;
+        const bw = Math.max(56, Math.min(210, txt.length * 5.6 + 16));
+        const bh = 18;
+        const bx = Math.max(8, Math.min(CAM_W - bw - 8, bx0 - bw / 2));
+        const by = Math.max(12, Math.min(CAM_H - 30, by0 - bh));
+        ctx.save(); ctx.globalAlpha = alpha;
+        ctx.fillStyle = "rgba(20,10,31,0.92)"; ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = bCol; ctx.lineWidth = 1.5; ctx.strokeRect(bx, by, bw, bh);
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff5fa"; ctx.font = "bold 8px monospace";
+        ctx.fillText(txt, bx + bw / 2, by + 12);
+        ctx.restore();
+      };
+
+      const cx = CAM_W / 2;
+      const rt = gg.rozaT || 0;
+      const floorTop = 192, floorHeroY = 236, ceilY = 102;
+      const swing = Math.sin(rt * 1.45) * 0.085;
+      const pinkFlick = (rt < 1.35 && Math.floor(rt * 14) % 3 === 0) ? 0.25 : 0;
+      const flk = rt < 1.35 ? (0.86 + 0.14 * Math.sin(rt * 15)) : (0.92 + 0.08 * Math.sin(rt * 7));
+      const roseTint = Math.max(0, Math.min(0.28, (rt - 0.5) / 2.2));
+
+      // 1. Dark room + edge-to-edge checkered floor shifting warm rose-pink
+      ctx.fillStyle = "#08050d"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+      ctx.fillStyle = `rgb(${Math.round((0.05 + pinkFlick * 0.08) * 255)},8,${Math.round((0.07 + pinkFlick * 0.04) * 255)})`;
+      ctx.fillRect(0, ceilY, CAM_W, floorTop - ceilY);
+      ctx.strokeStyle = "rgba(23,15,31,0.65)"; ctx.lineWidth = 1;
+      for (let wx = 36; wx < CAM_W; wx += 72) { ctx.beginPath(); ctx.moveTo(wx, ceilY); ctx.lineTo(wx, floorTop); ctx.stroke(); }
+      ctx.strokeStyle = "rgba(46,31,61,0.90)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, ceilY); ctx.lineTo(CAM_W, ceilY); ctx.stroke();
+      ctx.strokeStyle = "rgba(51,36,66,0.85)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, floorTop); ctx.lineTo(CAM_W, floorTop); ctx.stroke();
+
+      const lampFx = cx + Math.sin(swing) * 185;
+      const rows = 9, cols = 18;
+      for (let r = 0; r < rows; r++) {
+        const t0 = r / rows, t1 = (r + 1) / rows;
+        const y0 = floorTop + (CAM_H - floorTop) * Math.pow(t0, 1.48);
+        const y1 = floorTop + (CAM_H - floorTop) * Math.pow(t1, 1.48);
+        const hw0 = 310 + t0 * 260, hw1 = 310 + t1 * 260;
+        for (let c = 0; c < cols; c++) {
+          const u0 = (c / cols) * 2 - 1, u1 = ((c + 1) / cols) * 2 - 1;
+          const x00 = cx + u0 * hw0, x01 = cx + u1 * hw0, x10 = cx + u0 * hw1, x11 = cx + u1 * hw1;
+          const midX = (x00 + x01 + x10 + x11) * 0.25, midY = (y0 + y1) * 0.5;
+          const dLit = Math.max(0, Math.min(1, 1 - Math.hypot((midX - lampFx) / 155, (midY - 232) / 88)));
+          const isLight = (r + c) % 2 === 0;
+          const bv = isLight ? 0.13 : 0.06;
+          const lr = Math.min(255, Math.round((bv + dLit * ((isLight ? 0.30 : 0.13) + roseTint * 0.35)) * flk * 255));
+          const lg = Math.min(255, Math.round((bv * 0.90 + dLit * (isLight ? 0.19 : 0.08)) * flk * 255));
+          const lb = Math.min(255, Math.round((bv * 1.15 + dLit * ((isLight ? 0.14 : 0.06) + roseTint * 0.22)) * flk * 255));
+          ctx.fillStyle = `rgb(${lr},${lg},${lb})`;
+          ctx.beginPath(); ctx.moveTo(x00, y0); ctx.lineTo(x01, y0); ctx.lineTo(x11, y1); ctx.lineTo(x10, y1); ctx.closePath(); ctx.fill();
+        }
+      }
+
+      // Cheeky wooden sign ("К РОЗЕ ->")
+      const signA = Math.max(0, Math.min(1, (rt - 0.8) / 0.4)) * (1 - Math.max(0, Math.min(1, (rt - 5.9) / 0.6)));
+      if (signA > 0.02) {
+        ctx.save(); ctx.globalAlpha = signA;
+        ctx.fillStyle = "#6b4229"; ctx.fillRect(520, 198, 4, 38);
+        ctx.fillStyle = "#ad7042"; ctx.fillRect(492, 186, 62, 16);
+        ctx.strokeStyle = "#ff9ecc"; ctx.lineWidth = 1.2; ctx.strokeRect(492, 186, 62, 16);
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff0f5"; ctx.font = "bold 7px monospace";
+        ctx.fillText("К РОЗЕ ->", 523, 197);
+        ctx.restore();
+      }
+
+      // 2. 10 Rozas emerge, mob, hoist panicked hero overhead & march right off-screen!
+      const marchOff = rt >= 2.8 ? (rt - 2.8) * 135 : 0;
+      const liftU = Math.max(0, Math.min(1, (rt - 1.85) / 0.35));
+      const heroX = rt >= 1.85 ? cx + marchOff + Math.sin(rt * 16) * 1.4 : cx;
+      const heroY = rt >= 1.85 ? floorHeroY + (198 - floorHeroY) * liftU + Math.sin(rt * 15) * 2.2 * liftU : floorHeroY;
+      const heroRot = rt >= 1.85 ? (-88 + Math.sin(rt * 13) * 5 * liftU) : -88;
+      const rKeys = ["move", "move_1", "move_2", "move_3"];
+
+      for (let layer = 0; layer < 2; layer++) {
+        if (layer === 1 && rt < 5.75) {
+          ctx.save(); ctx.translate(heroX, floorHeroY + 10); ctx.scale(1, 0.36);
+          ctx.fillStyle = "rgba(0,0,0,0.56)";
+          ctx.beginPath(); ctx.arc(0, 0, rt < 2.8 ? 24 : 36, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          const koPfx = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
+          const koIm = imgs[`gg_hero_${koPfx}ko`] || imgs.gg_hero_ko;
+          drawGGSprRot(koIm, heroX, heroY, false, 1.32, heroRot, 1.0);
+          if (rt >= 1.85 && rt < 5.6) {
+            ctx.fillStyle = "rgba(115,224,255,0.92)";
+            for (let sd = 0; sd < 3; sd++) {
+              const sdy = (rt * 48 + sd * 11) % 20;
+              ctx.fillRect(heroX - 16 - sd * 5, heroY - 12 - sdy * 0.4 + sdy * 0.7, 2.2, 3.0);
+            }
+          }
+        }
+        for (let ri = 0; ri < 10; ri++) {
+          if (ri % 2 !== layer) continue;
+          const sideI = Math.floor(ri / 5);
+          const slotI = ri % 5;
+          let rx = cx, ry = layer === 0 ? 224 : 246, flipR = false;
+          let rk = rKeys[Math.floor(rt * 11 + ri * 0.7) % 4];
+          if (rt < 1.3) {
+            const ap = Math.min(1, rt / 1.15);
+            const ae = 1 - Math.pow(1 - ap, 2.4);
+            const sx = sideI === 0 ? (-24 - slotI * 26) : (CAM_W + 24 + slotI * 26);
+            const tx = sideI === 0 ? (cx - 46 - slotI * 22) : (cx + 46 + slotI * 22);
+            rx = sx + (tx - sx) * ae;
+            flipR = sideI === 1;
+            if (ap >= 0.95) rk = "alert";
+          } else if (rt < 2.8) {
+            const gp = Math.min(1, (rt - 1.3) / 0.55);
+            const ox = sideI === 0 ? (cx - 46 - slotI * 22) : (cx + 46 + slotI * 22);
+            const px = cx - 44 + slotI * 22 + (layer === 1 ? 8 : -4);
+            rx = ox + (px - ox) * gp;
+            ry -= Math.abs(Math.sin(rt * 13 + ri)) * 6;
+            flipR = rt < 2.35 && rx > cx + 6;
+            if (rt < 1.85 && ri < 2) rk = "alert";
+          } else {
+            rx = cx - 44 + slotI * 22 + (layer === 1 ? 8 : -4) + marchOff;
+            ry -= Math.abs(Math.sin(rt * 12 + ri * 0.8)) * 4.5;
+            flipR = false;
+          }
+          if (rx < -60 || rx > CAM_W + 60) continue;
+          ctx.save(); ctx.translate(rx, ry + 13); ctx.scale(1, 0.35);
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          const rim = imgs[`gunsaw_roza_${rk}`] || imgs.gunsaw_roza_move || imgs.gunsaw_roza;
+          drawGGSpr(rim, rx, ry, flipR, 1.15);
+          if (ri % 2 === 0 || rt >= 1.3) {
+            const hyOff = 20 + ((rt * 22 + ri * 7) % 14);
+            drawPxHeart(rx + Math.sin(rt * 5 + ri) * 3, ry - hyOff, 1.35, "rgba(255,92,173,0.92)");
+          }
+        }
+      }
+
+      // 3. Lonely forgotten red scarf tuft on floor
+      if (rt >= 5.2) {
+        const lfa = Math.max(0, Math.min(1, (rt - 5.2) / 0.5));
+        ctx.save(); ctx.globalAlpha = lfa;
+        ctx.fillStyle = "#e62e47"; ctx.fillRect(cx - 8, floorHeroY + 2, 12, 4);
+        ctx.fillStyle = "#d6b885"; ctx.fillRect(cx - 12, floorHeroY + 5, 9, 3);
+        drawPxHeart(cx + 8, floorHeroY - 2, 1.5, "#ff6bb8");
+        ctx.restore();
+      }
+
+      // 4. Swinging lamp & warm rose-gold cone
+      const lx = cx + Math.sin(swing) * 44;
+      const lampEndX = cx + Math.sin(swing) * 52;
+      ctx.fillStyle = "#3d3d4d"; ctx.fillRect(cx - 5, ceilY - 2, 10, 4);
+      ctx.strokeStyle = "#525261"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, ceilY); ctx.lineTo(lx, 134); ctx.stroke();
+      const cg = ctx.createLinearGradient(lampEndX, 146, lampFx, 294);
+      cg.addColorStop(0, `rgba(255,${Math.round((0.78 + (1 - roseTint) * 0.12) * 255)},184,${(0.24 * flk).toFixed(3)})`);
+      cg.addColorStop(1, `rgba(255,148,189,${(0.03 * flk).toFixed(3)})`);
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.moveTo(lampEndX - 18, 146); ctx.lineTo(lampEndX + 18, 146); ctx.lineTo(lampFx + 154, 294); ctx.lineTo(lampFx - 154, 294); ctx.closePath(); ctx.fill();
+      if (imgs.hanging_lamp && imgs.hanging_lamp.naturalWidth) drawGGSprRot(imgs.hanging_lamp, lx, 142, false, 1.5, swing * 180 / Math.PI, 1.0);
+      ctx.fillStyle = `rgba(255,224,199,${(0.48 * flk).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(lampEndX, 150, 8, 0, Math.PI * 2); ctx.fill();
+
+      // 5. Outer room vignette
+      const vl = ctx.createLinearGradient(0, 0, 118, 0);
+      vl.addColorStop(0, "rgba(0,0,0,0.68)"); vl.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = vl; ctx.fillRect(0, 0, 118, CAM_H);
+      const vr = ctx.createLinearGradient(CAM_W - 118, 0, CAM_W, 0);
+      vr.addColorStop(0, "rgba(0,0,0,0)"); vr.addColorStop(1, "rgba(0,0,0,0.68)");
+      ctx.fillStyle = vr; ctx.fillRect(CAM_W - 118, 0, 118, CAM_H);
+
+      // 6. Soft fade out of dead portrait/timer
+      if (rt < 0.45) {
+        const fa = 1 - rt / 0.45;
+        ctx.save(); ctx.globalAlpha = fa;
+        ctx.fillStyle = "rgba(0,0,0,0.90)"; ctx.fillRect(cx - 24, 12, 48, 48);
+        if (imgs.gg_face_ko && imgs.gg_face_ko.naturalWidth) ctx.drawImage(imgs.gg_face_ko, cx - 20, 16, 40, 40);
+        ctx.textAlign = "center"; ctx.fillStyle = "#ff525c"; ctx.font = "bold 19px monospace"; ctx.fillText("00", cx, 77);
+        ctx.restore();
+      }
+
+      // 7. Comic speech bubbles
+      const clampedHx = Math.max(96, Math.min(CAM_W - 96, heroX));
+      if (rt >= 0.45 && rt < 1.35) drawRBubble(cx - 90, 186, "Ой, кто тут уснул...", "#ff7ac7");
+      else if (rt >= 1.35 && rt < 2.05) drawRBubble(cx, 178, "Афтерлайф — не отмазка! Берём!", "#ff6bb8");
+      else if (rt >= 2.05 && rt < 3.15) {
+        drawRBubble(clampedHx, 152, "СТОЙТЕ! Я ЖЕ УМЕР!!", "#73ebff");
+        if (rt >= 2.45) drawRBubble(Math.max(96, Math.min(CAM_W - 96, heroX - 24)), 206, "Тем более — навсегда!", "#ff7ac7");
+      } else if (rt >= 3.15 && rt < 5.35) {
+        drawRBubble(clampedHx, 152, "А-А-А! НЕ ВЕЧНЫЙ СНУ-СНУ!", "#73ebff");
+        if (rt >= 3.9) drawRBubble(Math.max(86, Math.min(CAM_W - 86, heroX - 10)), 210, "Сну-сну! Сну-сну! Сну-сну!", "#ff7ac7");
+      }
+
+      // 8. Secret ending title card & drifting pixel hearts / rose petals
+      if (rt >= 5.55) {
+        const cardA = Math.max(0, Math.min(1, (rt - 5.55) / 0.65));
+        for (const rp of (gg.rozaPetals || [])) {
+          if (rp.heart) drawPxHeart(rp.x, rp.y, rp.sz * 0.65, `rgba(255,102,184,${(0.75 * cardA).toFixed(2)})`);
+          else { ctx.fillStyle = `rgba(242,61,112,${(0.70 * cardA).toFixed(2)})`; ctx.fillRect(rp.x, rp.y, rp.sz * 1.4, rp.sz); }
+        }
+        ctx.save(); ctx.globalAlpha = cardA;
+        ctx.fillStyle = "rgba(26,8,26,0.88)"; ctx.fillRect(88, 20, CAM_W - 176, 74);
+        ctx.strokeStyle = "#ff70c2"; ctx.lineWidth = 2; ctx.strokeRect(88, 20, CAM_W - 176, 74);
+        drawPxHeart(106, 56, 2.4, "#ff66b8"); drawPxHeart(CAM_W - 106, 56, 2.4, "#ff66b8");
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffbddf"; ctx.font = "bold 9px monospace"; ctx.fillText("СЕКРЕТНАЯ КОНЦОВКА ROZA", cx, 38);
+        ctx.fillStyle = "#ff70c7"; ctx.font = "bold 20px monospace"; ctx.fillText("«ВЕЧНЫЙ СНУ СНУ»", cx, 62);
+        ctx.fillStyle = "#ffebb3"; ctx.font = "9px monospace"; ctx.fillText("Таймер истёк — 10 Roza унесли героя в «рабство» навсегда!", cx, 82);
+        ctx.fillStyle = "#ffc2e0"; ctx.font = "9px monospace"; ctx.fillText("Даже афтерлайф не спас от Roza. (Шуточная концовка 1/1)", cx, 272);
+        ctx.fillStyle = "#ffe08f"; ctx.font = "9px monospace"; ctx.fillText(`Волна: ${gg.waveNum}  •  Рекорд: ${gg.bestWave}  •  Счёт: ${gg.score}`, cx, 289);
+        ctx.fillStyle = "#d6e0fa"; ctx.font = "8px monospace"; ctx.fillText("R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", cx, 310);
+        ctx.restore();
+      }
       drawGGEndlessBtn();
     }
 

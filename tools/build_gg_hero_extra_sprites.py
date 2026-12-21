@@ -332,10 +332,117 @@ def build_idle_variant(src_grid, shift_dy=1, scarf_dy=0, blink=False):
     return out
 
 
+def build_block_walk(phase=0):
+    """4-frame guarded march cycle with raised double-forearm martial block held tight!
+    phase 0: right(crimson) leg forward heel down, left(dark) leg trailing
+    phase 1: passing low crouch step, guard dips slightly
+    phase 2: left(dark) leg stepping forward, right(crimson) leg trailing
+    phase 3: passing upright recovery step, guard braced tightly
+    """
+    c = HeroCanvas()
+    # (back_knee_x, back_foot_x, back_fy, front_knee_x, front_foot_x, front_fy, bob_y, guard_dy, scarf_dy)
+    poses = [
+        (12.0, 9.0, 30, 18.0, 21.0, 29.5, -0.2, 0.0, -0.8),
+        (14.5, 13.0, 30, 16.5, 17.5, 28.5, 1.1, 0.8, 1.2),
+        (18.0, 20.5, 29.5, 12.0, 9.5, 30, -0.2, -0.4, -0.5),
+        (16.0, 17.0, 28.5, 14.0, 13.0, 30, 0.8, 0.4, 0.8),
+    ]
+    bx, bfx, bfy, fx, ffx, ffy, bob, gdy, sdy = poses[phase % 4]
+    # Back leg (charcoal for phases 0/1, crimson for phases 2/3 so legs alternate smoothly!)
+    if phase in (0, 1):
+        c.capsule(14.0, 21.5 + bob, bx, bfy - 1.5, 1.8, LEG_L)
+        c.shoe(bfx, bfy)
+        c.capsule(16.5, 21.5 + bob, fx, ffy - 1.5, 1.85, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+        c.shoe(ffx, ffy, tilt=-0.5 if phase == 0 else 0)
+    else:
+        c.capsule(16.0, 21.5 + bob, bx, bfy - 1.5, 1.85, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+        c.shoe(bfx, bfy, tilt=-0.5 if phase == 2 else 0)
+        c.capsule(14.0, 21.5 + bob, fx, ffy - 1.5, 1.8, LEG_L)
+        c.shoe(ffx, ffy)
+    # Braced armored chest leaning forward cautiously into the march
+    tx, ty = 15.2, 18.2 + bob
+    c.ellipse(tx, ty, 4.3, 4.8, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.2, ty + 0.8, CYAN_CORE)
+    draw_scarf(c, tx, ty - 4.0, dy_tail=sdy, whip=1 if phase in (0, 2) else 0)
+    # Tucked determined head peering over forearms
+    draw_head(c, tx - 0.3, ty - 7.8, eye_mode="focus", tilt=0)
+    # Double armored forearm martial block held up & pulsing slightly with stride
+    gy = ty + gdy
+    c.capsule(tx - 0.8, gy - 1.4, tx + 3.0, gy - 0.4, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    c.capsule(tx + 3.0, gy - 0.4, tx + 4.9, gy - 6.0, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    c.capsule(tx + 1.0, gy - 0.7, tx + 5.0, gy + 0.4, 1.65, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.capsule(tx + 5.4, gy - 0.2, tx + 5.4, gy - 6.3, 1.6, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.ellipse(tx + 5.4, gy - 6.8, 1.75, 1.4, ARMOR_HI, EYE_WHT, ARMOR_SH)
+    c.line(tx + 4.0, gy - 2.6, tx + 6.6, gy - 2.6, ARMOR_SH)
+    c.line(tx + 6.8, gy - 6.0, tx + 6.8, gy - 0.6, CYAN_CORE if phase in (0, 2) else ARMOR_HI)
+    c.outline()
+    return c.to_grid()
+
+
+def build_block_hit_frame(stage=0):
+    """3-frame punchy successful-block deflection!
+    stage 0: sharp recoil + blazing white-cyan crescent starburst + gold impact sparks
+    stage 1: braced hold + expanding broken shockwave arc + shimmering cuff
+    stage 2: settling forward into tight counter-ready guard + fading spark specks
+    """
+    c = HeroCanvas()
+    sxs = (-2.3, -1.3, -0.4)
+    sx = sxs[stage]
+    dy_bob = (0.2, 0.7, 0.2)[stage]
+    # Planted braced legs sliding slightly back on heavy impact
+    c.capsule(13 + sx, 22 + dy_bob, 9.5 + sx, 29, 1.9, LEG_L)
+    c.shoe(8.5 + sx, 30)
+    c.capsule(17 + sx, 22 + dy_bob, 20.5 + sx, 29, 1.9, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+    c.shoe(21.5 + sx, 30)
+    tx, ty = 15.0 + sx, 18.4 + dy_bob
+    c.ellipse(tx, ty, 4.3, 4.8, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.0, ty + 1.0, CYAN_CORE)
+    draw_scarf(c, tx, ty - 4.0, dy_tail=-2 if stage == 0 else (-1 if stage == 1 else 0), whip=2 if stage == 0 else (1 if stage == 1 else 0))
+    draw_head(c, tx - 0.5, ty - 7.8, eye_mode="focus", tilt=-1 if stage == 0 else 0)
+    # Braced arms pressed harder into front deflect plane
+    fx_arm = tx + (5.2 if stage == 0 else (5.5 if stage == 1 else 5.3))
+    c.capsule(tx - 1.0, ty - 1.5, tx + 2.8, ty - 0.5, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    c.capsule(tx + 2.8, ty - 0.5, fx_arm - 0.4, ty - 6.0, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    c.capsule(tx + 1.0, ty - 0.8, fx_arm - 0.4, ty + 0.4, 1.65, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.capsule(fx_arm, ty - 0.2, fx_arm, ty - 6.2, 1.6, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.ellipse(fx_arm, ty - 6.8, 1.75, 1.4, ARMOR_HI, EYE_WHT, ARMOR_SH)
+    c.line(fx_arm - 1.4, ty - 2.6, fx_arm + 1.2, ty - 2.6, ARMOR_SH)
+    c.line(fx_arm + 1.4, ty - 6.3, fx_arm + 1.4, ty - 0.3, (255, 255, 255, 255) if stage == 0 else CYAN_CORE)
+    c.outline()
+    bx, by = int(fx_arm + 3.2), int(ty - 3.4)
+    if stage == 0:
+        for dy in range(-6, 7):
+            cx_a = bx + (2 if abs(dy) <= 1 else (1 if abs(dy) <= 4 else -1))
+            c.px(cx_a, by + dy, (255, 255, 235, 255) if abs(dy) <= 3 else CYAN_CORE)
+            if abs(dy) <= 2:
+                c.px(cx_a + 1, by + dy, CYAN_CORE)
+        c.px(bx + 4, by - 5, GOLD); c.px(bx + 4, by + 5, GOLD)
+        c.px(bx + 5, by - 2, (255, 255, 255, 255)); c.px(bx + 6, by, (255, 255, 255, 255))
+        c.px(bx + 5, by + 2, GOLD)
+    elif stage == 1:
+        for dy in range(-7, 8):
+            if abs(dy) in (0, 1, 4, 5, 7):
+                cx_a = bx + 2 + (1 if abs(dy) <= 2 else (-1 if abs(dy) >= 6 else 0))
+                c.px(cx_a, by + dy, CYAN_CORE if abs(dy) >= 3 else (255, 255, 240, 255))
+        c.px(bx + 5, by - 6, GOLD); c.px(bx + 5, by + 6, GOLD)
+        c.px(bx + 6, by - 1, CYAN_CORE); c.px(bx + 6, by + 1, CYAN_CORE)
+    else:
+        for sx_p, sy_p, col in ((bx + 2, by - 5, CYAN_CORE), (bx + 4, by, GOLD), (bx + 2, by + 4, CYAN_CORE)):
+            c.px(sx_p, sy_p, col)
+    return c.to_grid()
+
+
 def main():
     base_poses = {
         "block": build_block(hit=False),
-        "block_hit": build_block(hit=True),
+        "block_hit": build_block_hit_frame(0),
+        "block_hit_0": build_block_hit_frame(0),
+        "block_hit_1": build_block_hit_frame(1),
+        "block_hit_2": build_block_hit_frame(2),
+        "block_walk_0": build_block_walk(0),
+        "block_walk_1": build_block_walk(1),
+        "block_walk_2": build_block_walk(2),
+        "block_walk_3": build_block_walk(3),
         "hurt_0": build_hurt_0(),
         "hurt_1": build_hurt_1(),
         "parry_0": build_parry_0(),

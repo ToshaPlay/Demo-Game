@@ -131,8 +131,12 @@ var hero_hurt_t := 0.0
 var hero_blood: Array = []
 var go_t := 0.0
 var go_timer := 15.0
+var go_zero_t := 0.0
 var go_thud := false
 var go_dust: Array = []
+var roza_t := 0.0
+var roza_step := 0
+var roza_petals: Array = []
 var wave_r := -1.0
 var wave_pos := Vector2.ZERO
 var combo := 0
@@ -336,10 +340,14 @@ func _load_textures() -> void:
 		"ls_low_jump_0", "ls_low_fall_0", "ls_low_crouch",
 		"ls_low_double_jump_0", "ls_low_double_jump_1", "ls_low_double_jump_2", "ls_low_double_jump_3",
 		"ls_low_dropkick_0", "ls_low_hurt", "ls_low_ko", "ls_low_victory_0", "ls_low_victory_1",
-		"block", "block_hit", "hurt_0", "hurt_1",
-		"low_block", "low_block_hit", "low_hurt_0", "low_hurt_1",
-		"ls_block", "ls_block_hit", "ls_hurt_0", "ls_hurt_1",
-		"ls_low_block", "ls_low_block_hit", "ls_low_hurt_0", "ls_low_hurt_1",
+		"block", "block_hit", "block_hit_0", "block_hit_1", "block_hit_2",
+		"block_walk_0", "block_walk_1", "block_walk_2", "block_walk_3", "hurt_0", "hurt_1",
+		"low_block", "low_block_hit", "low_block_hit_0", "low_block_hit_1", "low_block_hit_2",
+		"low_block_walk_0", "low_block_walk_1", "low_block_walk_2", "low_block_walk_3", "low_hurt_0", "low_hurt_1",
+		"ls_block", "ls_block_hit", "ls_block_hit_0", "ls_block_hit_1", "ls_block_hit_2",
+		"ls_block_walk_0", "ls_block_walk_1", "ls_block_walk_2", "ls_block_walk_3", "ls_hurt_0", "ls_hurt_1",
+		"ls_low_block", "ls_low_block_hit", "ls_low_block_hit_0", "ls_low_block_hit_1", "ls_low_block_hit_2",
+		"ls_low_block_walk_0", "ls_low_block_walk_1", "ls_low_block_walk_2", "ls_low_block_walk_3", "ls_low_hurt_0", "ls_low_hurt_1",
 		"idle_2", "idle_3", "parry_0", "parry_1",
 		"low_idle_2", "low_idle_3", "low_parry_0", "low_parry_1",
 		"ls_idle_2", "ls_idle_3", "ls_parry_0", "ls_parry_1",
@@ -624,12 +632,12 @@ func _input(event: InputEvent) -> void:
 		_exit_gauntlet()
 		return
 
-	if k == KEY_R and (phase == "fight" or phase == "gameover" or phase == "win"):
+	if k == KEY_R and (phase == "fight" or phase == "gameover" or phase == "win" or phase == "roza_ending"):
 		AudioManager.play_sfx("click", 1.1)
 		_start_fight()
 		return
 
-	if k == KEY_G and (phase == "fight" or phase == "gameover" or phase == "win"):
+	if k == KEY_G and (phase == "fight" or phase == "gameover" or phase == "win" or phase == "roza_ending"):
 		gk_prev_phase = phase
 		phase = "gk_menu"
 		return
@@ -790,12 +798,38 @@ func _enter_gameover() -> void:
 	phase = "gameover"
 	go_t = 0.0
 	go_timer = 15.0
+	go_zero_t = 0.0
 	go_thud = false
 	go_dust.clear()
+	roza_t = 0.0
+	roza_step = 0
+	roza_petals.clear()
 	cam_zoom = 1.0
 	cam_focus = Vector2(W * 0.5, H * 0.5)
 	AudioManager.reset_bgm_fx()
 	AudioManager.play_bgm("gg_bad_ending")
+
+
+func _enter_roza_ending() -> void:
+	phase = "roza_ending"
+	roza_t = 0.0
+	roza_step = 0
+	roza_petals.clear()
+	for i in range(18):
+		roza_petals.append({
+			"x": rng.randf_range(24.0, W - 24.0),
+			"y": rng.randf_range(108.0, H - 10.0),
+			"vy": rng.randf_range(10.0, 26.0),
+			"ph": rng.randf_range(0.0, 6.28),
+			"sz": rng.randf_range(1.6, 2.8),
+			"heart": (i % 2 == 0),
+		})
+	shake = 3.5
+	flash_a = 0.35
+	flash_col = Color(1.0, 0.36, 0.68)
+	AudioManager.play_sfx("lightning", 0.72)
+	cam_zoom = 1.0
+	cam_focus = Vector2(W * 0.5, H * 0.5)
 
 
 func _advance_win_dialogue() -> void:
@@ -860,8 +894,12 @@ func _start_fight() -> void:
 	hero_blood.clear()
 	go_t = 0.0
 	go_timer = 15.0
+	go_zero_t = 0.0
 	go_thud = false
 	go_dust.clear()
+	roza_t = 0.0
+	roza_step = 0
+	roza_petals.clear()
 	wave_r = -1.0
 	combo = 0
 	combo_t = 0.0
@@ -1246,8 +1284,15 @@ func _process(delta: float) -> void:
 					"life": rng.randf_range(0.32, 0.62),
 					"max": 0.62,
 				})
-		if go_t >= 0.95 and go_timer > 0.0:
-			go_timer = maxf(0.0, go_timer - dt)
+		if go_t >= 0.95:
+			if go_timer > 0.0:
+				go_timer = maxf(0.0, go_timer - dt)
+			else:
+				go_zero_t += dt
+				if go_zero_t >= 0.45:
+					_enter_roza_ending()
+					queue_redraw()
+					return
 		var alive_gd: Array = []
 		for gd_p in go_dust:
 			gd_p["life"] = float(gd_p["life"]) - dt
@@ -1257,6 +1302,36 @@ func _process(delta: float) -> void:
 			if float(gd_p["life"]) > 0.0 and float(gd_p["y"]) <= 240.0:
 				alive_gd.append(gd_p)
 		go_dust = alive_gd
+		cam_zoom = 1.0
+		cam_focus = Vector2(W * 0.5, H * 0.5)
+		queue_redraw()
+		return
+
+	if phase == "roza_ending":
+		roza_t += dt
+		if roza_step == 0 and roza_t >= 0.15:
+			roza_step = 1
+			AudioManager.play_sfx("text_blip", 1.18)
+		elif roza_step == 1 and roza_t >= 1.35:
+			roza_step = 2
+			shake = 3.0
+			AudioManager.play_sfx("jump", 0.95)
+		elif roza_step == 2 and roza_t >= 1.92:
+			roza_step = 3
+			shake = 3.8
+			AudioManager.play_sfx("text_blip", 1.42)
+		elif roza_step == 3 and roza_t >= 2.85:
+			roza_step = 4
+			AudioManager.play_sfx("double_jump", 1.10)
+		elif roza_step == 4 and roza_t >= 5.75:
+			roza_step = 5
+			AudioManager.play_sfx("powerup", 0.95)
+		for rp in roza_petals:
+			rp["y"] = float(rp["y"]) + float(rp["vy"]) * dt
+			rp["x"] = float(rp["x"]) + sin(roza_t * 1.9 + float(rp["ph"])) * 14.0 * dt
+			if float(rp["y"]) > H + 6.0:
+				rp["y"] = 104.0
+				rp["x"] = rng.randf_range(24.0, W - 24.0)
 		cam_zoom = 1.0
 		cam_focus = Vector2(W * 0.5, H * 0.5)
 		queue_redraw()
@@ -1621,7 +1696,7 @@ func _update_hero(dt: float) -> void:
 	elif blocking:
 		if inp != 0.0:
 			facing = inp
-		vx = lerpf(vx, inp * spd * 0.28, minf(1.0, dt * 14.0))
+		vx = lerpf(vx, inp * spd * 0.42, minf(1.0, dt * 14.0))
 		vy += GRAVITY * dt
 	elif hero_hurt_t > 0.14:
 		vx = lerpf(vx, 0.0, minf(1.0, dt * 3.5))
@@ -2102,7 +2177,7 @@ func _update_enemies(dt: float) -> void:
 				e["vy"] = -135.0
 				e["hurt_t"] = 0.22
 				e["flash"] = 0.12
-				block_hit_t = 0.18
+				block_hit_t = 0.28
 				invuln = maxf(invuln, 0.24)
 				energy = minf(100.0, energy + 6.0)
 				hit_stop = maxf(hit_stop, 0.032)
@@ -2479,7 +2554,7 @@ func _spawn_hero_blood(pos: Vector2, src_x: float) -> void:
 
 
 func _handle_hero_block(src_x: float, hit_pos: Vector2) -> void:
-	block_hit_t = 0.16
+	block_hit_t = 0.28
 	energy = minf(100.0, energy + 5.0)
 	vx = (1.0 if px >= src_x else -1.0) * 110.0
 	hit_stop = maxf(hit_stop, 0.026)
@@ -2576,7 +2651,12 @@ func _hero_anim_key() -> String:
 	elif parry_t > 0.0:
 		base_k = "parry_0" if parry_t > 0.13 else "parry_1"
 	elif blocking:
-		base_k = "block_hit" if block_hit_t > 0.0 else "block"
+		if block_hit_t > 0.0:
+			base_k = "block_hit_0" if block_hit_t > 0.19 else ("block_hit_1" if block_hit_t > 0.09 else "block_hit_2")
+		elif absf(vx) > 8.0 and on_ground:
+			base_k = "block_walk_%d" % (int(t * 7.5) % 4)
+		else:
+			base_k = "block"
 	elif kick_t > 0.0:
 		base_k = "dropkick_0"
 	elif kick_charging:
@@ -2831,8 +2911,9 @@ func _draw() -> void:
 			if kick_charge >= 0.62:
 				draw_string(font, Vector2(px - 18.0, py - 30.0), "MAX 4!", HORIZONTAL_ALIGNMENT_CENTER, 36, 7, Color(1.0, 0.96, 0.38))
 		if blocking:
-			var bc_col := Color(0.75, 0.98, 1.0, 0.55 if block_hit_t > 0.0 else 0.30)
-			draw_arc(Vector2(px + facing * 6.0, py - 2.0), 14.0 if block_hit_t > 0.0 else 12.0, -PI * 0.45 if facing >= 0.0 else PI * 0.55, PI * 0.45 if facing >= 0.0 else PI * 1.45, 12, bc_col, 2.6 if block_hit_t > 0.0 else 1.8)
+			var b_rad: float = (16.5 if block_hit_t > 0.14 else 14.0) if block_hit_t > 0.0 else 12.0
+			var bc_col := Color(0.78, 0.98, 1.0, 0.65 if block_hit_t > 0.14 else (0.45 if block_hit_t > 0.0 else 0.30))
+			draw_arc(Vector2(px + facing * 6.0, py - 2.0), b_rad, -PI * 0.45 if facing >= 0.0 else PI * 0.55, PI * 0.45 if facing >= 0.0 else PI * 1.45, 12, bc_col, 2.8 if block_hit_t > 0.0 else 1.8)
 		var hurt_jx: float = (sin(t * 70.0) * 1.4) if hero_hurt_t > 0.0 else 0.0
 		var hero_mod := Color(1.16, 0.86, 0.88, blink_a) if (hero_hurt_t > 0.0 and int(t * 24.0) % 2 == 0) else Color(1.0, 1.0, 1.0, blink_a)
 		_draw_spr(hero_tex[h_key], Vector2(px + web_wiggle + hurt_jx, py), facing < 0.0, 1.0, hero_mod)
@@ -2914,6 +2995,9 @@ func _draw() -> void:
 		_draw_endless_btn(font)
 	elif phase == "gameover":
 		_draw_gameover(font)
+		_draw_endless_btn(font)
+	elif phase == "roza_ending":
+		_draw_roza_ending(font)
 		_draw_endless_btn(font)
 	elif phase == "gk_menu":
 		_draw_gk_menu(font)
@@ -4170,6 +4254,228 @@ func _draw_gameover(font: Font) -> void:
 	draw_string(font, Vector2(0, 272), "Волна: %d  •  Рекорд: %d  •  Счёт: %d  •  %s: %s" % [wave_num, best_wave, score, gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.88, 0.56, ui_a))
 	draw_string(font, Vector2(0, 289), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.95, 0.95, 1.0, 0.90 * ui_a))
 	draw_string(font, Vector2(0, 310), "R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.84, 0.88, 0.98, 0.88 * ui_a))
+
+
+func _draw_px_heart(pos: Vector2, s: float, col: Color) -> void:
+	draw_rect(Rect2(pos.x - s * 2.0, pos.y - s * 1.5, s * 1.6, s * 1.6), col)
+	draw_rect(Rect2(pos.x + s * 0.4, pos.y - s * 1.5, s * 1.6, s * 1.6), col)
+	draw_rect(Rect2(pos.x - s * 2.2, pos.y - s * 0.4, s * 4.4, s * 1.4), col)
+	draw_rect(Rect2(pos.x - s * 1.5, pos.y + s * 0.8, s * 3.0, s * 1.1), col)
+	draw_rect(Rect2(pos.x - s * 0.7, pos.y + s * 1.7, s * 1.4, s * 0.9), col)
+
+
+func _draw_roza_ending_bubble(font: Font, pos: Vector2, txt: String, col: Color, alpha: float) -> void:
+	if alpha <= 0.02:
+		return
+	var bw: float = clampf(float(txt.length()) * 5.6 + 16.0, 56.0, 210.0)
+	var bh: float = 18.0
+	var bx: float = clampf(pos.x - bw * 0.5, 8.0, W - bw - 8.0)
+	var by: float = clampf(pos.y - bh, 12.0, H - 30.0)
+	draw_rect(Rect2(bx, by, bw, bh), Color(0.08, 0.04, 0.12, 0.92 * alpha))
+	draw_rect(Rect2(bx, by, bw, bh), Color(col.r, col.g, col.b, alpha), false, 1.5)
+	draw_string(font, Vector2(bx, by + 12.0), txt, HORIZONTAL_ALIGNMENT_CENTER, bw, 8, Color(1.0, 0.96, 0.98, alpha))
+
+
+func _draw_roza_ending(font: Font) -> void:
+	var cx: float = W * 0.5
+	var floor_top: float = 192.0
+	var floor_hero_y: float = 236.0
+	var ceil_y: float = 102.0
+	var swing: float = sin(roza_t * 1.45) * 0.085
+	var pink_flick: float = 0.25 if (roza_t < 1.35 and int(roza_t * 14.0) % 3 == 0) else 0.0
+	var flk: float = (0.86 + 0.14 * sin(roza_t * 15.0)) if roza_t < 1.35 else (0.92 + 0.08 * sin(roza_t * 7.0))
+
+	# 1. Same dark room + edge-to-edge checkered floor tinted slightly warm pink as the Rozas arrive!
+	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.02, 0.05))
+	draw_rect(Rect2(0, ceil_y, W, floor_top - ceil_y), Color(0.05 + pink_flick * 0.08, 0.03, 0.07 + pink_flick * 0.04))
+	for wx in range(36, int(W), 72):
+		draw_line(Vector2(float(wx), ceil_y), Vector2(float(wx), floor_top), Color(0.09, 0.06, 0.12, 0.65), 1.0)
+	draw_line(Vector2(0, ceil_y), Vector2(W, ceil_y), Color(0.18, 0.12, 0.24, 0.90), 2.0)
+	draw_line(Vector2(0, floor_top), Vector2(W, floor_top), Color(0.20, 0.14, 0.26, 0.85), 1.5)
+	var lamp_fx: float = cx + sin(swing) * 185.0
+	var rose_tint: float = clampf((roza_t - 0.5) / 2.2, 0.0, 0.28)
+	var rows := 9
+	var cols := 18
+	for r in range(rows):
+		var t0: float = float(r) / float(rows)
+		var t1: float = float(r + 1) / float(rows)
+		var y0: float = floor_top + (H - floor_top) * pow(t0, 1.48)
+		var y1: float = floor_top + (H - floor_top) * pow(t1, 1.48)
+		var hw0: float = 310.0 + t0 * 260.0
+		var hw1: float = 310.0 + t1 * 260.0
+		for c in range(cols):
+			var u0: float = (float(c) / float(cols)) * 2.0 - 1.0
+			var u1: float = (float(c + 1) / float(cols)) * 2.0 - 1.0
+			var x00: float = cx + u0 * hw0
+			var x01: float = cx + u1 * hw0
+			var x10: float = cx + u0 * hw1
+			var x11: float = cx + u1 * hw1
+			var mid_x: float = (x00 + x01 + x10 + x11) * 0.25
+			var mid_y: float = (y0 + y1) * 0.5
+			var d_lit: float = clampf(1.0 - Vector2((mid_x - lamp_fx) / 155.0, (mid_y - 232.0) / 88.0).length(), 0.0, 1.0)
+			var is_light: bool = ((r + c) % 2 == 0)
+			var base_v: float = 0.13 if is_light else 0.06
+			var lit_r: float = (base_v + d_lit * ((0.30 if is_light else 0.13) + rose_tint * 0.35)) * flk
+			var lit_g: float = (base_v * 0.90 + d_lit * (0.19 if is_light else 0.08)) * flk
+			var lit_b: float = (base_v * 1.15 + d_lit * ((0.14 if is_light else 0.06) + rose_tint * 0.22)) * flk
+			draw_polygon(PackedVector2Array([Vector2(x00, y0), Vector2(x01, y0), Vector2(x11, y1), Vector2(x10, y1)]), PackedColorArray([Color(lit_r, lit_g, lit_b), Color(lit_r, lit_g, lit_b), Color(lit_r, lit_g, lit_b), Color(lit_r, lit_g, lit_b)]))
+
+	# Cheeky wooden sign pointing right during abduction ("К РОЗЕ ->")
+	var sign_a: float = clampf((roza_t - 0.8) / 0.4, 0.0, 1.0) * (1.0 - clampf((roza_t - 5.9) / 0.6, 0.0, 1.0))
+	if sign_a > 0.02:
+		draw_rect(Rect2(520.0, 198.0, 4.0, 38.0), Color(0.42, 0.26, 0.16, sign_a))
+		draw_rect(Rect2(492.0, 186.0, 62.0, 16.0), Color(0.68, 0.44, 0.26, sign_a))
+		draw_rect(Rect2(492.0, 186.0, 62.0, 16.0), Color(1.0, 0.62, 0.80, sign_a), false, 1.2)
+		draw_string(font, Vector2(492.0, 198.0), "К РОЗЕ ->", HORIZONTAL_ALIGNMENT_CENTER, 62.0, 7, Color(1.0, 0.94, 0.96, sign_a))
+
+	# 2. Compute 10 Rozas & Hero positions across 3 slapstick acts!
+	var hero_pos := Vector2(cx, floor_hero_y)
+	var hero_rot: float = -88.0
+	var hero_visible: bool = roza_t < 5.75
+	var march_off: float = 0.0
+	if roza_t >= 2.8:
+		march_off = (roza_t - 2.8) * 135.0
+	var lift_u: float = clampf((roza_t - 1.85) / 0.35, 0.0, 1.0)
+	if roza_t >= 1.85:
+		hero_pos = Vector2(cx + march_off + sin(roza_t * 16.0) * 1.4, lerpf(floor_hero_y, 198.0, lift_u) + sin(roza_t * 15.0) * 2.2 * lift_u)
+		hero_rot = -88.0 + sin(roza_t * 13.0) * 5.0 * lift_u
+
+	var roza_dict: Dictionary = enemy_tex["roza"] if enemy_tex.has("roza") else {}
+	var r_keys := ["move", "move_1", "move_2", "move_3"]
+	# Draw back row (5 Rozas), then Hero if lifted, then front row (5 Rozas)!
+	for layer in range(2):
+		if layer == 1 and hero_visible:
+			# Shadow underneath hero or under crowd
+			draw_set_transform(_cur_off + Vector2(hero_pos.x, floor_hero_y + 10.0) * _cur_scale, 0.0, Vector2(_cur_scale, _cur_scale * 0.36))
+			draw_circle(Vector2.ZERO, 24.0 if roza_t < 2.8 else 36.0, Color(0, 0, 0, 0.56))
+			draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
+			var hp_pfx: String = _hero_state_prefix()
+			var ko_key: String = (hp_pfx + "ko") if hero_tex.has(hp_pfx + "ko") else "ko"
+			if hero_tex.has(ko_key):
+				_draw_spr_rot(hero_tex[ko_key], hero_pos, false, 1.32, hero_rot, Color(1.0 * flk, 0.94 * flk, 0.88 * flk))
+			if roza_t >= 1.85 and roza_t < 5.6:
+				# Comic blue panic sweat drops flying off lifted hero!
+				for sd in range(3):
+					var sdy: float = fmod(roza_t * 48.0 + float(sd) * 11.0, 20.0)
+					draw_rect(Rect2(hero_pos.x - 16.0 - float(sd) * 5.0, hero_pos.y - 12.0 - sdy * 0.4 + sdy * 0.7, 2.2, 3.0), Color(0.45, 0.88, 1.0, 0.92))
+		for ri in range(10):
+			var row_i: int = ri % 2
+			if row_i != layer:
+				continue
+			var side_i: int = int(float(ri) / 5.0)
+			var slot_i: int = ri % 5 # 0..4
+			var rx: float = cx
+			var ry: float = (224.0 if layer == 0 else 246.0)
+			var flip_r: bool = false
+			var rk: String = r_keys[int(roza_t * 11.0 + float(ri) * 0.7) % 4]
+			if roza_t < 1.3:
+				var ap: float = clampf(roza_t / 1.15, 0.0, 1.0)
+				var ae: float = 1.0 - pow(1.0 - ap, 2.4)
+				var start_x: float = (-24.0 - float(slot_i) * 26.0) if side_i == 0 else (W + 24.0 + float(slot_i) * 26.0)
+				var target_x: float = (cx - 46.0 - float(slot_i) * 22.0) if side_i == 0 else (cx + 46.0 + float(slot_i) * 22.0)
+				rx = lerpf(start_x, target_x, ae)
+				flip_r = (side_i == 1)
+				if ap >= 0.95:
+					rk = "alert"
+			elif roza_t < 2.8:
+				var gather_p: float = clampf((roza_t - 1.3) / 0.55, 0.0, 1.0)
+				var old_x: float = (cx - 46.0 - float(slot_i) * 22.0) if side_i == 0 else (cx + 46.0 + float(slot_i) * 22.0)
+				var pack_x: float = cx - 44.0 + float(slot_i) * 22.0 + (8.0 if layer == 1 else -4.0)
+				rx = lerpf(old_x, pack_x, gather_p)
+				ry -= absf(sin(roza_t * 13.0 + float(ri))) * 6.0
+				flip_r = (rx > cx + 6.0) if roza_t < 2.35 else false
+				if roza_t < 1.85 and ri < 2:
+					rk = "alert"
+			else:
+				rx = cx - 44.0 + float(slot_i) * 22.0 + (8.0 if layer == 1 else -4.0) + march_off
+				ry -= absf(sin(roza_t * 12.0 + float(ri) * 0.8)) * 4.5
+				flip_r = false
+			if rx < -60.0 or rx > W + 60.0:
+				continue
+			# Little ground shadow under each Roza
+			draw_set_transform(_cur_off + Vector2(rx, ry + 13.0) * _cur_scale, 0.0, Vector2(_cur_scale, _cur_scale * 0.35))
+			draw_circle(Vector2.ZERO, 10.0, Color(0, 0, 0, 0.45))
+			draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
+			if roza_dict.has(rk):
+				_draw_spr(roza_dict[rk], Vector2(rx, ry), flip_r, 1.15, Color(1.04 * flk, 0.96 * flk, 1.0 * flk))
+			# Floating pink pixel heart above alternating Rozas!
+			if ri % 2 == 0 or roza_t >= 1.3:
+				var hy_off: float = 20.0 + fmod(roza_t * 22.0 + float(ri) * 7.0, 14.0)
+				_draw_px_heart(Vector2(rx + sin(roza_t * 5.0 + float(ri)) * 3.0, ry - hy_off), 1.35, Color(1.0, 0.36, 0.68, 0.92))
+
+	# 3. Lonely forgotten red scarf puff left on checkered floor after they leave!
+	if roza_t >= 5.2:
+		var lf_a: float = clampf((roza_t - 5.2) / 0.5, 0.0, 1.0)
+		draw_rect(Rect2(cx - 8.0, floor_hero_y + 2.0, 12.0, 4.0), Color(0.90, 0.18, 0.28, lf_a))
+		draw_rect(Rect2(cx - 12.0, floor_hero_y + 5.0, 9.0, 3.0), Color(0.84, 0.72, 0.52, lf_a))
+		_draw_px_heart(Vector2(cx + 8.0, floor_hero_y - 2.0), 1.5, Color(1.0, 0.42, 0.72, lf_a))
+
+	# 4. Swinging Hanging Lamp + Warm Rose-Gold Volumetric Spotlight Cone!
+	var lamp_piv := Vector2(cx, ceil_y)
+	var lamp_x: float = cx + sin(swing) * 44.0
+	var lamp_end := Vector2(cx + sin(swing) * 52.0, 150.0)
+	draw_rect(Rect2(cx - 5.0, ceil_y - 2.0, 10.0, 4.0), Color(0.24, 0.24, 0.30))
+	draw_line(lamp_piv, Vector2(lamp_x, 134.0), Color(0.32, 0.32, 0.38), 2.0)
+	var cone_pts := PackedVector2Array([
+		Vector2(lamp_end.x - 18.0, lamp_end.y - 4.0),
+		Vector2(lamp_end.x + 18.0, lamp_end.y - 4.0),
+		Vector2(lamp_fx + 154.0, 294.0),
+		Vector2(lamp_fx - 154.0, 294.0),
+	])
+	var c_top := Color(1.0, 0.78 + (1.0 - rose_tint) * 0.12, 0.72, 0.24 * flk)
+	var c_bot := Color(1.0, 0.58, 0.74, 0.03 * flk)
+	draw_polygon(cone_pts, PackedColorArray([c_top, c_top, c_bot, c_bot]))
+	if lamp_tex != null:
+		_draw_spr_rot(lamp_tex, Vector2(lamp_x, 142.0), false, 1.5, rad_to_deg(swing), Color.WHITE)
+	draw_circle(lamp_end, 8.0, Color(1.0, 0.88, 0.78, 0.48 * flk))
+
+	# 5. Subtle outer room vignette
+	var v_edge := Color(0.0, 0.0, 0.0, 0.68)
+	var v_mid := Color(0.0, 0.0, 0.0, 0.0)
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(118, 0), Vector2(118, H), Vector2(0, H)]), PackedColorArray([v_edge, v_mid, v_mid, v_edge]))
+	draw_polygon(PackedVector2Array([Vector2(W - 118, 0), Vector2(W, 0), Vector2(W, H), Vector2(W - 118, H)]), PackedColorArray([v_mid, v_edge, v_edge, v_mid]))
+
+	# 6. Fade out Game Over dead portrait/timer gently at start (keeps portrait slide exclusive to Game Over!)
+	if roza_t < 0.45:
+		var fa: float = 1.0 - (roza_t / 0.45)
+		draw_rect(Rect2(cx - 24.0, 12.0, 48.0, 48.0), Color(0, 0, 0, 0.90 * fa))
+		if face_tex.has("ko"):
+			draw_texture_rect(face_tex["ko"], Rect2(cx - 20.0, 16.0, 40.0, 40.0), false, Color(1.0, 0.94, 0.94, fa))
+		draw_string(font, Vector2(0, 77), "00", HORIZONTAL_ALIGNMENT_CENTER, W, 19, Color(1.0, 0.32, 0.36, fa))
+
+	# 7. Slapstick comic speech bubbles during acts 1–3!
+	if roza_t >= 0.45 and roza_t < 1.35:
+		_draw_roza_ending_bubble(font, Vector2(cx - 90.0, 186.0), "Ой, кто тут уснул...", Color(1.0, 0.48, 0.78), 1.0)
+	elif roza_t >= 1.35 and roza_t < 2.05:
+		_draw_roza_ending_bubble(font, Vector2(cx, 178.0), "Афтерлайф — не отмазка! Берём!", Color(1.0, 0.42, 0.72), 1.0)
+	elif roza_t >= 2.05 and roza_t < 3.15:
+		_draw_roza_ending_bubble(font, Vector2(clampf(hero_pos.x, 96.0, W - 96.0), 152.0), "СТОЙТЕ! Я ЖЕ УМЕР!!", Color(0.45, 0.92, 1.0), 1.0)
+		if roza_t >= 2.45:
+			_draw_roza_ending_bubble(font, Vector2(clampf(hero_pos.x - 24.0, 96.0, W - 96.0), 206.0), "Тем более — навсегда!", Color(1.0, 0.48, 0.78), 1.0)
+	elif roza_t >= 3.15 and roza_t < 5.35:
+		_draw_roza_ending_bubble(font, Vector2(clampf(hero_pos.x, 96.0, W - 96.0), 152.0), "А-А-А! НЕ ВЕЧНЫЙ СНУ-СНУ!", Color(0.45, 0.92, 1.0), 1.0)
+		if roza_t >= 3.9:
+			_draw_roza_ending_bubble(font, Vector2(clampf(hero_pos.x - 10.0, 86.0, W - 86.0), 210.0), "Сну-сну! Сну-сну! Сну-сну!", Color(1.0, 0.48, 0.78), 1.0)
+
+	# 8. Drifting pink hearts & rose petals in Act 4 + Hilarious Secret Ending Card!
+	if roza_t >= 5.55:
+		var card_a: float = clampf((roza_t - 5.55) / 0.65, 0.0, 1.0)
+		for rp in roza_petals:
+			var rcol := Color(1.0, 0.40, 0.72, 0.75 * card_a) if bool(rp["heart"]) else Color(0.95, 0.24, 0.44, 0.70 * card_a)
+			if bool(rp["heart"]):
+				_draw_px_heart(Vector2(float(rp["x"]), float(rp["y"])), float(rp["sz"]) * 0.65, rcol)
+			else:
+				draw_rect(Rect2(float(rp["x"]), float(rp["y"]), float(rp["sz"]) * 1.4, float(rp["sz"])), rcol)
+		draw_rect(Rect2(88.0, 20.0, W - 176.0, 74.0), Color(0.10, 0.03, 0.10, 0.88 * card_a))
+		draw_rect(Rect2(88.0, 20.0, W - 176.0, 74.0), Color(1.0, 0.44, 0.76, 0.95 * card_a), false, 2.0)
+		_draw_px_heart(Vector2(106.0, 56.0), 2.4, Color(1.0, 0.40, 0.72, card_a))
+		_draw_px_heart(Vector2(W - 106.0, 56.0), 2.4, Color(1.0, 0.40, 0.72, card_a))
+		draw_string(font, Vector2(0, 38), "СЕКРЕТНАЯ КОНЦОВКА ROZA", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.74, 0.88, card_a))
+		draw_string(font, Vector2(0, 62), "«ВЕЧНЫЙ СНУ СНУ»", HORIZONTAL_ALIGNMENT_CENTER, W, 20, Color(1.0, 0.44, 0.78, card_a))
+		draw_string(font, Vector2(0, 82), "Таймер истёк — 10 Roza унесли героя в «рабство» навсегда!", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.92, 0.70, card_a))
+		draw_string(font, Vector2(0, 272), "Даже афтерлайф не спас от Roza. (Шуточная концовка 1/1)", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.76, 0.88, card_a))
+		draw_string(font, Vector2(0, 289), "Волна: %d  •  Рекорд: %d  •  Счёт: %d" % [wave_num, best_wave, score], HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.88, 0.56, card_a))
+		draw_string(font, Vector2(0, 310), "R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.84, 0.88, 0.98, 0.90 * card_a))
 
 
 func _draw_gk_menu(font: Font) -> void:
