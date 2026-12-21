@@ -216,6 +216,7 @@ var _cur_off := Vector2.ZERO
 var _cur_scale := 2.0
 var zeike_tex: Dictionary = {}
 var proj_tex: Dictionary = {}
+var gib_tex: Dictionary = {}
 
 # Music-reactive visualizer (BGM bus ONLY) + HP distortion + low-HP state
 var spec_inst: AudioEffectSpectrumAnalyzerInstance = null
@@ -346,11 +347,21 @@ func _load_textures() -> void:
 		if ResourceLoader.exists(gkp):
 			gk_scene_tex[sid] = load(gkp)
 
-	var env_keys := ["gg_bg_far", "gg_bg_mid", "gg_bg_near", "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail"]
+	var env_keys := [
+		"gg_bg_far", "gg_bg_mid", "gg_bg_near",
+		"gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail",
+		"gg_xmas_bg_far", "gg_xmas_bg_mid", "gg_xmas_floor", "gg_xmas_plat", "gg_xmas_tree", "gg_xmas_pillar",
+		"gg_exe_bg_far", "gg_exe_bg_mid", "gg_exe_floor", "gg_exe_plat", "gg_exe_flower_head", "gg_exe_flower_closed",
+		"gg_br_wall", "gg_br_ceiling", "gg_br_ceiling_off", "gg_br_floor", "gg_br_plat", "gg_br_door",
+	]
 	for ek in env_keys:
 		var ep := "res://Assets/Sprites/%s.png" % ek
 		if ResourceLoader.exists(ep):
 			env_tex[ek] = load(ep)
+	for gk in ["brain", "heart", "kidney", "lungs", "liver", "spleen", "intestine", "stomach", "rib", "skull_chip", "gore", "bone"]:
+		var gp: String = "res://Assets/Sprites/gg_gib_%s.png" % gk
+		if ResourceLoader.exists(gp):
+			gib_tex[gk] = load(gp)
 	if ResourceLoader.exists("res://Assets/Sprites/giant_orange.png"):
 		orange_tex = load("res://Assets/Sprites/giant_orange.png")
 	for zk in ["zeike_idle_0", "zeike_idle_1", "zeike_hold", "zeike_drop"]:
@@ -2114,29 +2125,31 @@ func _spawn_yellow_gibs(pos: Vector2) -> void:
 		Color(0.86, 0.58, 0.0),
 		Color(0.60, 0.38, 0.0),
 	]
-	var count := rng.randi_range(12, 16)
-	for i in range(count):
-		if gibs.size() >= 150:
+	# Stylized organ burst inspired by Gunsaw Character Organs (kidney renders BEHIND!)
+	var organ_plan: Array = [
+		"kidney", "kidney", "brain", "heart", "lungs",
+		"liver", "spleen", "intestine", "stomach", "rib", "skull_chip",
+		"gore", "gore", "gore", "bone", "bone",
+	]
+	for i in range(organ_plan.size()):
+		if gibs.size() >= 160:
 			gibs.remove_at(0)
-		var ang := rng.randf_range(-PI * 0.96, -0.04) if i < 9 else rng.randf_range(0.0, TAU)
-		var spd := rng.randf_range(95.0, 285.0)
-		var gw := rng.randf_range(4.0, 11.0)
-		var gh := rng.randf_range(2.5, 8.5)
-		if i == 0:
-			gw = 8.5
-			gh = 8.5  # chunky head piece
-		elif i <= 4:
-			gw = rng.randf_range(8.0, 13.0)
-			gh = rng.randf_range(3.0, 4.5)  # flying limbs
+		var gkind: String = String(organ_plan[i])
+		var ang := rng.randf_range(-PI * 0.96, -0.04) if i < 11 else rng.randf_range(0.0, TAU)
+		var spd := rng.randf_range(95.0, 275.0)
+		var gw: float = 12.0 if gkind in ["brain", "lungs", "intestine", "heart"] else (8.0 if gkind in ["gore", "bone"] else 10.0)
+		var gh: float = 10.0 if gkind not in ["gore", "bone", "rib"] else (6.5 if gkind == "rib" else 7.0)
 		gibs.append({
 			"x": pos.x + rng.randf_range(-6.0, 6.0),
 			"y": pos.y + rng.randf_range(-8.0, 4.0),
 			"vx": cos(ang) * spd,
-			"vy": sin(ang) * spd - rng.randf_range(45.0, 125.0),
+			"vy": sin(ang) * spd - rng.randf_range(50.0, 130.0),
 			"rot": rng.randf_range(0.0, TAU),
-			"vrot": rng.randf_range(-17.0, 17.0),
+			"vrot": rng.randf_range(-16.0, 16.0),
 			"w": gw,
 			"h": gh,
+			"kind": gkind,
+			"behind": gkind == "kidney",
 			"col": pal[rng.randi() % pal.size()],
 			"grounded": false,
 			"life": rng.randf_range(22.0, 32.0),
@@ -2693,7 +2706,7 @@ func _draw_rift_arena() -> void:
 	draw_line(Vector2(cx_rift + sin(t * 4.0) * 6.0, 118.0), Vector2(cx_rift - sin(t * 3.2) * 5.0, 214.0), Color(1.0, 0.55, 0.85, 0.35 + music_mid * 0.38), 2.0 + beat_pulse * 1.5)
 
 	var cam_shift := cam_x - ARENA_W * 0.5
-	_draw_parallax_layer("gg_bg_far", -cam_shift * 0.12 - t * 2.2, FLOOR_Y - 56.0, 0.62, Color(0.56, 0.42, 0.78, 0.66))
+	_draw_parallax_layer("gg_bg_far", -cam_shift * 0.12 - t * 2.2, FLOOR_Y - 52.0, 1.0, Color(0.84, 0.72, 1.0, 0.82))
 
 	# 16 Music-Reactive Neon Spectrum Equalizer Bars spanning wider center!
 	var eq_count := spec_bands.size()
@@ -2709,8 +2722,8 @@ func _draw_rift_arena() -> void:
 			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, bh_eq), bar_col)
 			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, 3.0), Color(1.0, 0.86, 0.98, 0.42 + v * 0.55))
 
-	_draw_parallax_layer("gg_bg_mid", -cam_shift * 0.24 - t * 4.2, FLOOR_Y + 2.0, 0.68, Color(0.68, 0.56, 0.84, 0.82))
-	_draw_parallax_layer("gg_bg_near", -cam_shift * 0.38 - t * 6.5, FLOOR_Y + 2.0, 0.56, Color(0.84, 0.74, 0.92, 0.88))
+	_draw_parallax_layer("gg_bg_mid", -cam_shift * 0.24 - t * 4.2, FLOOR_Y + 2.0, 1.0, Color(0.92, 0.84, 1.0, 0.92))
+	_draw_parallax_layer("gg_bg_near", -cam_shift * 0.38 - t * 6.5, FLOOR_Y + 2.0, 0.88, Color(0.95, 0.90, 1.0, 0.90))
 
 	# Broken obsidian pillars spread across 960px
 	var pillars := [Rect2(24, 52, 26, 222), Rect2(190, 92, 22, 182), Rect2(362, 74, 24, 200), Rect2(574, 74, 24, 200), Rect2(748, 86, 22, 188), Rect2(908, 48, 28, 226)]
@@ -2736,13 +2749,13 @@ func _draw_rift_arena() -> void:
 
 	if env_tex.has("gg_tile_floor_top"):
 		var ftop: Texture2D = env_tex["gg_tile_floor_top"]
-		var fx := -200.0
-		while fx < ARENA_W + 200.0:
-			draw_texture_rect(ftop, Rect2(fx, FLOOR_Y, 50.0, 50.0), false, Color(0.92, 0.88, 1.0))
-			fx += 50.0
+		var fx := -256.0
+		while fx < ARENA_W + 256.0:
+			draw_texture_rect(ftop, Rect2(fx, FLOOR_Y, 64.0, 64.0), false, Color.WHITE)
+			fx += 64.0
 	else:
 		draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.09, 0.06, 0.15))
-	draw_rect(Rect2(-320, FLOOR_Y + 50, ARENA_W + 640, 200), Color(0.06, 0.04, 0.10))
+	draw_rect(Rect2(-320, FLOOR_Y + 64, ARENA_W + 640, 200), Color(0.06, 0.04, 0.10))
 	for gx in range(-160, int(ARENA_W) + 200, 48):
 		draw_line(Vector2(ARENA_W * 0.5 + (gx - ARENA_W * 0.5) * 0.65, FLOOR_Y), Vector2(gx, H), Color(0.95, 0.22, 0.52, 0.14 + music_bass * 0.28), 1.0 + beat_pulse * 0.6)
 	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 2.5), Color(1.0, 0.28 + beat_pulse * 0.35, 0.54 + beat_pulse * 0.2, 0.82))
@@ -2754,8 +2767,8 @@ func _draw_rift_arena() -> void:
 			var ptex: Texture2D = env_tex["gg_tile_plat_top"]
 			var ppx: float = pl.position.x
 			while ppx < pl.end.x:
-				var pw: float = minf(20.0, pl.end.x - ppx)
-				draw_texture_rect_region(ptex, Rect2(ppx, pl.position.y, pw, pl.size.y), Rect2(0, 0, pw * 1.5, 16), Color(0.96, 0.92, 1.0))
+				var pw: float = minf(32.0, pl.end.x - ppx)
+				draw_texture_rect_region(ptex, Rect2(ppx, pl.position.y, pw, pl.size.y), Rect2(0, 0, pw, 16), Color.WHITE)
 				ppx += pw
 		else:
 			draw_rect(pl, Color(0.18, 0.19, 0.34))
@@ -2772,76 +2785,32 @@ func _draw_rift_arena() -> void:
 
 
 func _draw_xmas_arena() -> void:
-	# Festive winter twilight sky + aurora synced to BGM bass
-	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.04, 0.07, 0.18))
-	draw_rect(Rect2(-320, 70, ARENA_W + 640, 120), Color(0.08, 0.14, 0.30, 0.72))
-	draw_rect(Rect2(-320, 175, ARENA_W + 640, 100), Color(0.14, 0.24, 0.42, 0.55))
-	# Glowing aurora ribbons
-	for ai in range(3):
-		var ap := PackedVector2Array()
-		for ax in range(-120, int(ARENA_W) + 160, 40):
-			ap.append(Vector2(ax, 58.0 + float(ai) * 18.0 + sin(float(ax) * 0.012 + t * 0.9 + float(ai)) * (14.0 + music_bass * 12.0)))
-		var acol := Color(0.22, 0.96, 0.68, 0.16 + music_bass * 0.12) if ai == 0 else (Color(0.32, 0.78, 1.0, 0.14) if ai == 1 else Color(0.95, 0.42, 0.72, 0.10))
-		draw_polyline(ap, acol, 18.0)
-	# Twinkling stars & moon
-	for si in range(42):
-		var sx: float = fmod(float(si) * 97.3 + 19.0, ARENA_W)
-		var sy: float = fmod(float(si) * 53.7 + 12.0, 152.0)
-		var tw: float = 0.45 + 0.55 * sin(t * 2.8 + float(si) * 1.7)
-		draw_rect(Rect2(sx, sy, 2.0, 2.0), Color(0.95, 0.98, 1.0, tw * 0.85))
-	draw_circle(Vector2(780, 56), 22.0, Color(1.0, 0.96, 0.80, 0.92))
-	draw_circle(Vector2(788, 52), 18.0, Color(0.05, 0.09, 0.22))
+	# Sega Genesis Ice-Cap Festive Twilight Sky + parallax pixel layers!
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.03, 0.05, 0.18))
+	var cam_shift: float = cam_x - ARENA_W * 0.5
+	_draw_parallax_layer("gg_xmas_bg_far", -cam_shift * 0.12 - t * 2.0, FLOOR_Y - 12.0, 1.75, Color.WHITE)
+	_draw_parallax_layer("gg_xmas_bg_mid", -cam_shift * 0.28 - t * 3.8, FLOOR_Y + 2.0, 1.15, Color.WHITE)
+	# Subtle music-reactive aurora pulse shimmer across top sky
+	draw_rect(Rect2(-320, 0, ARENA_W + 640, 86), Color(0.24, 0.96, 0.72, 0.04 + beat_pulse * 0.08))
 
-	# Distant snowy pine hills
-	for hi in range(-1, 10):
-		var hx: float = float(hi) * 126.0
-		draw_circle(Vector2(hx, FLOOR_Y + 8.0), 88.0, Color(0.14, 0.22, 0.36))
-		draw_circle(Vector2(hx, FLOOR_Y + 18.0), 80.0, Color(0.76, 0.88, 0.98, 0.22))
+	# GIANT 16-bit Pixel-Art Centerpiece Christmas Tree + Star Pulse!
+	var gtx: float = ARENA_W * 0.5
+	if env_tex.has("gg_xmas_tree"):
+		var ttex: Texture2D = env_tex["gg_xmas_tree"]
+		var tw_t: float = float(ttex.get_width()) * 1.38
+		var th_t: float = float(ttex.get_height()) * 1.38
+		draw_texture_rect(ttex, Rect2(gtx - tw_t * 0.5, FLOOR_Y - th_t, tw_t, th_t), false, Color.WHITE)
+		draw_circle(Vector2(gtx, FLOOR_Y - th_t + 19.0), 14.0 + beat_pulse * 7.0, Color(1.0, 0.90, 0.28, 0.28 + beat_pulse * 0.20))
 
-	# Background pine trees with glowing ornaments
-	var pines := [68.0, 168.0, 290.0, 670.0, 792.0, 892.0]
-	for pi in range(pines.size()):
-		var px0: float = float(pines[pi])
-		var ph: float = 78.0 + float(pi % 2) * 26.0
-		draw_rect(Rect2(px0 - 5, FLOOR_Y - 16, 10, 16), Color(0.32, 0.18, 0.10))
-		for tier in range(3):
-			var ty: float = FLOOR_Y - 14.0 - float(tier) * (ph * 0.28)
-			var tw0: float = 28.0 - float(tier) * 6.5
-			var tri := PackedVector2Array([Vector2(px0 - tw0, ty), Vector2(px0 + tw0, ty), Vector2(px0, ty - ph * 0.38)])
-			draw_colored_polygon(tri, Color(0.08, 0.30, 0.20))
-			draw_line(Vector2(px0 - tw0 * 0.6, ty - ph * 0.14), Vector2(px0 + tw0 * 0.6, ty - ph * 0.14), Color(0.92, 0.97, 1.0, 0.55), 2.0)
-			var bc: Color = [Color(1.0, 0.24, 0.30), Color(1.0, 0.88, 0.26), Color(0.35, 0.92, 1.0)][(tier + pi + int(t * 2.5)) % 3]
-			draw_circle(Vector2(px0 - tw0 * 0.35, ty - 4.0), 2.2, bc)
-			draw_circle(Vector2(px0 + tw0 * 0.32, ty - 5.0), 2.2, bc)
-
-	# GIANT Center Christmas Tree + Star + Gift Boxes!
-	var gtx := ARENA_W * 0.5
-	draw_rect(Rect2(gtx - 12, FLOOR_Y - 26, 24, 26), Color(0.36, 0.20, 0.10))
-	for tier in range(4):
-		var ty: float = FLOOR_Y - 22.0 - float(tier) * 38.0
-		var tw0: float = 64.0 - float(tier) * 12.0
-		draw_colored_polygon(PackedVector2Array([Vector2(gtx - tw0, ty), Vector2(gtx + tw0, ty), Vector2(gtx, ty - 56.0)]), Color(0.09, 0.38, 0.22))
-		for bi in range(5):
-			var bx0: float = gtx - tw0 * 0.66 + float(bi) * (tw0 * 0.33)
-			var bcol: Color = [Color(1.0, 0.24, 0.28), Color(1.0, 0.86, 0.24), Color(0.32, 0.92, 1.0), Color(0.98, 0.52, 0.88)][(bi + tier + int(t * 3.0)) % 4]
-			draw_circle(Vector2(bx0, ty - 6.0 + sin(float(bi)) * 4.0), 2.8 + beat_pulse * 1.1, bcol)
-	var st_y := FLOOR_Y - 196.0
-	draw_circle(Vector2(gtx, st_y), 14.0 + beat_pulse * 6.0, Color(1.0, 0.88, 0.28, 0.36))
-	draw_circle(Vector2(gtx, st_y), 6.5, Color(1.0, 0.96, 0.52))
-	# Gift boxes at base
-	var gifts := [Rect2(gtx - 48, FLOOR_Y - 18, 20, 18), Rect2(gtx - 24, FLOOR_Y - 14, 16, 14), Rect2(gtx + 10, FLOOR_Y - 20, 22, 20), Rect2(gtx + 36, FLOOR_Y - 15, 16, 15)]
-	var gcols := [Color(0.88, 0.16, 0.22), Color(0.22, 0.58, 0.92), Color(0.92, 0.72, 0.16), Color(0.76, 0.24, 0.84)]
-	for gi in range(gifts.size()):
-		var gr: Rect2 = gifts[gi]
-		draw_rect(gr, gcols[gi])
-		draw_rect(Rect2(gr.position.x + gr.size.x * 0.42, gr.position.y, 3.0, gr.size.y), Color(1.0, 0.95, 0.65))
-		draw_rect(Rect2(gr.position.x, gr.position.y + gr.size.y * 0.40, gr.size.x, 3.0), Color(1.0, 0.95, 0.65))
-
-	# Candy-cane side pillars
-	for ccx in [18.0, 922.0]:
-		draw_rect(Rect2(ccx, 42, 20, FLOOR_Y - 42), Color(0.96, 0.96, 0.98))
-		for sy in range(42, int(FLOOR_Y), 22):
-			draw_rect(Rect2(ccx, sy, 20, 10), Color(0.92, 0.16, 0.24))
+	# Candy-cane 16-bit pixel side pillars
+	if env_tex.has("gg_xmas_pillar"):
+		var cctex: Texture2D = env_tex["gg_xmas_pillar"]
+		for ccx in [18.0, 918.0]:
+			var cy0: float = 42.0
+			while cy0 < FLOOR_Y:
+				var ch0: float = minf(64.0, FLOOR_Y - cy0)
+				draw_texture_rect_region(cctex, Rect2(ccx, cy0, 24.0, ch0), Rect2(0, 0, 24, ch0), Color.WHITE)
+				cy0 += 64.0
 
 	# Draped warm garland string lights across the arena!
 	for gi in range(0, int(ARENA_W), 160):
@@ -2849,131 +2818,143 @@ func _draw_xmas_arena() -> void:
 		for step in range(1, 9):
 			var u := float(step) / 8.0
 			var cur := Vector2(float(gi) + u * 160.0, 46.0 + sin(u * PI) * 26.0)
-			draw_line(p_prev, cur, Color(0.14, 0.22, 0.18), 1.6)
+			draw_line(p_prev, cur, Color(0.10, 0.18, 0.14), 1.8)
 			var lc: Color = [Color(1.0, 0.30, 0.28), Color(1.0, 0.88, 0.30), Color(0.32, 0.96, 0.65), Color(0.38, 0.82, 1.0)][(step + gi / 160 + int(t * 2.0)) % 4]
-			draw_circle(cur, 3.2, Color(lc.r, lc.g, lc.b, 0.28))
-			draw_circle(cur, 1.8, lc)
+			draw_circle(cur, 3.5, Color(lc.r, lc.g, lc.b, 0.28 + beat_pulse * 0.16))
+			draw_circle(cur, 1.9, lc)
 			p_prev = cur
 
-	# Snow floor + frozen wooden trim
-	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.16, 0.22, 0.36))
-	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 10.0), Color(0.88, 0.95, 1.0))
-	draw_rect(Rect2(-320, FLOOR_Y + 10.0, ARENA_W + 640, 3.0), Color(0.56, 0.78, 0.96))
+	# Sonic Ice-Cap checkered frosted brick floor!
+	if env_tex.has("gg_xmas_floor"):
+		var xftex: Texture2D = env_tex["gg_xmas_floor"]
+		var xfx: float = -256.0
+		while xfx < ARENA_W + 256.0:
+			draw_texture_rect(xftex, Rect2(xfx, FLOOR_Y, 64.0, 64.0), false, Color.WHITE)
+			xfx += 64.0
+	else:
+		draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.16, 0.22, 0.36))
+	draw_rect(Rect2(-320, FLOOR_Y + 64, ARENA_W + 640, 200), Color(0.06, 0.12, 0.24))
 
-	# Snow-draped platforms with icicles!
+	# Beveled cedar snow-capped platforms with icicles!
 	for pl in PLATS:
-		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.06, 0.10, 0.20, 0.55))
-		draw_rect(pl, Color(0.42, 0.26, 0.14))
-		draw_rect(Rect2(pl.position.x - 1, pl.position.y - 2, pl.size.x + 2, 5.5), Color(0.92, 0.97, 1.0))
-		for ix in range(int(pl.position.x) + 8, int(pl.end.x) - 4, 16):
-			var il: float = 5.0 + float((ix * 7) % 7)
-			draw_colored_polygon(PackedVector2Array([Vector2(ix - 2, pl.end.y), Vector2(ix + 2, pl.end.y), Vector2(ix, pl.end.y + il)]), Color(0.68, 0.92, 1.0, 0.80))
+		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.04, 0.08, 0.18, 0.62))
+		if env_tex.has("gg_xmas_plat"):
+			var xptex: Texture2D = env_tex["gg_xmas_plat"]
+			var xpx: float = pl.position.x
+			while xpx < pl.end.x:
+				var pw: float = minf(32.0, pl.end.x - xpx)
+				draw_texture_rect_region(xptex, Rect2(xpx, pl.position.y - 2, pw, 14.0), Rect2(0, 0, pw, 14), Color.WHITE)
+				xpx += pw
+		else:
+			draw_rect(pl, Color(0.42, 0.26, 0.14))
 
 	# Falling snowflakes
 	for sf in snow_flakes:
-		draw_rect(Rect2(sf["x"], sf["y"], sf["s"], sf["s"]), Color(0.96, 0.99, 1.0, 0.82))
+		draw_rect(Rect2(sf["x"], sf["y"], sf["s"], sf["s"]), Color(0.96, 0.99, 1.0, 0.85))
 
 
 func _draw_exe_arena() -> void:
-	# Pitch-dark bleeding crimson void sky (Tails.exe battle atmosphere!)
-	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.04, 0.0, 0.02))
-	draw_rect(Rect2(-320, 110, ARENA_W + 640, 165), Color(0.18, 0.01, 0.03, 0.72))
-	draw_rect(Rect2(-320, 198, ARENA_W + 640, 80), Color(0.32, 0.02, 0.04, 0.65))
-	# Ominous blood eclipse sun
-	var ex_c := Vector2(ARENA_W * 0.5, 96.0)
-	draw_circle(ex_c, 92.0 + music_bass * 24.0 + beat_pulse * 12.0, Color(0.75, 0.02, 0.06, 0.22 + beat_pulse * 0.14))
-	draw_circle(ex_c, 58.0 + sin(t * 2.2) * 3.0, Color(0.96, 0.08, 0.12, 0.48))
-	draw_circle(ex_c, 42.0, Color(0.05, 0.0, 0.02))
-	# Faint creeping red static lines
+	# Sega Genesis corrupted Sonic.exe bleeding crimson sky + parallax ruins!
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.03, 0.0, 0.02))
+	var cam_shift: float = cam_x - ARENA_W * 0.5
+	_draw_parallax_layer("gg_exe_bg_far", -cam_shift * 0.12 - t * 2.0, FLOOR_Y - 12.0, 1.75, Color.WHITE)
+	# Ominous pulsing blood eclipse sun
+	var ex_c := Vector2(ARENA_W * 0.5, 92.0)
+	draw_circle(ex_c, 84.0 + music_bass * 24.0 + beat_pulse * 12.0, Color(0.75, 0.02, 0.06, 0.22 + beat_pulse * 0.14))
+	draw_circle(ex_c, 52.0 + sin(t * 2.2) * 3.0, Color(0.96, 0.08, 0.12, 0.52))
+	draw_circle(ex_c, 38.0, Color(0.05, 0.0, 0.02))
+	_draw_parallax_layer("gg_exe_bg_mid", -cam_shift * 0.28 - t * 3.4, FLOOR_Y + 2.0, 1.25, Color.WHITE)
+	# Faint creeping red scan static lines
 	for si in range(6):
 		var sy0 := fmod(float(si) * 51.0 + t * (48.0 + float(si) * 14.0), FLOOR_Y)
 		draw_rect(Rect2(-120, sy0, ARENA_W + 240, 1.2), Color(1.0, 0.08, 0.14, 0.08 + beat_pulse * 0.10))
 
-	# Distant twisted dead silhouettes
-	for tx in [40.0, 162.0, 290.0, 412.0, 560.0, 702.0, 836.0, 928.0]:
-		draw_line(Vector2(tx, FLOOR_Y), Vector2(tx + sin(tx) * 14.0, 128.0), Color(0.12, 0.02, 0.03), 8.0)
-		draw_line(Vector2(tx + sin(tx) * 8.0, 178.0), Vector2(tx - 24.0, 146.0), Color(0.12, 0.02, 0.03), 4.0)
-		draw_line(Vector2(tx + sin(tx) * 8.0, 162.0), Vector2(tx + 26.0, 134.0), Color(0.12, 0.02, 0.03), 4.0)
-
-	# 11 CREEPY EXE EYEBALL FLOWERS — PUPILS TRACK HERO (px, py) LIVE!!
+	# 11 SEGA GENESIS EXE EYEBALL FLOWERS — PUPILS TRACK HERO (px, py) LIVE!!
+	var fh_open: Texture2D = env_tex.get("gg_exe_flower_head", null)
+	var fh_shut: Texture2D = env_tex.get("gg_exe_flower_closed", null)
 	for ef in exe_flowers:
 		var bx: float = float(ef["x"])
 		var fh: float = float(ef["h"])
 		var fr: float = float(ef["r"])
 		var sway: float = sin(t * 1.9 + float(ef["ph"])) * 4.5
 		var head := Vector2(bx + sway, FLOOR_Y - fh)
-		# Dark stem + thorny leaves
-		draw_line(Vector2(bx, FLOOR_Y), head, Color(0.12, 0.22, 0.10), 3.4)
-		draw_line(Vector2(bx, FLOOR_Y), head, Color(0.45, 0.04, 0.08, 0.55), 1.4)
+		draw_line(Vector2(bx, FLOOR_Y), head, Color(0.10, 0.18, 0.08), 3.8)
+		draw_line(Vector2(bx, FLOOR_Y), head, Color(0.55, 0.06, 0.10, 0.65), 1.4)
 		draw_colored_polygon(PackedVector2Array([Vector2(bx, FLOOR_Y - fh * 0.42), Vector2(bx - 11.0, FLOOR_Y - fh * 0.50), Vector2(bx - 4.0, FLOOR_Y - fh * 0.34)]), Color(0.14, 0.06, 0.08))
 		draw_colored_polygon(PackedVector2Array([Vector2(bx, FLOOR_Y - fh * 0.62), Vector2(bx + 11.0, FLOOR_Y - fh * 0.70), Vector2(bx + 4.0, FLOOR_Y - fh * 0.54)]), Color(0.14, 0.06, 0.08))
-		# 6 jagged crimson/obsidian petals framing the eye!
-		for pi in range(6):
-			var ang: float = float(pi) * (TAU / 6.0) + sin(t * 1.1 + float(ef["ph"])) * 0.08
-			var pc := head + Vector2(cos(ang), sin(ang)) * (fr * 1.28)
-			draw_circle(pc, fr * 0.58, Color(0.56, 0.02, 0.08) if pi % 2 == 0 else Color(0.28, 0.01, 0.05))
-			draw_circle(pc, fr * 0.30, Color(0.95, 0.10, 0.18, 0.55))
-		# Eye sclera (or closed blinking lid!)
-		if float(ef["blink_t"]) > 0.0:
-			draw_circle(head, fr, Color(0.18, 0.02, 0.04))
-			draw_line(head + Vector2(-fr, 0), head + Vector2(fr, 0), Color(0.02, 0.0, 0.0), 2.5)
+		var is_blink: bool = float(ef["blink_t"]) > 0.0
+		var ftex: Texture2D = fh_shut if is_blink else fh_open
+		var fsc: float = maxf(0.85, fr / 6.2)
+		if ftex != null:
+			_draw_spr(ftex, head, false, fsc, Color.WHITE)
 		else:
-			draw_circle(head, fr, Color(0.92, 0.86, 0.84))
-			draw_arc(head, fr, 0.0, TAU, 20, Color(0.68, 0.06, 0.10), 1.4)
-			# Pupil tracks hero live!
+			draw_circle(head, fr, Color(0.18, 0.02, 0.04) if is_blink else Color(0.92, 0.86, 0.84))
+		if not is_blink:
 			var look: Vector2 = (Vector2(px, py) - head)
 			var dist_l: float = look.length()
-			var off: Vector2 = (look / maxf(1.0, dist_l)) * minf(fr * 0.44, dist_l * 0.06)
-			draw_circle(head + off, fr * 0.44, Color(0.05, 0.0, 0.02))
-			draw_circle(head + off, fr * 0.24, Color(1.0, 0.08, 0.12))
+			var off: Vector2 = (look / maxf(1.0, dist_l)) * minf(fr * 0.40, dist_l * 0.06)
+			draw_circle(head + off, fr * 0.42, Color(0.05, 0.0, 0.02))
+			draw_circle(head + off, fr * 0.22, Color(1.0, 0.08, 0.12))
 			draw_circle(head + off + Vector2(-1.4, -1.4), maxf(1.0, fr * 0.10), Color(1.0, 0.88, 0.88))
 
-	# Scorched floor + bloody grass tufts
-	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.08, 0.02, 0.03))
-	for gx in range(-120, int(ARENA_W) + 160, 20):
-		var col_g := Color(0.55, 0.03, 0.07) if ((gx / 20) % 2 == 0) else Color(0.28, 0.02, 0.04)
-		draw_rect(Rect2(gx, FLOOR_Y - 3.0, 12.0, 5.0), col_g)
-	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 3.0), Color(0.95, 0.12, 0.16, 0.86))
+	# Blood-Hill corrupted checkered earth floor!
+	if env_tex.has("gg_exe_floor"):
+		var eftex: Texture2D = env_tex["gg_exe_floor"]
+		var efx: float = -256.0
+		while efx < ARENA_W + 256.0:
+			draw_texture_rect(eftex, Rect2(efx, FLOOR_Y - 2.0, 64.0, 64.0), false, Color.WHITE)
+			efx += 64.0
+	else:
+		draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.08, 0.02, 0.03))
+	draw_rect(Rect2(-320, FLOOR_Y + 62, ARENA_W + 640, 200), Color(0.06, 0.01, 0.02))
 
-	# Obsidian blood-stained platforms
+	# Cracked obsidian blood-rimmed platforms!
 	for pl in PLATS:
 		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.03, 0.0, 0.01, 0.72))
-		draw_rect(pl, Color(0.16, 0.04, 0.06))
-		draw_rect(Rect2(pl.position.x, pl.position.y, pl.size.x, 3.0), Color(0.88, 0.08, 0.14))
+		if env_tex.has("gg_exe_plat"):
+			var eptex: Texture2D = env_tex["gg_exe_plat"]
+			var epx: float = pl.position.x
+			while epx < pl.end.x:
+				var pw: float = minf(32.0, pl.end.x - epx)
+				draw_texture_rect_region(eptex, Rect2(epx, pl.position.y, pw, 14.0), Rect2(0, 0, pw, 14), Color.WHITE)
+				epx += pw
+		else:
+			draw_rect(pl, Color(0.16, 0.04, 0.06))
 		for dx in range(int(pl.position.x) + 10, int(pl.end.x) - 8, 22):
-			draw_rect(Rect2(dx, pl.end.y, 2.5, 4.0 + fmod(t * 14.0 + float(dx), 6.0)), Color(0.82, 0.04, 0.09, 0.72))
+			draw_rect(Rect2(dx, pl.end.y + 1, 2.0, 3.0 + fmod(t * 14.0 + float(dx), 6.0)), Color(0.86, 0.04, 0.10, 0.78))
 
 
 func _draw_backrooms_arena() -> void:
-	# Iconic damp mono-yellow Level 0 wallpaper (overdrawn generously!)
+	# Sega Genesis 16-bit Liminal Level 0: tiled mono-yellow wallpaper, acoustic ceiling & carpet!
 	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.76, 0.69, 0.36))
-	# Drop ceiling acoustic tiles band
-	draw_rect(Rect2(-320, -200, ARENA_W + 640, 234), Color(0.62, 0.56, 0.32))
-	draw_line(Vector2(-320, 34), Vector2(ARENA_W + 320, 34), Color(0.32, 0.28, 0.14), 2.5)
-	for cx in range(-160, int(ARENA_W) + 200, 64):
-		draw_line(Vector2(cx, 0), Vector2(cx, 34), Color(0.38, 0.34, 0.18), 1.5)
-		# Recessed fluorescent ceiling light panel!
-		var f_on: bool = backrooms_dim < 0.35 or sin(t * 62.0 + float(cx)) > 0.2
-		var f_col := Color(1.0, 0.98, 0.80, 0.92 if f_on else 0.18)
-		draw_rect(Rect2(cx + 12, 10, 40, 8), f_col)
+	if env_tex.has("gg_br_wall"):
+		var bwt: Texture2D = env_tex["gg_br_wall"]
+		var wy0: float = 34.0
+		while wy0 < FLOOR_Y:
+			var wh0: float = minf(64.0, FLOOR_Y - wy0)
+			var wx0: float = -256.0
+			while wx0 < ARENA_W + 256.0:
+				draw_texture_rect_region(bwt, Rect2(wx0, wy0, 64.0, wh0), Rect2(0, 0, 64, wh0), Color.WHITE)
+				wx0 += 64.0
+			wy0 += 64.0
 
-	# Vertical mono-yellow chevron damask wallpaper stripes
-	for wx in range(-160, int(ARENA_W) + 200, 28):
-		draw_rect(Rect2(wx, 34, 10, FLOOR_Y - 34), Color(0.70, 0.63, 0.31))
-		for wy in range(44, int(FLOOR_Y) - 18, 28):
-			draw_rect(Rect2(wx + 2, wy, 6, 4), Color(0.63, 0.56, 0.26))
-			draw_rect(Rect2(wx + 16, wy + 12, 5, 5), Color(0.64, 0.57, 0.27))
+	# Drop ceiling acoustic tiles with live flickering fluorescent panels!
+	var c_on: Texture2D = env_tex.get("gg_br_ceiling", null)
+	var c_off: Texture2D = env_tex.get("gg_br_ceiling_off", null)
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, 200), Color(0.56, 0.50, 0.28))
+	if c_on != null:
+		var cx0: float = -256.0
+		while cx0 < ARENA_W + 256.0:
+			var f_on: bool = backrooms_dim < 0.35 or sin(t * 62.0 + cx0) > 0.2
+			draw_texture_rect(c_on if f_on else (c_off if c_off != null else c_on), Rect2(cx0, 0.0, 64.0, 36.0), false, Color.WHITE)
+			cx0 += 64.0
 
-	# Distant corridor doorway arches & columns for liminal depth
-	for dx in [112.0, 310.0, 560.0, 770.0]:
-		draw_rect(Rect2(dx, 92, 68, FLOOR_Y - 92), Color(0.46, 0.41, 0.21))
-		draw_rect(Rect2(dx + 8, 100, 52, FLOOR_Y - 100), Color(0.28, 0.24, 0.12))
-		draw_rect(Rect2(dx + 16, 114, 36, FLOOR_Y - 114), Color(0.18, 0.15, 0.08))
-		draw_rect(Rect2(dx - 8, 34, 10, FLOOR_Y - 34), Color(0.58, 0.52, 0.26))
-	# Water stain smudges & wooden baseboard trim
-	for sx in [54.0, 240.0, 468.0, 688.0, 882.0]:
-		draw_rect(Rect2(sx, FLOOR_Y - 36, 36, 26), Color(0.44, 0.38, 0.18, 0.35))
-	draw_rect(Rect2(-320, FLOOR_Y - 10, ARENA_W + 640, 10), Color(0.38, 0.30, 0.16))
+	# Receding liminal corridor doorways!
+	if env_tex.has("gg_br_door"):
+		var bdr: Texture2D = env_tex["gg_br_door"]
+		for dx in [112.0, 310.0, 560.0, 770.0]:
+			draw_texture_rect(bdr, Rect2(dx, FLOOR_Y - 134.0, 68.0, 134.0), false, Color.WHITE)
+	draw_rect(Rect2(-320, FLOOR_Y - 8, ARENA_W + 640, 8), Color(0.32, 0.26, 0.14))
 
 	# Hanging gently swinging lightbulbs on thin black cords!
 	var bulbs := [96.0, 224.0, 362.0, 480.0, 608.0, 742.0, 868.0]
@@ -2991,19 +2972,29 @@ func _draw_backrooms_arena() -> void:
 		draw_rect(Rect2(bpos.x - 4, bpos.y - 4, 8, 5), Color(0.24, 0.22, 0.14))
 		draw_circle(bpos + Vector2(0, 3), 4.2, Color(1.0, 0.98, 0.72) if b_lit else Color(0.32, 0.28, 0.18))
 
-	# Damp beige-brown looped carpet floor
-	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.46, 0.40, 0.21))
-	for cx in range(-160, int(ARENA_W) + 200, 14):
-		draw_rect(Rect2(cx, FLOOR_Y + 4, 8, 3), Color(0.38, 0.32, 0.16, 0.65))
-		draw_rect(Rect2(cx + 6, FLOOR_Y + 14, 7, 3), Color(0.36, 0.30, 0.14, 0.55))
-	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 2.5), Color(0.28, 0.22, 0.10))
+	# Damp looped beige carpet floor tile!
+	if env_tex.has("gg_br_floor"):
+		var bftex: Texture2D = env_tex["gg_br_floor"]
+		var bfx: float = -256.0
+		while bfx < ARENA_W + 256.0:
+			draw_texture_rect(bftex, Rect2(bfx, FLOOR_Y, 64.0, 64.0), false, Color.WHITE)
+			bfx += 64.0
+	else:
+		draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.46, 0.40, 0.21))
+	draw_rect(Rect2(-320, FLOOR_Y + 64, ARENA_W + 640, 200), Color(0.28, 0.24, 0.12))
 
-	# Worn office-yellow / metal-trimmed platforms
+	# Vintage beveled brass-and-oak platforms!
 	for pl in PLATS:
 		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.18, 0.15, 0.07, 0.55))
-		draw_rect(pl, Color(0.58, 0.52, 0.28))
-		draw_rect(Rect2(pl.position.x, pl.position.y, pl.size.x, 3.0), Color(0.84, 0.78, 0.44))
-		draw_rect(pl, Color(0.32, 0.28, 0.14), false, 1.2)
+		if env_tex.has("gg_br_plat"):
+			var bptex: Texture2D = env_tex["gg_br_plat"]
+			var bpx: float = pl.position.x
+			while bpx < pl.end.x:
+				var pw: float = minf(32.0, pl.end.x - bpx)
+				draw_texture_rect_region(bptex, Rect2(bpx, pl.position.y, pw, 14.0), Rect2(0, 0, pw, 14), Color.WHITE)
+				bpx += pw
+		else:
+			draw_rect(pl, Color(0.58, 0.52, 0.28))
 
 
 func _draw_gibs_and_stains() -> void:
@@ -3014,18 +3005,24 @@ func _draw_gibs_and_stains() -> void:
 		draw_rect(Rect2(st["x"], st["y"], st["w"], st["h"]), Color(sc.r, sc.g, sc.b, 0.88 * sa))
 		draw_rect(Rect2(st["x"] + 1.0, st["y"] - 0.8, maxf(2.0, float(st["w"]) - 2.0), 1.4), Color(1.0, 0.96, 0.52, 0.72 * sa))
 
-	# Flying / settled yellow overkill chunks & limbs (rotated!)
-	var gzs: float = _view_scale * cam_zoom
-	for g in gibs:
-		var ga: float = clampf(float(g["life"]) / 3.0, 0.0, 1.0)
-		var gc: Color = g["col"]
-		var gw: float = float(g["w"])
-		var gh: float = float(g["h"])
-		draw_set_transform(_cur_off + Vector2(float(g["x"]), float(g["y"])) * gzs, float(g["rot"]), Vector2(gzs, gzs))
-		draw_rect(Rect2(-gw * 0.5 - 0.6, -gh * 0.5 - 0.6, gw + 1.2, gh + 1.2), Color(0.24, 0.14, 0.0, 0.72 * ga))
-		draw_rect(Rect2(-gw * 0.5, -gh * 0.5, gw, gh), Color(gc.r, gc.g, gc.b, ga))
-		draw_rect(Rect2(-gw * 0.5, -gh * 0.5, gw, maxf(1.0, gh * 0.32)), Color(1.0, 0.98, 0.68, 0.65 * ga))
-	draw_set_transform(_cur_off, 0.0, Vector2(gzs, gzs))
+	# Stylized Gunsaw-inspired organ & bone sprites — kidneys render behind everything else!
+	for pass_i in range(2):
+		var want_behind: bool = (pass_i == 0)
+		for g in gibs:
+			if bool(g.get("behind", false)) != want_behind:
+				continue
+			var ga: float = clampf(float(g["life"]) / 3.0, 0.0, 1.0)
+			var gkind: String = String(g.get("kind", "gore"))
+			if gib_tex.has(gkind):
+				var gtex: Texture2D = gib_tex[gkind]
+				_draw_spr_rot(gtex, Vector2(float(g["x"]), float(g["y"])), false, 0.95, rad_to_deg(float(g["rot"])), Color(1.0, 1.0, 1.0, ga))
+			else:
+				var gc: Color = g["col"]
+				var gw: float = float(g["w"])
+				var gh: float = float(g["h"])
+				draw_set_transform(_cur_off + Vector2(float(g["x"]), float(g["y"])) * _cur_scale, float(g["rot"]), Vector2(_cur_scale, _cur_scale))
+				draw_rect(Rect2(-gw * 0.5, -gh * 0.5, gw, gh), Color(gc.r, gc.g, gc.b, ga))
+				draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
 
 
 func _draw_low_hp_fx(font: Font) -> void:

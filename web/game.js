@@ -436,6 +436,10 @@
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
     "gg_bg_far", "gg_bg_mid", "gg_bg_near",
     "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail",
+    "gg_xmas_bg_far", "gg_xmas_bg_mid", "gg_xmas_floor", "gg_xmas_plat", "gg_xmas_tree", "gg_xmas_pillar",
+    "gg_exe_bg_far", "gg_exe_bg_mid", "gg_exe_floor", "gg_exe_plat", "gg_exe_flower_head", "gg_exe_flower_closed",
+    "gg_br_wall", "gg_br_ceiling", "gg_br_ceiling_off", "gg_br_floor", "gg_br_plat", "gg_br_door",
+    ...["brain","heart","kidney","lungs","liver","spleen","intestine","stomach","rib","skull_chip","gore","bone"].map((k) => `gg_gib_${k}`),
     ...["bullet","shadow","heavy","frost","web","acid","parry"].flatMap((k) => [`gg_proj_${k}_0`, `gg_proj_${k}_1`]),
     "hero_land", "hero_skid", "hero_crouch", "hero_dash_0", "hero_dash_1",
     "hero_hurt", "hero_grabbed", "hero_victory_0", "hero_victory_1", "hero_ko", "hero_icon",
@@ -8014,19 +8018,25 @@
   }
   function spawnGGYellowGibs(x, y) {
     const pal = ["#fff275", "#ffdc2e", "#f5b800", "#db9400", "#996100"];
-    const count = 12 + Math.floor(Math.random() * 5);
-    for (let i = 0; i < count; i++) {
-      if (gg.gibs.length >= 150) gg.gibs.shift();
-      const ang = i < 9 ? (-Math.PI * 0.96 + Math.random() * (Math.PI * 0.92)) : Math.random() * Math.PI * 2;
-      const spd = 95 + Math.random() * 190;
-      let gw = 4 + Math.random() * 7, gh = 2.5 + Math.random() * 6;
-      if (i === 0) { gw = 8.5; gh = 8.5; }
-      else if (i <= 4) { gw = 8 + Math.random() * 5; gh = 3 + Math.random() * 1.5; }
+    // Stylized organ burst inspired by Gunsaw Character Organs (kidney renders BEHIND!)
+    const organPlan = [
+      "kidney", "kidney", "brain", "heart", "lungs",
+      "liver", "spleen", "intestine", "stomach", "rib", "skull_chip",
+      "gore", "gore", "gore", "bone", "bone",
+    ];
+    for (let i = 0; i < organPlan.length; i++) {
+      if (gg.gibs.length >= 160) gg.gibs.shift();
+      const gkind = organPlan[i];
+      const ang = i < 11 ? (-Math.PI * 0.96 + Math.random() * (Math.PI * 0.92)) : Math.random() * Math.PI * 2;
+      const spd = 95 + Math.random() * 180;
+      const gw = ["brain", "lungs", "intestine", "heart"].includes(gkind) ? 12 : ["gore", "bone"].includes(gkind) ? 8 : 10;
+      const gh = ["gore", "bone"].includes(gkind) ? 7 : gkind === "rib" ? 6.5 : 10;
       gg.gibs.push({
         x: x + (Math.random() * 12 - 6), y: y + (Math.random() * 12 - 8),
-        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - (45 + Math.random() * 80),
-        rot: Math.random() * Math.PI * 2, vrot: (Math.random() * 2 - 1) * 17,
-        w: gw, h: gh, col: pal[Math.floor(Math.random() * pal.length)],
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - (50 + Math.random() * 80),
+        rot: Math.random() * Math.PI * 2, vrot: (Math.random() * 2 - 1) * 16,
+        w: gw, h: gh, kind: gkind, behind: gkind === "kidney",
+        col: pal[Math.floor(Math.random() * pal.length)],
         grounded: false, life: 22 + Math.random() * 10,
       });
     }
@@ -9211,175 +9221,133 @@
 
     const arena = gg.curArena || "rift";
     if (arena === "xmas") {
-      // Festive winter twilight sky + aurora synced to BGM bass
-      ctx.fillStyle = "#0a122e"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
-      ctx.fillStyle = "rgba(20,36,77,0.72)"; ctx.fillRect(-320, 70, GG_ARENA_W + 640, 120);
-      ctx.fillStyle = "rgba(36,61,107,0.55)"; ctx.fillRect(-320, 175, GG_ARENA_W + 640, 100);
-      for (let ai = 0; ai < 3; ai++) {
-        ctx.strokeStyle = ai === 0 ? `rgba(56,245,173,${0.16 + gg.musicBass * 0.12})` : ai === 1 ? "rgba(82,199,255,0.14)" : "rgba(242,107,184,0.10)";
-        ctx.lineWidth = 18; ctx.beginPath();
-        for (let ax = -120; ax <= GG_ARENA_W + 160; ax += 40) {
-          const ay = 58 + ai * 18 + Math.sin(ax * 0.012 + gg.t * 0.9 + ai) * (14 + gg.musicBass * 12);
-          ax === -120 ? ctx.moveTo(ax, ay) : ctx.lineTo(ax, ay);
-        }
-        ctx.stroke();
-      }
-      for (let si = 0; si < 42; si++) {
-        const tw = 0.45 + 0.55 * Math.sin(gg.t * 2.8 + si * 1.7);
-        ctx.fillStyle = `rgba(242,250,255,${tw * 0.85})`;
-        ctx.fillRect((si * 97.3 + 19) % GG_ARENA_W, (si * 53.7 + 12) % 152, 2, 2);
-      }
-      ctx.fillStyle = "rgba(255,245,204,0.92)"; ctx.beginPath(); ctx.arc(780, 56, 22, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#0d1738"; ctx.beginPath(); ctx.arc(788, 52, 18, 0, Math.PI * 2); ctx.fill();
-      for (let hi = -1; hi < 10; hi++) {
-        ctx.fillStyle = "#24385c"; ctx.beginPath(); ctx.arc(hi * 126, GG_FLOOR_Y + 8, 88, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(194,224,250,0.22)"; ctx.beginPath(); ctx.arc(hi * 126, GG_FLOOR_Y + 18, 80, 0, Math.PI * 2); ctx.fill();
-      }
-      const pines = [68, 168, 290, 670, 792, 892];
-      pines.forEach((px0, pi) => {
-        const ph = 78 + (pi % 2) * 26;
-        ctx.fillStyle = "#522e1a"; ctx.fillRect(px0 - 5, GG_FLOOR_Y - 16, 10, 16);
-        for (let tier = 0; tier < 3; tier++) {
-          const ty = GG_FLOOR_Y - 14 - tier * (ph * 0.28), tw0 = 28 - tier * 6.5;
-          ctx.fillStyle = "#144d33"; ctx.beginPath(); ctx.moveTo(px0 - tw0, ty); ctx.lineTo(px0 + tw0, ty); ctx.lineTo(px0, ty - ph * 0.38); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = "rgba(235,247,255,0.55)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px0 - tw0 * 0.6, ty - ph * 0.14); ctx.lineTo(px0 + tw0 * 0.6, ty - ph * 0.14); ctx.stroke();
-          const bc = ["#ff3d4d", "#ffe042", "#59ebff"][(tier + pi + Math.floor(gg.t * 2.5)) % 3];
-          ctx.fillStyle = bc; ctx.beginPath(); ctx.arc(px0 - tw0 * 0.35, ty - 4, 2.2, 0, Math.PI * 2); ctx.arc(px0 + tw0 * 0.32, ty - 5, 2.2, 0, Math.PI * 2); ctx.fill();
-        }
-      });
-      // Giant Center Christmas Tree + Star + Gift Boxes
+      // Sega Genesis Ice-Cap Festive Twilight Sky + parallax pixel layers!
+      const camShift = (gg.camX || CAM_W / 2) - GG_ARENA_W * 0.5;
+      ctx.fillStyle = "#080d2e"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
+      drawGGParallax("gg_xmas_bg_far", -camShift * 0.12 - gg.t * 2.0, GG_FLOOR_Y - 12, 1.75, 1.0);
+      drawGGParallax("gg_xmas_bg_mid", -camShift * 0.28 - gg.t * 3.8, GG_FLOOR_Y + 2, 1.15, 1.0);
+      ctx.fillStyle = `rgba(61,245,184,${0.04 + gg.beatPulse * 0.08})`; ctx.fillRect(-320, 0, GG_ARENA_W + 640, 86);
       const gtx = GG_ARENA_W / 2;
-      ctx.fillStyle = "#5c331a"; ctx.fillRect(gtx - 12, GG_FLOOR_Y - 26, 24, 26);
-      for (let tier = 0; tier < 4; tier++) {
-        const ty = GG_FLOOR_Y - 22 - tier * 38, tw0 = 64 - tier * 12;
-        ctx.fillStyle = "#176138"; ctx.beginPath(); ctx.moveTo(gtx - tw0, ty); ctx.lineTo(gtx + tw0, ty); ctx.lineTo(gtx, ty - 56); ctx.closePath(); ctx.fill();
-        for (let bi = 0; bi < 5; bi++) {
-          const bx0 = gtx - tw0 * 0.66 + bi * (tw0 * 0.33);
-          ctx.fillStyle = ["#ff3d47", "#ffdb3d", "#52ebff", "#fa85e0"][(bi + tier + Math.floor(gg.t * 3)) % 4];
-          ctx.beginPath(); ctx.arc(bx0, ty - 6 + Math.sin(bi) * 4, 2.8 + gg.beatPulse * 1.1, 0, Math.PI * 2); ctx.fill();
-        }
+      const tImg = imgs["gg_xmas_tree"];
+      if (tImg && tImg.naturalWidth) {
+        const tw = tImg.width * 1.38, th = tImg.height * 1.38;
+        ctx.drawImage(tImg, Math.round(gtx - tw * 0.5), Math.round(GG_FLOOR_Y - th), Math.round(tw), Math.round(th));
+        ctx.fillStyle = `rgba(255,230,71,${0.28 + gg.beatPulse * 0.20})`;
+        ctx.beginPath(); ctx.arc(gtx, GG_FLOOR_Y - th + 19, 14 + gg.beatPulse * 7, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = "rgba(255,224,71,0.36)"; ctx.beginPath(); ctx.arc(gtx, GG_FLOOR_Y - 196, 14 + gg.beatPulse * 6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff585"; ctx.beginPath(); ctx.arc(gtx, GG_FLOOR_Y - 196, 6.5, 0, Math.PI * 2); ctx.fill();
-      [[gtx - 48, 20, 18, "#e02938"], [gtx - 24, 16, 14, "#3894eb"], [gtx + 10, 22, 20, "#ebb829"], [gtx + 36, 16, 15, "#c23dd6"]].forEach(([gx, gw, gh, gc]) => {
-        ctx.fillStyle = gc; ctx.fillRect(gx, GG_FLOOR_Y - gh, gw, gh);
-        ctx.fillStyle = "#fff2a6"; ctx.fillRect(gx + gw * 0.42, GG_FLOOR_Y - gh, 3, gh); ctx.fillRect(gx, GG_FLOOR_Y - gh * 0.6, gw, 3);
-      });
-      [18, 922].forEach((ccx) => {
-        ctx.fillStyle = "#f5f5fa"; ctx.fillRect(ccx, 42, 20, GG_FLOOR_Y - 42);
-        ctx.fillStyle = "#eb293d"; for (let sy = 42; sy < GG_FLOOR_Y; sy += 22) ctx.fillRect(ccx, sy, 20, 10);
-      });
+      const ccImg = imgs["gg_xmas_pillar"];
+      if (ccImg && ccImg.naturalWidth) {
+        [18, 918].forEach((ccx) => {
+          for (let cy0 = 42; cy0 < GG_FLOOR_Y; cy0 += 64) {
+            const ch0 = Math.min(64, GG_FLOOR_Y - cy0);
+            ctx.drawImage(ccImg, 0, 0, 24, ch0, ccx, cy0, 24, ch0);
+          }
+        });
+      }
       for (let gi = 0; gi < GG_ARENA_W; gi += 160) {
         let pxP = gi, pyP = 46;
         for (let stp = 1; stp <= 8; stp++) {
           const u = stp / 8, cx0 = gi + u * 160, cy0 = 46 + Math.sin(u * Math.PI) * 26;
-          ctx.strokeStyle = "#24382e"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(pxP, pyP); ctx.lineTo(cx0, cy0); ctx.stroke();
+          ctx.strokeStyle = "#1a2e24"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(pxP, pyP); ctx.lineTo(cx0, cy0); ctx.stroke();
           const lc = ["#ff4d47", "#ffe04d", "#52f5a6", "#61d1ff"][(stp + gi / 160 + Math.floor(gg.t * 2)) % 4];
-          ctx.fillStyle = lc + "47"; ctx.beginPath(); ctx.arc(cx0, cy0, 3.2, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = lc; ctx.beginPath(); ctx.arc(cx0, cy0, 1.8, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = lc + "52"; ctx.beginPath(); ctx.arc(cx0, cy0, 3.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = lc; ctx.beginPath(); ctx.arc(cx0, cy0, 1.9, 0, Math.PI * 2); ctx.fill();
           pxP = cx0; pyP = cy0;
         }
       }
-      ctx.fillStyle = "#29385c"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200);
-      ctx.fillStyle = "#e0f2ff"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 10);
-      ctx.fillStyle = "#8fc7f5"; ctx.fillRect(-320, GG_FLOOR_Y + 10, GG_ARENA_W + 640, 3);
+      const xfImg = imgs["gg_xmas_floor"];
+      if (xfImg && xfImg.naturalWidth) { for (let fx = -256; fx < GG_ARENA_W + 256; fx += 64) ctx.drawImage(xfImg, fx, GG_FLOOR_Y, 64, 64); }
+      else { ctx.fillStyle = "#29385c"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200); }
+      ctx.fillStyle = "#0f1f3d"; ctx.fillRect(-320, GG_FLOOR_Y + 64, GG_ARENA_W + 640, 200);
+      const xpImg = imgs["gg_xmas_plat"];
       for (const pl of GG_PLATS) {
-        ctx.fillStyle = "rgba(15,26,51,0.55)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
-        ctx.fillStyle = "#6b4224"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-        ctx.fillStyle = "#ebf7ff"; ctx.fillRect(pl.x - 1, pl.y - 2, pl.w + 2, 5.5);
-        ctx.fillStyle = "rgba(173,235,255,0.8)";
-        for (let ix = pl.x + 8; ix < pl.x + pl.w - 4; ix += 16) {
-          const il = 5 + ((ix * 7) % 7);
-          ctx.beginPath(); ctx.moveTo(ix - 2, pl.y + pl.h); ctx.lineTo(ix + 2, pl.y + pl.h); ctx.lineTo(ix, pl.y + pl.h + il); ctx.closePath(); ctx.fill();
-        }
+        ctx.fillStyle = "rgba(10,20,46,0.62)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
+        if (xpImg && xpImg.naturalWidth) {
+          for (let px0 = pl.x; px0 < pl.x + pl.w; px0 += 32) {
+            const pw = Math.min(32, pl.x + pl.w - px0);
+            ctx.drawImage(xpImg, 0, 0, pw, 14, px0, pl.y - 2, pw, 14);
+          }
+        } else { ctx.fillStyle = "#6b4224"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h); }
       }
       if (gg.snowFlakes) {
-        ctx.fillStyle = "rgba(245,252,255,0.82)";
+        ctx.fillStyle = "rgba(245,252,255,0.85)";
         for (const sf of gg.snowFlakes) ctx.fillRect(sf.x, sf.y, sf.s, sf.s);
       }
     } else if (arena === "exe") {
-      // Pitch-dark bleeding crimson void sky (Tails.exe eyeball-flower arena!)
-      ctx.fillStyle = "#0a0005"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
-      ctx.fillStyle = "rgba(46,3,8,0.72)"; ctx.fillRect(-320, 110, GG_ARENA_W + 640, 165);
-      ctx.fillStyle = "rgba(82,5,10,0.65)"; ctx.fillRect(-320, 198, GG_ARENA_W + 640, 80);
-      ctx.fillStyle = `rgba(191,5,15,${0.22 + gg.beatPulse * 0.14})`; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 96, 92 + gg.musicBass * 24 + gg.beatPulse * 12, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(245,20,31,0.48)"; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 96, 58 + Math.sin(gg.t * 2.2) * 3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#0d0005"; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 96, 42, 0, Math.PI * 2); ctx.fill();
+      // Sega Genesis corrupted Sonic.exe bleeding crimson sky + parallax ruins!
+      const camShift = (gg.camX || CAM_W / 2) - GG_ARENA_W * 0.5;
+      ctx.fillStyle = "#080005"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
+      drawGGParallax("gg_exe_bg_far", -camShift * 0.12 - gg.t * 2.0, GG_FLOOR_Y - 12, 1.75, 1.0);
+      ctx.fillStyle = `rgba(191,5,15,${0.22 + gg.beatPulse * 0.14})`; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 92, 84 + gg.musicBass * 24 + gg.beatPulse * 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(245,20,31,0.52)"; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 92, 52 + Math.sin(gg.t * 2.2) * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0d0005"; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 92, 38, 0, Math.PI * 2); ctx.fill();
+      drawGGParallax("gg_exe_bg_mid", -camShift * 0.28 - gg.t * 3.4, GG_FLOOR_Y + 2, 1.25, 1.0);
       ctx.fillStyle = `rgba(255,20,36,${0.08 + gg.beatPulse * 0.10})`;
       for (let si = 0; si < 6; si++) ctx.fillRect(-120, (si * 51 + gg.t * (48 + si * 14)) % GG_FLOOR_Y, GG_ARENA_W + 240, 1.2);
-      ctx.strokeStyle = "#1f0508";
-      [40, 162, 290, 412, 560, 702, 836, 928].forEach((tx) => {
-        ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(tx, GG_FLOOR_Y); ctx.lineTo(tx + Math.sin(tx) * 14, 128); ctx.stroke();
-        ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(tx + Math.sin(tx) * 8, 178); ctx.lineTo(tx - 24, 146); ctx.moveTo(tx + Math.sin(tx) * 8, 162); ctx.lineTo(tx + 26, 134); ctx.stroke();
-      });
-      // 11 Creepy EXE eyeball flowers whose pupils track hero (gg.px, gg.py) LIVE!
+      // 11 Sega Genesis EXE eyeball flowers — pupils track hero (gg.px, gg.py) LIVE!
+      const fhOpen = imgs["gg_exe_flower_head"], fhShut = imgs["gg_exe_flower_closed"];
       if (gg.exeFlowers) {
         for (const ef of gg.exeFlowers) {
           const sway = Math.sin(gg.t * 1.9 + ef.ph) * 4.5;
           const hx = ef.x + sway, hy = GG_FLOOR_Y - ef.h;
-          ctx.strokeStyle = "#1f381a"; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(ef.x, GG_FLOOR_Y); ctx.lineTo(hx, hy); ctx.stroke();
-          ctx.strokeStyle = "rgba(115,10,20,0.55)"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ef.x, GG_FLOOR_Y); ctx.lineTo(hx, hy); ctx.stroke();
-          for (let pi = 0; pi < 6; pi++) {
-            const ang = pi * (Math.PI / 3) + Math.sin(gg.t * 1.1 + ef.ph) * 0.08;
-            const pxp = hx + Math.cos(ang) * ef.r * 1.28, pyp = hy + Math.sin(ang) * ef.r * 1.28;
-            ctx.fillStyle = pi % 2 === 0 ? "#8f0514" : "#47030d"; ctx.beginPath(); ctx.arc(pxp, pyp, ef.r * 0.58, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = "rgba(242,26,46,0.55)"; ctx.beginPath(); ctx.arc(pxp, pyp, ef.r * 0.30, 0, Math.PI * 2); ctx.fill();
-          }
-          if (ef.blinkT > 0) {
-            ctx.fillStyle = "#2e050a"; ctx.beginPath(); ctx.arc(hx, hy, ef.r, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = "#050000"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(hx - ef.r, hy); ctx.lineTo(hx + ef.r, hy); ctx.stroke();
+          ctx.strokeStyle = "#1a2e14"; ctx.lineWidth = 3.8; ctx.beginPath(); ctx.moveTo(ef.x, GG_FLOOR_Y); ctx.lineTo(hx, hy); ctx.stroke();
+          ctx.strokeStyle = "rgba(140,15,26,0.65)"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ef.x, GG_FLOOR_Y); ctx.lineTo(hx, hy); ctx.stroke();
+          const isBlink = ef.blinkT > 0;
+          const fim = isBlink ? fhShut : fhOpen;
+          if (fim && fim.naturalWidth) {
+            drawGGSpr(fim, hx, hy, false, Math.max(0.85, ef.r / 6.2), 1.0);
           } else {
-            ctx.fillStyle = "#ebdbd6"; ctx.beginPath(); ctx.arc(hx, hy, ef.r, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = "#ad0f1a"; ctx.lineWidth = 1.4; ctx.stroke();
+            ctx.fillStyle = isBlink ? "#2e050a" : "#ebdbd6"; ctx.beginPath(); ctx.arc(hx, hy, ef.r, 0, Math.PI * 2); ctx.fill();
+          }
+          if (!isBlink) {
             const lx = gg.px - hx, ly = gg.py - hy, dl = Math.hypot(lx, ly) || 1;
-            const off = Math.min(ef.r * 0.44, dl * 0.06);
+            const off = Math.min(ef.r * 0.40, dl * 0.06);
             const ox = hx + (lx / dl) * off, oy = hy + (ly / dl) * off;
-            ctx.fillStyle = "#0d0005"; ctx.beginPath(); ctx.arc(ox, oy, ef.r * 0.44, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = "#ff141f"; ctx.beginPath(); ctx.arc(ox, oy, ef.r * 0.24, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#0d0005"; ctx.beginPath(); ctx.arc(ox, oy, ef.r * 0.42, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#ff141f"; ctx.beginPath(); ctx.arc(ox, oy, ef.r * 0.22, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = "#ffe0e0"; ctx.beginPath(); ctx.arc(ox - 1.4, oy - 1.4, Math.max(1, ef.r * 0.10), 0, Math.PI * 2); ctx.fill();
           }
         }
       }
-      ctx.fillStyle = "#140508"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200);
-      for (let gx = -120; gx < GG_ARENA_W + 160; gx += 20) {
-        ctx.fillStyle = Math.floor(gx / 20) % 2 === 0 ? "#8c0812" : "#47050a";
-        ctx.fillRect(gx, GG_FLOOR_Y - 3, 12, 5);
-      }
-      ctx.fillStyle = "rgba(242,31,41,0.86)"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 3);
+      const efImg = imgs["gg_exe_floor"];
+      if (efImg && efImg.naturalWidth) { for (let fx = -256; fx < GG_ARENA_W + 256; fx += 64) ctx.drawImage(efImg, fx, GG_FLOOR_Y - 2, 64, 64); }
+      else { ctx.fillStyle = "#140508"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200); }
+      ctx.fillStyle = "#0f0305"; ctx.fillRect(-320, GG_FLOOR_Y + 62, GG_ARENA_W + 640, 200);
+      const epImg = imgs["gg_exe_plat"];
       for (const pl of GG_PLATS) {
         ctx.fillStyle = "rgba(8,0,3,0.72)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
-        ctx.fillStyle = "#290a0f"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-        ctx.fillStyle = "#e01424"; ctx.fillRect(pl.x, pl.y, pl.w, 3);
-        ctx.fillStyle = "rgba(209,10,23,0.72)";
-        for (let dx = pl.x + 10; dx < pl.x + pl.w - 8; dx += 22) ctx.fillRect(dx, pl.y + pl.h, 2.5, 4 + ((gg.t * 14 + dx) % 6));
+        if (epImg && epImg.naturalWidth) {
+          for (let px0 = pl.x; px0 < pl.x + pl.w; px0 += 32) {
+            const pw = Math.min(32, pl.x + pl.w - px0);
+            ctx.drawImage(epImg, 0, 0, pw, 14, px0, pl.y, pw, 14);
+          }
+        } else { ctx.fillStyle = "#290a0f"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h); }
+        ctx.fillStyle = "rgba(219,10,26,0.78)";
+        for (let dx = pl.x + 10; dx < pl.x + pl.w - 8; dx += 22) ctx.fillRect(dx, pl.y + pl.h + 1, 2, 3 + ((gg.t * 14 + dx) % 6));
       }
     } else if (arena === "backrooms") {
-      // Iconic damp mono-yellow Level 0 wallpaper + swinging lightbulbs & power flickers!
+      // Sega Genesis 16-bit Liminal Level 0: tiled mono-yellow wallpaper, acoustic ceiling & carpet!
       ctx.fillStyle = "#c2b05c"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
-      ctx.fillStyle = "#9e8f52"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, 234);
-      ctx.strokeStyle = "#524724"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-320, 34); ctx.lineTo(GG_ARENA_W + 320, 34); ctx.stroke();
-      for (let cx = -160; cx < GG_ARENA_W + 200; cx += 64) {
-        ctx.strokeStyle = "#61572e"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, 34); ctx.stroke();
-        const fOn = (gg.backroomsDim || 0) < 0.35 || Math.sin(gg.t * 62 + cx) > 0.2;
-        ctx.fillStyle = fOn ? "rgba(255,250,204,0.92)" : "rgba(255,250,204,0.18)";
-        ctx.fillRect(cx + 12, 10, 40, 8);
-      }
-      for (let wx = -160; wx < GG_ARENA_W + 200; wx += 28) {
-        ctx.fillStyle = "#b3a14f"; ctx.fillRect(wx, 34, 10, GG_FLOOR_Y - 34);
-        for (let wy = 44; wy < GG_FLOOR_Y - 18; wy += 28) {
-          ctx.fillStyle = "#a18f42"; ctx.fillRect(wx + 2, wy, 6, 4);
-          ctx.fillStyle = "#a39145"; ctx.fillRect(wx + 16, wy + 12, 5, 5);
+      const bwImg = imgs["gg_br_wall"];
+      if (bwImg && bwImg.naturalWidth) {
+        for (let wy0 = 34; wy0 < GG_FLOOR_Y; wy0 += 64) {
+          const wh0 = Math.min(64, GG_FLOOR_Y - wy0);
+          for (let wx0 = -256; wx0 < GG_ARENA_W + 256; wx0 += 64) ctx.drawImage(bwImg, 0, 0, 64, wh0, wx0, wy0, 64, wh0);
         }
       }
-      [112, 310, 560, 770].forEach((dx) => {
-        ctx.fillStyle = "#756936"; ctx.fillRect(dx, 92, 68, GG_FLOOR_Y - 92);
-        ctx.fillStyle = "#473d1f"; ctx.fillRect(dx + 8, 100, 52, GG_FLOOR_Y - 100);
-        ctx.fillStyle = "#2e2614"; ctx.fillRect(dx + 16, 114, 36, GG_FLOOR_Y - 114);
-        ctx.fillStyle = "#948542"; ctx.fillRect(dx - 8, 34, 10, GG_FLOOR_Y - 34);
-      });
-      ctx.fillStyle = "rgba(112,97,46,0.35)";
-      [54, 240, 468, 688, 882].forEach((sx0) => ctx.fillRect(sx0, GG_FLOOR_Y - 36, 36, 26));
-      ctx.fillStyle = "#614d29"; ctx.fillRect(-320, GG_FLOOR_Y - 10, GG_ARENA_W + 640, 10);
+      ctx.fillStyle = "#8f8047"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, 200);
+      const cOn = imgs["gg_br_ceiling"], cOff = imgs["gg_br_ceiling_off"];
+      if (cOn && cOn.naturalWidth) {
+        for (let cx0 = -256; cx0 < GG_ARENA_W + 256; cx0 += 64) {
+          const fOn = (gg.backroomsDim || 0) < 0.35 || Math.sin(gg.t * 62 + cx0) > 0.2;
+          ctx.drawImage((!fOn && cOff && cOff.naturalWidth) ? cOff : cOn, cx0, 0, 64, 36);
+        }
+      }
+      const bdr = imgs["gg_br_door"];
+      if (bdr && bdr.naturalWidth) {
+        [112, 310, 560, 770].forEach((dx) => ctx.drawImage(bdr, dx, GG_FLOOR_Y - 134, 68, 134));
+      }
+      ctx.fillStyle = "#524224"; ctx.fillRect(-320, GG_FLOOR_Y - 8, GG_ARENA_W + 640, 8);
       // 7 gently swinging hanging lightbulbs
       [96, 224, 362, 480, 608, 742, 868].forEach((bx0, bi) => {
         const blen = 52 + (bi % 3) * 16, ang = Math.sin(gg.t * 1.45 + bi * 1.3) * 0.11;
@@ -9394,17 +9362,19 @@
         ctx.fillStyle = "#3d3824"; ctx.fillRect(bxp - 4, byp - 4, 8, 5);
         ctx.fillStyle = bLit ? "#fffab8" : "#52472e"; ctx.beginPath(); ctx.arc(bxp, byp + 3, 4.2, 0, Math.PI * 2); ctx.fill();
       });
-      ctx.fillStyle = "#756636"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200);
-      for (let cx = -160; cx < GG_ARENA_W + 200; cx += 14) {
-        ctx.fillStyle = "rgba(97,82,41,0.65)"; ctx.fillRect(cx, GG_FLOOR_Y + 4, 8, 3);
-        ctx.fillStyle = "rgba(92,77,36,0.55)"; ctx.fillRect(cx + 6, GG_FLOOR_Y + 14, 7, 3);
-      }
-      ctx.fillStyle = "#47381a"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 2.5);
+      const bfImg = imgs["gg_br_floor"];
+      if (bfImg && bfImg.naturalWidth) { for (let fx = -256; fx < GG_ARENA_W + 256; fx += 64) ctx.drawImage(bfImg, fx, GG_FLOOR_Y, 64, 64); }
+      else { ctx.fillStyle = "#756636"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200); }
+      ctx.fillStyle = "#473d1f"; ctx.fillRect(-320, GG_FLOOR_Y + 64, GG_ARENA_W + 640, 200);
+      const bpImg = imgs["gg_br_plat"];
       for (const pl of GG_PLATS) {
         ctx.fillStyle = "rgba(46,38,18,0.55)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
-        ctx.fillStyle = "#948547"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-        ctx.fillStyle = "#d6c770"; ctx.fillRect(pl.x, pl.y, pl.w, 3);
-        ctx.strokeStyle = "#524724"; ctx.lineWidth = 1.2; ctx.strokeRect(pl.x, pl.y, pl.w, pl.h);
+        if (bpImg && bpImg.naturalWidth) {
+          for (let px0 = pl.x; px0 < pl.x + pl.w; px0 += 32) {
+            const pw = Math.min(32, pl.x + pl.w - px0);
+            ctx.drawImage(bpImg, 0, 0, pw, 14, px0, pl.y, pw, 14);
+          }
+        } else { ctx.fillStyle = "#948547"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h); }
       }
     } else {
       // Classic Gunsaw Rift expanded across 960px (with generous overdraw for edge Last Stand zoom!)
@@ -9425,7 +9395,7 @@
       ctx.strokeStyle = `rgba(255,140,217,${0.35 + gg.musicMid * 0.38})`; ctx.lineWidth = 2 + gg.beatPulse * 1.5;
       ctx.beginPath(); ctx.moveTo(cxR + Math.sin(gg.t * 4) * 6, 118); ctx.lineTo(cxR - Math.sin(gg.t * 3.2) * 5, 214); ctx.stroke();
       const camShift = (gg.camX || CAM_W / 2) - GG_ARENA_W * 0.5;
-      drawGGParallax("gg_bg_far", -camShift * 0.12 - gg.t * 2.2, GG_FLOOR_Y - 56, 0.62, 0.62);
+      drawGGParallax("gg_bg_far", -camShift * 0.12 - gg.t * 2.2, GG_FLOOR_Y - 52, 1.0, 0.82);
       const eqW = 30, eqGap = 10, eqStart = (GG_ARENA_W - (16 * (eqW + eqGap) - eqGap)) / 2;
       for (let i = 0; i < 16; i++) {
         const v = gg.specBands[i] || 0, bh = 6 + v * 116, bx = eqStart + i * (eqW + eqGap);
@@ -9433,8 +9403,8 @@
         ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, bh);
         ctx.fillStyle = `rgba(255,219,250,${0.42 + v * 0.55})`; ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, 3);
       }
-      drawGGParallax("gg_bg_mid", -camShift * 0.24 - gg.t * 4.2, GG_FLOOR_Y + 2, 0.68, 0.78);
-      drawGGParallax("gg_bg_near", -camShift * 0.38 - gg.t * 6.5, GG_FLOOR_Y + 2, 0.56, 0.86);
+      drawGGParallax("gg_bg_mid", -camShift * 0.24 - gg.t * 4.2, GG_FLOOR_Y + 2, 1.0, 0.92);
+      drawGGParallax("gg_bg_near", -camShift * 0.38 - gg.t * 6.5, GG_FLOOR_Y + 2, 0.88, 0.90);
       const pillars = [[24, 52, 26, 222], [190, 92, 22, 182], [362, 74, 24, 200], [574, 74, 24, 200], [748, 86, 22, 188], [908, 48, 28, 226]];
       for (const [px0, py0, pw, ph] of pillars) {
         ctx.fillStyle = "rgba(20,15,36,0.72)"; ctx.fillRect(px0, py0, pw, ph);
@@ -9460,9 +9430,9 @@
       }
       ctx.globalAlpha = 1;
       const fTopImg = imgs["gg_tile_floor_top"];
-      if (fTopImg && fTopImg.width) { for (let fx = -200; fx < GG_ARENA_W + 200; fx += 50) ctx.drawImage(fTopImg, fx, GG_FLOOR_Y, 50, 50); }
+      if (fTopImg && fTopImg.width) { for (let fx = -256; fx < GG_ARENA_W + 256; fx += 64) ctx.drawImage(fTopImg, fx, GG_FLOOR_Y, 64, 64); }
       else { ctx.fillStyle = "#170f26"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200); }
-      ctx.fillStyle = "#0f0a1a"; ctx.fillRect(-320, GG_FLOOR_Y + 50, GG_ARENA_W + 640, 200);
+      ctx.fillStyle = "#0f0a1a"; ctx.fillRect(-320, GG_FLOOR_Y + 64, GG_ARENA_W + 640, 200);
       ctx.strokeStyle = `rgba(242,56,133,${0.14 + gg.musicBass * 0.28})`; ctx.lineWidth = 1 + gg.beatPulse * 0.6;
       for (let gx = -160; gx < GG_ARENA_W + 200; gx += 48) {
         ctx.beginPath(); ctx.moveTo(cxR + (gx - cxR) * 0.65, GG_FLOOR_Y); ctx.lineTo(gx, CAM_H); ctx.stroke();
@@ -9477,9 +9447,9 @@
     for (const pl of GG_PLATS) {
       ctx.fillStyle = "rgba(10,7,23,0.68)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
       if (pTopImg && pTopImg.width) {
-        for (let px0 = pl.x; px0 < pl.x + pl.w; px0 += 20) {
-          const pw = Math.min(20, pl.x + pl.w - px0);
-          ctx.drawImage(pTopImg, 0, 0, pw * 1.5, 16, px0, pl.y, pw, pl.h);
+        for (let px0 = pl.x; px0 < pl.x + pl.w; px0 += 32) {
+          const pw = Math.min(32, pl.x + pl.w - px0);
+          ctx.drawImage(pTopImg, 0, 0, pw, 16, px0, pl.y, pw, pl.h);
         }
       } else {
         ctx.fillStyle = "#2e3057"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
@@ -9504,19 +9474,26 @@
     }
     ctx.globalAlpha = 1;
 
-    // Flying & settled yellow overkill chunks / limbs under physics
-    for (const g of gg.gibs) {
-      const ga = Math.max(0, Math.min(1, g.life / 3));
-      ctx.save();
-      ctx.translate(g.x, g.y);
-      ctx.rotate(g.rot);
-      ctx.globalAlpha = 0.72 * ga; ctx.fillStyle = "#3d2400";
-      ctx.fillRect(-g.w * 0.5 - 0.6, -g.h * 0.5 - 0.6, g.w + 1.2, g.h + 1.2);
-      ctx.globalAlpha = ga; ctx.fillStyle = g.col;
-      ctx.fillRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h);
-      ctx.globalAlpha = 0.65 * ga; ctx.fillStyle = "#fffab0";
-      ctx.fillRect(-g.w * 0.5, -g.h * 0.5, g.w, Math.max(1, g.h * 0.32));
-      ctx.restore();
+    // Stylized Gunsaw-inspired organ & bone sprites — kidneys render behind everything else!
+    for (let passI = 0; passI < 2; passI++) {
+      const wantBehind = passI === 0;
+      for (const g of gg.gibs) {
+        if (Boolean(g.behind) !== wantBehind) continue;
+        const ga = Math.max(0, Math.min(1, g.life / 3));
+        const gim = imgs[`gg_gib_${g.kind || "gore"}`];
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.rotate(g.rot);
+        ctx.globalAlpha = ga;
+        if (gim && gim.naturalWidth) {
+          const gw = Math.round(gim.width * 0.95), gh = Math.round(gim.height * 0.95);
+          ctx.drawImage(gim, -Math.round(gw * 0.5), -Math.round(gh * 0.5), gw, gh);
+        } else {
+          ctx.fillStyle = g.col;
+          ctx.fillRect(-g.w * 0.5, -g.h * 0.5, g.w, g.h);
+        }
+        ctx.restore();
+      }
     }
     ctx.globalAlpha = 1;
 
