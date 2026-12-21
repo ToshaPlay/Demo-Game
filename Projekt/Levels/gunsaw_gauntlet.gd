@@ -4340,7 +4340,7 @@ func _draw_roza_ending(font: Font) -> void:
 		hero_pos = Vector2(cx + march_off + sin(roza_t * 16.0) * 1.4, lerpf(floor_hero_y, 198.0, lift_u) + sin(roza_t * 15.0) * 2.2 * lift_u)
 		hero_rot = -88.0 + sin(roza_t * 13.0) * 5.0 * lift_u
 
-	var roza_dict: Dictionary = enemy_tex["roza"] if enemy_tex.has("roza") else {}
+	var roza_dict: Dictionary = gs_tex["roza"] if gs_tex.has("roza") else {}
 	var r_keys := ["move", "move_1", "move_2", "move_3"]
 	# Draw back row (5 Rozas), then Hero if lifted, then front row (5 Rozas)!
 	for layer in range(2):
