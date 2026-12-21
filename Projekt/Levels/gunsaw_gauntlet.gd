@@ -126,8 +126,13 @@ var block_t := 0.0
 var block_hit_t := 0.0
 var blocking := false
 var parry_t := 0.0
+var heal_t := 0.0
 var hero_hurt_t := 0.0
 var hero_blood: Array = []
+var go_t := 0.0
+var go_timer := 15.0
+var go_thud := false
+var go_dust: Array = []
 var wave_r := -1.0
 var wave_pos := Vector2.ZERO
 var combo := 0
@@ -224,6 +229,7 @@ var zeike_tex: Dictionary = {}
 var proj_tex: Dictionary = {}
 var gib_tex: Dictionary = {}
 var face_tex: Dictionary = {}
+var lamp_tex: Texture2D = null
 
 # Music-reactive visualizer (BGM bus ONLY) + HP distortion + low-HP state
 var spec_inst: AudioEffectSpectrumAnalyzerInstance = null
@@ -353,7 +359,7 @@ func _load_textures() -> void:
 			var sp_path: String = GunsawData.get_state_sprite_path(sid, st)
 			if ResourceLoader.exists(sp_path):
 				d[st] = load(sp_path)
-		for pst in ["idle_1", "idle_2", "idle_3", "move_1", "move_2", "move_3", "jump_0", "jump_1", "hurt_0", "hurt_1", "panic_0", "panic_1"]:
+		for pst in ["idle_1", "idle_2", "idle_3", "move_1", "move_2", "move_3", "jump_0", "jump_1", "hurt_0", "hurt_1", "panic_0", "panic_1", "panic_idle_0", "panic_idle_1", "panic_idle_2", "panic_idle_3", "panic_move_0", "panic_move_1", "panic_move_2", "panic_move_3"]:
 			var pp: String = "res://Assets/Sprites/gunsaw_%s_%s.png" % [sid, pst]
 			if ResourceLoader.exists(pp):
 				d[pst] = load(pp)
@@ -389,10 +395,19 @@ func _load_textures() -> void:
 			var pp_res: String = "res://Assets/Sprites/gg_proj_%s.png" % pkey
 			if ResourceLoader.exists(pp_res):
 				proj_tex[pkey] = load(pp_res)
-	for fk in ["idle_0", "idle_1", "low_0", "low_1", "hurt", "block", "parry", "kick", "ls_0", "ls_1", "ls_low", "ko"]:
+	var face_keys := [
+		"idle_0", "idle_1", "hurt", "block", "parry", "kick", "heal",
+		"low_0", "low_1", "low_hurt", "low_block", "low_parry", "low_kick", "low_heal",
+		"ls_0", "ls_1", "ls_hurt", "ls_block", "ls_parry", "ls_kick", "ls_heal",
+		"ls_low", "ls_low_hurt", "ls_low_block", "ls_low_parry", "ls_low_kick",
+		"ko",
+	]
+	for fk in face_keys:
 		var fp: String = "res://Assets/Sprites/gg_face_%s.png" % fk
 		if ResourceLoader.exists(fp):
 			face_tex[fk] = load(fp)
+	if ResourceLoader.exists("res://Assets/Sprites/hanging_lamp.png"):
+		lamp_tex = load("res://Assets/Sprites/hanging_lamp.png")
 
 
 func _init_embers() -> void:
@@ -773,6 +788,12 @@ func _enter_win() -> void:
 
 func _enter_gameover() -> void:
 	phase = "gameover"
+	go_t = 0.0
+	go_timer = 15.0
+	go_thud = false
+	go_dust.clear()
+	cam_zoom = 1.0
+	cam_focus = Vector2(W * 0.5, H * 0.5)
 	AudioManager.reset_bgm_fx()
 	AudioManager.play_bgm("gg_bad_ending")
 
@@ -834,8 +855,13 @@ func _start_fight() -> void:
 	block_hit_t = 0.0
 	blocking = false
 	parry_t = 0.0
+	heal_t = 0.0
 	hero_hurt_t = 0.0
 	hero_blood.clear()
+	go_t = 0.0
+	go_timer = 15.0
+	go_thud = false
+	go_dust.clear()
 	wave_r = -1.0
 	combo = 0
 	combo_t = 0.0
@@ -931,6 +957,7 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	# Heal +5 HP every 5 cleared waves (entering wave 6, 11, 16, 21...)!
 	if wnum > 1 and (wnum - 1) % 5 == 0:
 		hp = mini(MAX_HP, hp + 5)
+		heal_t = maxf(heal_t, 0.90)
 		_spawn_ring(Vector2(px, py), Color(1.0, 0.92, 0.32), 48.0, 200.0, 3.0)
 		_spawn_particles(Vector2(px, py), 18, Color(0.45, 1.0, 0.72), 40.0, 150.0, 80.0, 0.55, 2.5)
 		_popup(Vector2(px, py - 26.0), "+5 HP (ВОЛНА %d)" % (wnum - 1), Color(0.45, 1.0, 0.76))
@@ -1202,6 +1229,39 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
+	if phase == "gameover":
+		go_t += dt
+		if go_t >= 0.42 and not go_thud:
+			go_thud = true
+			shake = maxf(shake, 4.5)
+			AudioManager.play_sfx("stomp", 0.55)
+			for i in range(14):
+				go_dust.append({
+					"x": W * 0.5 + rng.randf_range(-18.0, 18.0),
+					"y": 236.0,
+					"vx": rng.randf_range(-72.0, 72.0),
+					"vy": rng.randf_range(-52.0, -14.0),
+					"s": rng.randf_range(1.6, 3.0),
+					"col": Color(0.82, 0.14, 0.22) if i < 5 else Color(0.76, 0.72, 0.64),
+					"life": rng.randf_range(0.32, 0.62),
+					"max": 0.62,
+				})
+		if go_t >= 0.95 and go_timer > 0.0:
+			go_timer = maxf(0.0, go_timer - dt)
+		var alive_gd: Array = []
+		for gd_p in go_dust:
+			gd_p["life"] = float(gd_p["life"]) - dt
+			gd_p["vy"] = float(gd_p["vy"]) + 210.0 * dt
+			gd_p["x"] = float(gd_p["x"]) + float(gd_p["vx"]) * dt
+			gd_p["y"] = float(gd_p["y"]) + float(gd_p["vy"]) * dt
+			if float(gd_p["life"]) > 0.0 and float(gd_p["y"]) <= 240.0:
+				alive_gd.append(gd_p)
+		go_dust = alive_gd
+		cam_zoom = 1.0
+		cam_focus = Vector2(W * 0.5, H * 0.5)
+		queue_redraw()
+		return
+
 	if phase != "fight":
 		cam_zoom = 1.0
 		cam_focus = Vector2(W * 0.5, H * 0.5)
@@ -1219,6 +1279,7 @@ func _process(delta: float) -> void:
 	block_t = maxf(0.0, block_t - dt)
 	block_hit_t = maxf(0.0, block_hit_t - dt)
 	parry_t = maxf(0.0, parry_t - dt)
+	heal_t = maxf(0.0, heal_t - dt)
 	hero_hurt_t = maxf(0.0, hero_hurt_t - dt)
 	if web_t > 0.0:
 		web_t = maxf(0.0, web_t - dt)
@@ -2183,6 +2244,7 @@ func _update_capsules(dt: float) -> void:
 		c["y"] = minf(FLOOR_Y - 8.0, c["y"] + c["vy"] * dt)
 		if Vector2(c["x"] - px, c["y"] - py).length() < 22.0:
 			hp = mini(MAX_HP, hp + 3)
+			heal_t = maxf(heal_t, 0.85)
 			energy = minf(100.0, energy + 28.0)
 			_spawn_ring(Vector2(c["x"], c["y"]), Color(0.35, 0.92, 1.0), 34.0, 180.0, 2.5)
 			_spawn_particles(Vector2(c["x"], c["y"]), 14, Color(0.45, 0.96, 1.0), 40.0, 140.0, 60.0, 0.42, 2.2)
@@ -2609,7 +2671,12 @@ func _draw() -> void:
 		elif e_hurt > 0.0:
 			st = "hurt_%d" % (int(e_hurt * 16.0) % 2)
 		elif is_panicking:
-			st = "panic_%d" % (int(t * 10.0) % 2)
+			if not e_grounded:
+				st = "jump_0" if float(e["vy"]) < 0.0 else "jump_1"
+			elif absf(float(e["vx"])) > 10.0:
+				st = "panic_move_%d" % (int(t * 12.0 + float(e["x"]) * 0.05) % 4)
+			else:
+				st = "panic_idle_%d" % (int(t * 7.5 + float(e["x"]) * 0.07) % 4)
 		elif not e_grounded:
 			st = "jump_0" if float(e["vy"]) < 0.0 else "jump_1"
 		elif String(e["state"]) == "attack":
@@ -3272,23 +3339,27 @@ func _draw_hero_portrait() -> void:
 	var border_c := Color(0.42, 0.82, 1.0, 0.92)
 	var jx := 0.0
 	var jy := 0.0
+	var pfx_f: String = "ls_low_" if (last_stand_active and hp < 10) else ("ls_" if last_stand_active else ("low_" if hp < 10 else ""))
 	if hp <= 0:
 		fk = "ko"
 		border_c = Color(0.58, 0.20, 0.26, 0.92)
 	elif hero_hurt_t > 0.0:
-		fk = "hurt"
+		fk = (pfx_f + "hurt") if (pfx_f != "" and face_tex.has(pfx_f + "hurt")) else "hurt"
 		border_c = Color(1.0, 0.26, 0.32, 0.96)
 		jx = sin(t * 72.0) * 1.8
 		jy = cos(t * 58.0) * 1.0
 	elif parry_t > 0.0:
-		fk = "parry"
-		border_c = Color(0.45, 1.0, 1.0, 1.0)
+		fk = (pfx_f + "parry") if (pfx_f != "" and face_tex.has(pfx_f + "parry")) else "parry"
+		border_c = Color(1.0, 0.88, 0.32, 1.0) if last_stand_active and hp >= 10 else (Color(1.0, 0.32, 0.36, 1.0) if (last_stand_active and hp < 10) else Color(0.45, 1.0, 1.0, 1.0))
 	elif blocking:
-		fk = "block"
+		fk = (pfx_f + "block") if (pfx_f != "" and face_tex.has(pfx_f + "block")) else "block"
 		border_c = Color(0.65, 0.98, 1.0, 0.98) if block_hit_t > 0.0 else Color(0.38, 0.88, 1.0, 0.92)
 	elif kick_t > 0.0 or kick_charging:
-		fk = "kick"
-		border_c = Color(1.0, 0.82, 0.28, 0.96)
+		fk = (pfx_f + "kick") if (pfx_f != "" and face_tex.has(pfx_f + "kick")) else "kick"
+		border_c = Color(1.0, 0.36, 0.28, 0.96) if (last_stand_active and hp < 10) else Color(1.0, 0.82, 0.28, 0.96)
+	elif heal_t > 0.0:
+		fk = "ls_heal" if last_stand_active else ("low_heal" if hp < 10 else "heal")
+		border_c = Color(0.38, 1.0, 0.72, 0.98)
 	elif last_stand_active and hp < 10:
 		fk = "ls_low"
 		border_c = Color(1.0, 0.36, 0.22, 0.96)
@@ -3984,12 +4055,121 @@ func _draw_win(font: Font) -> void:
 
 func _draw_gameover(font: Font) -> void:
 	var gkd: Dictionary = GLORY_KILLS[gk_species]
-	draw_rect(Rect2(0, 0, W, H), Color(0.08, 0.02, 0.04, 0.85))
-	draw_string(font, Vector2(0, 108), "ПОРАЖЕНИЕ", HORIZONTAL_ALIGNMENT_CENTER, W, 24, Color(1.0, 0.25, 0.32))
-	draw_string(font, Vector2(0, 138), "Волна: %d  •  Рекорд: %d  •  Счёт: %d" % [wave_num, best_wave, score], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.86, 0.48))
-	draw_string(font, Vector2(0, 168), "Добивание: %s — %s" % [gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 12, gkd["col"])
-	draw_string(font, Vector2(0, 194), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color.WHITE)
-	draw_string(font, Vector2(0, 236), "R — заново  •  G — все 15 глорикиллов  •  B — Бескон.  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(0.90, 0.92, 1.0))
+	var cx: float = W * 0.5
+	var floor_top: float = 192.0
+	var floor_hero_y: float = 236.0
+	var ceil_y: float = 102.0
+	var swing: float = sin(go_t * 1.15) * 0.075
+	var flk: float = 0.90 + 0.10 * sin(go_t * 13.0) * sin(go_t * 3.7)
+
+	# 1. Pitch-dark room wall & ceiling beam
+	draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.02, 0.04))
+	draw_rect(Rect2(0, ceil_y, W, floor_top - ceil_y), Color(0.04, 0.03, 0.06))
+	for wx in range(36, int(W), 72):
+		draw_line(Vector2(float(wx), ceil_y), Vector2(float(wx), floor_top), Color(0.07, 0.06, 0.10, 0.65), 1.0)
+	draw_line(Vector2(0, ceil_y), Vector2(W, ceil_y), Color(0.14, 0.12, 0.20, 0.90), 2.0)
+	draw_line(Vector2(0, floor_top), Vector2(W, floor_top), Color(0.16, 0.14, 0.22, 0.85), 1.5)
+
+	# 2. Perspective checkered floor (edge-to-edge) illuminated inside warm lamp spotlight!
+	var lamp_fx: float = cx + sin(swing) * 185.0
+	var rows := 9
+	var cols := 18
+	for r in range(rows):
+		var t0: float = float(r) / float(rows)
+		var t1: float = float(r + 1) / float(rows)
+		var y0: float = floor_top + (H - floor_top) * pow(t0, 1.48)
+		var y1: float = floor_top + (H - floor_top) * pow(t1, 1.48)
+		var hw0: float = 310.0 + t0 * 260.0
+		var hw1: float = 310.0 + t1 * 260.0
+		for c in range(cols):
+			var u0: float = (float(c) / float(cols)) * 2.0 - 1.0
+			var u1: float = (float(c + 1) / float(cols)) * 2.0 - 1.0
+			var x00: float = cx + u0 * hw0
+			var x01: float = cx + u1 * hw0
+			var x10: float = cx + u0 * hw1
+			var x11: float = cx + u1 * hw1
+			var mid_x: float = (x00 + x01 + x10 + x11) * 0.25
+			var mid_y: float = (y0 + y1) * 0.5
+			var d_lit: float = clampf(1.0 - Vector2((mid_x - lamp_fx) / 145.0, (mid_y - 232.0) / 86.0).length(), 0.0, 1.0)
+			var is_light: bool = ((r + c) % 2 == 0)
+			var base_v: float = 0.13 if is_light else 0.06
+			var lit_r: float = (base_v + d_lit * (0.28 if is_light else 0.12)) * flk
+			var lit_g: float = (base_v * 0.94 + d_lit * (0.22 if is_light else 0.09)) * flk
+			var lit_b: float = (base_v * 1.15 + d_lit * (0.11 if is_light else 0.05)) * flk
+			draw_polygon(PackedVector2Array([Vector2(x00, y0), Vector2(x01, y0), Vector2(x11, y1), Vector2(x10, y1)]), PackedColorArray([Color(lit_r, lit_g, lit_b), Color(lit_r, lit_g, lit_b), Color(lit_r, lit_g, lit_b), Color(lit_r, lit_g, lit_b)]))
+
+	# 3. Falling -> lying Hero on checkered floor under lamp!
+	var fall_u: float = clampf(go_t / 0.42, 0.0, 1.0)
+	var hero_y: float = lerpf(-28.0, floor_hero_y, fall_u * fall_u)
+	var hero_rot: float = lerpf(-18.0, -88.0, minf(1.0, fall_u * 1.15)) if fall_u < 1.0 else -88.0
+	var shadow_sc: float = clampf(fall_u, 0.18, 1.0)
+	draw_set_transform(_cur_off + Vector2(cx, floor_hero_y + 10.0) * _cur_scale, 0.0, Vector2(_cur_scale, _cur_scale * 0.36))
+	draw_circle(Vector2.ZERO, 24.0 * shadow_sc, Color(0, 0, 0, 0.62 * shadow_sc))
+	draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
+	var hp_pfx: String = _hero_state_prefix()
+	var ko_key: String = (hp_pfx + "ko") if hero_tex.has(hp_pfx + "ko") else "ko"
+	if hero_tex.has(ko_key):
+		var ko_mod := Color(1.02 * flk, 0.94 * flk, 0.80 * flk, 1.0)
+		_draw_spr_rot(hero_tex[ko_key], Vector2(cx, hero_y), false, 1.32, hero_rot, ko_mod)
+	# Thud dust & tiny vanishing red droplets (zero floor stain!)
+	for gd_p in go_dust:
+		var ga: float = clampf(float(gd_p["life"]) / float(gd_p["max"]), 0.0, 1.0)
+		var gc: Color = gd_p["col"]
+		var gs: float = float(gd_p["s"])
+		draw_rect(Rect2(float(gd_p["x"]) - gs * 0.5, float(gd_p["y"]) - gs * 0.5, gs, gs), Color(gc.r, gc.g, gc.b, ga))
+
+	# 4. Swinging Hanging Lamp (drops cleanly from ceiling beam) + Volumetric Warm Spotlight Cone + Dust Motes!
+	var lamp_piv := Vector2(cx, ceil_y)
+	var lamp_x: float = cx + sin(swing) * 44.0
+	var lamp_end := Vector2(cx + sin(swing) * 52.0, 150.0)
+	draw_rect(Rect2(cx - 5.0, ceil_y - 2.0, 10.0, 4.0), Color(0.24, 0.24, 0.30))
+	draw_line(lamp_piv, Vector2(lamp_x, 134.0), Color(0.32, 0.32, 0.38), 2.0)
+	var cone_pts := PackedVector2Array([
+		Vector2(lamp_end.x - 18.0, lamp_end.y - 4.0),
+		Vector2(lamp_end.x + 18.0, lamp_end.y - 4.0),
+		Vector2(lamp_fx + 148.0, 294.0),
+		Vector2(lamp_fx - 148.0, 294.0),
+	])
+	var c_top := Color(1.0, 0.90, 0.62, 0.24 * flk)
+	var c_bot := Color(1.0, 0.78, 0.42, 0.02 * flk)
+	draw_polygon(cone_pts, PackedColorArray([c_top, c_top, c_bot, c_bot]))
+	if lamp_tex != null:
+		_draw_spr_rot(lamp_tex, Vector2(lamp_x, 142.0), false, 1.5, rad_to_deg(swing), Color.WHITE)
+	draw_circle(lamp_end, 8.0, Color(1.0, 0.94, 0.68, 0.48 * flk))
+	for m in range(10):
+		var mph: float = float(m) * 1.37
+		var my: float = 160.0 + fmod(go_t * (6.0 + float(m % 3) * 3.0) + float(m) * 16.0, 108.0)
+		var mx: float = cx + sin(swing) * my + sin(go_t * 0.9 + mph) * (24.0 + float(m % 4) * 14.0)
+		var ma: float = (0.18 + 0.22 * sin(go_t * 2.4 + mph)) * flk
+		draw_rect(Rect2(mx, my, 1.8, 1.8), Color(1.0, 0.92, 0.66, maxf(0.0, ma)))
+
+	# 5. Subtle outer room vignette darkness
+	var v_edge := Color(0.0, 0.0, 0.0, 0.72)
+	var v_mid := Color(0.0, 0.0, 0.0, 0.0)
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(126, 0), Vector2(126, H), Vector2(0, H)]), PackedColorArray([v_edge, v_mid, v_mid, v_edge]))
+	draw_polygon(PackedVector2Array([Vector2(W - 126, 0), Vector2(W, 0), Vector2(W, H), Vector2(W - 126, H)]), PackedColorArray([v_mid, v_edge, v_edge, v_mid]))
+
+	# 6. Dead Portrait (gg_face_ko.png) slides ONLY in this room from HUD spot (10,206) over the timer!
+	var sl_p: float = clampf(go_t / 0.92, 0.0, 1.0)
+	var sl_e: float = 1.0 - pow(1.0 - sl_p, 3.0)
+	var fp_sz: float = lerpf(36.0, 44.0, sl_e)
+	var fp_pos := Vector2(lerpf(10.0, cx - 22.0, sl_e), lerpf(206.0, 14.0, sl_e))
+	draw_rect(Rect2(fp_pos.x - 2.0, fp_pos.y - 2.0, fp_sz + 4.0, fp_sz + 4.0), Color(0, 0, 0, 0.92))
+	draw_rect(Rect2(fp_pos.x, fp_pos.y, fp_sz, fp_sz), Color(0.08, 0.03, 0.05, 0.96))
+	if face_tex.has("ko"):
+		draw_texture_rect(face_tex["ko"], Rect2(fp_pos.x + 2.0, fp_pos.y + 2.0, fp_sz - 4.0, fp_sz - 4.0), false, Color(1.0, 0.94, 0.94))
+	var f_bcol := Color(0.76, 0.18, 0.24, 0.80 + 0.20 * sin(go_t * 5.0))
+	draw_rect(Rect2(fp_pos.x, fp_pos.y, fp_sz, fp_sz), f_bcol, false, 1.8)
+
+	# 7. Countdown timer directly beneath the dead portrait + sleek dark-room captions!
+	var ui_a: float = clampf((go_t - 0.35) / 0.45, 0.0, 1.0)
+	var t_int: int = int(ceil(go_timer))
+	var t_col := Color(1.0, 0.32, 0.36, ui_a) if go_timer <= 5.0 else Color(1.0, 0.88, 0.48, ui_a)
+	draw_string(font, Vector2(0, 77), "%02d" % t_int if go_timer > 0.0 else "00", HORIZONTAL_ALIGNMENT_CENTER, W, 19, t_col)
+	draw_string(font, Vector2(0, 93), "ПОРАЖЕНИЕ  •  ПРОДОЛЖИТЬ?" if go_timer > 0.0 else "GAME OVER", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.46, 0.50, ui_a))
+	draw_string(font, Vector2(0, 272), "Волна: %d  •  Рекорд: %d  •  Счёт: %d  •  %s: %s" % [wave_num, best_wave, score, gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.88, 0.56, ui_a))
+	draw_string(font, Vector2(0, 289), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.95, 0.95, 1.0, 0.90 * ui_a))
+	draw_string(font, Vector2(0, 310), "R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.84, 0.88, 0.98, 0.88 * ui_a))
 
 
 func _draw_gk_menu(font: Font) -> void:

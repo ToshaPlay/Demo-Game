@@ -429,11 +429,11 @@
     "gunsaw_chompy", "gunsaw_roza", "gunsaw_voyager", "gunsaw_baron", "gunsaw_chik",
     "gunsaw_crystal", "gunsaw_velvet", "gunsaw_icke", "gunsaw_shelly", "gunsaw_dune",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
-      .flatMap((id) => ["idle","idle_1","idle_2","idle_3","alert","move","move_1","move_2","move_3","jump_0","jump_1","attack","hurt_0","hurt_1","death","panic_0","panic_1"].map((st) => `gunsaw_${id}_${st}`)),
+      .flatMap((id) => ["idle","idle_1","idle_2","idle_3","alert","move","move_1","move_2","move_3","jump_0","jump_1","attack","hurt_0","hurt_1","death","panic_0","panic_1","panic_idle_0","panic_idle_1","panic_idle_2","panic_idle_3","panic_move_0","panic_move_1","panic_move_2","panic_move_3"].map((st) => `gunsaw_${id}_${st}`)),
     ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","hurt_0","hurt_1","block","block_hit","parry_0","parry_1","ko","victory_0","victory_1"]
       .flatMap((k) => [`gg_hero_${k}`, `gg_hero_low_${k}`, `gg_hero_ls_${k}`, `gg_hero_ls_low_${k}`]),
     "gg_hero_ls_aura_0", "gg_hero_ls_aura_1",
-    ...["idle_0","idle_1","low_0","low_1","hurt","block","parry","kick","ls_0","ls_1","ls_low","ko"].map((k) => `gg_face_${k}`),
+    ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].map((k) => `gg_face_${k}`),
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
     "gg_bg_far", "gg_bg_mid", "gg_bg_near",
     "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail",
@@ -7784,7 +7784,8 @@
       invuln: 0, dashT: 0, dashCd: 0, dashDir: 1, kickT: 0, kickDir: 1,
       kickCharging: false, kickCharge: 0, kickChargeKey: "", kickDmg: 2,
       frostT: 0, webT: 0, webBreak: 0, webLastDir: 0, webWiggle: 0,
-      blockT: 0, blockHitT: 0, blocking: false, parryT: 0, heroHurtT: 0, heroBlood: [],
+      blockT: 0, blockHitT: 0, blocking: false, parryT: 0, healT: 0, heroHurtT: 0, heroBlood: [],
+      goT: 0, goTimer: 15.0, goThud: false, goDust: [],
       waveR: -1, waveX: 0, waveY: 0,
       combo: 0, comboT: 0, score: 0,
       waveNum: 1, waveBannerT: 0, waveBannerTxt: "", waveBannerCol: "#ff618f",
@@ -7814,7 +7815,8 @@
     gg.invuln = 0; gg.dashT = 0; gg.dashCd = 0; gg.kickT = 0;
     gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = ""; gg.kickDmg = 2;
     gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
-    gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.parryT = 0; gg.heroHurtT = 0; gg.heroBlood = [];
+    gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.parryT = 0; gg.healT = 0; gg.heroHurtT = 0; gg.heroBlood = [];
+    gg.goT = 0; gg.goTimer = 15.0; gg.goThud = false; gg.goDust = [];
     gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.waveDelayT = 0; gg.pendingWave = 0; gg.pendingSpawns = [];
@@ -7867,6 +7869,7 @@
     // Heal +5 HP every 5 cleared waves (entering wave 6, 11, 16, 21...)!
     if (wnum > 1 && (wnum - 1) % 5 === 0) {
       gg.hp = Math.min(GG_MAX_HP, gg.hp + 5);
+      gg.healT = Math.max(gg.healT || 0, 0.90);
       ggSpawnRing(gg.px, gg.py, "#ffeb52", 48, 200, 3);
       ggSpawnParticles(gg.px, gg.py, 18, "#73ffb8", 40, 150, 80, 0.55, 2.5);
       ggPopup(gg.px, gg.py - 26, `+5 HP (ВОЛНА ${wnum - 1})`, "#73ffc2");
@@ -7937,7 +7940,7 @@
     gg.hp = 1;
     gg.vx = 0; gg.vy = 0; gg.kickT = 0; gg.kickCharging = false; gg.kickCharge = 0; gg.dashT = 0;
     gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
-    gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.parryT = 0; gg.heroHurtT = 0;
+    gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.parryT = 0; gg.healT = 0; gg.heroHurtT = 0;
     gg.camFocusX = gg.px; gg.camFocusY = gg.py - 10;
     gg.projs = [];
     gg.shake = 0; gg.flashA = 0.45; gg.flashCol = "#ffe673";
@@ -7974,6 +7977,13 @@
 
   function enterGGGameover() {
     gg.phase = "gameover";
+    gg.goT = 0;
+    gg.goTimer = 15.0;
+    gg.goThud = false;
+    gg.goDust = [];
+    gg.camZoom = 1.0;
+    gg.camFocusX = CAM_W / 2;
+    gg.camFocusY = CAM_H / 2;
     resetGGMusicFx();
     playBgm("gg_bad_ending");
   }
@@ -8596,6 +8606,33 @@
       if (gg.lastStandT >= 2.65) finishGGLastStand();
       return;
     }
+    if (gg.phase === "gameover") {
+      gg.goT = (gg.goT || 0) + dt;
+      if (gg.goT >= 0.42 && !gg.goThud) {
+        gg.goThud = true;
+        gg.shake = Math.max(gg.shake || 0, 4.5);
+        playSfx("stomp", 0.55);
+        for (let i = 0; i < 14; i++) {
+          gg.goDust.push({
+            x: CAM_W / 2 + (Math.random() - 0.5) * 36,
+            y: 236,
+            vx: (Math.random() - 0.5) * 144,
+            vy: -14 - Math.random() * 38,
+            s: 1.6 + Math.random() * 1.4,
+            col: i < 5 ? "#d12438" : "#c2b8a3",
+            life: 0.32 + Math.random() * 0.30,
+            max: 0.62,
+          });
+        }
+      }
+      if (gg.goT >= 0.95 && gg.goTimer > 0) gg.goTimer = Math.max(0, gg.goTimer - dt);
+      gg.goDust = (gg.goDust || []).filter((p) => {
+        p.life -= dt; p.vy += 210 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        return p.life > 0 && p.y <= 240;
+      });
+      gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
+      return;
+    }
     if (gg.phase !== "fight") { gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2; return; }
     if (gg.hitStop > 0) { gg.hitStop -= dt; return; }
 
@@ -8605,6 +8642,7 @@
     gg.blockT = Math.max(0, (gg.blockT || 0) - dt);
     gg.blockHitT = Math.max(0, (gg.blockHitT || 0) - dt);
     gg.parryT = Math.max(0, (gg.parryT || 0) - dt);
+    gg.healT = Math.max(0, (gg.healT || 0) - dt);
     gg.heroHurtT = Math.max(0, (gg.heroHurtT || 0) - dt);
     if (gg.webT > 0) {
       gg.webT = Math.max(0, gg.webT - dt);
@@ -8898,6 +8936,7 @@
       c.life -= dt; c.vy += GG_GRAV * dt; c.y = Math.min(GG_FLOOR_Y - 7, c.y + c.vy * dt);
       if (Math.hypot(c.x - gg.px, c.y - gg.py) < 20) {
         gg.hp = Math.min(GG_MAX_HP, gg.hp + 3);
+        gg.healT = Math.max(gg.healT || 0, 0.85);
         playSfx("one_up", 1.25);
         ggPopup(c.x, c.y - 8, "+3 HP", "#73f5ff");
         const healLive = gg.enemies.filter((he) => !he.dead);
@@ -9722,7 +9761,11 @@
       let st;
       if (e.dead) st = "death";
       else if (eHurt > 0) st = `hurt_${Math.floor(eHurt * 16) % 2}`;
-      else if (isPanicking) st = `panic_${Math.floor(gg.t * 10) % 2}`;
+      else if (isPanicking) {
+        if (!eGrounded) st = e.vy < 0 ? "jump_0" : "jump_1";
+        else if (Math.abs(e.vx) > 10) st = `panic_move_${Math.floor(gg.t * 12 + e.x * 0.05) % 4}`;
+        else st = `panic_idle_${Math.floor(gg.t * 7.5 + e.x * 0.07) % 4}`;
+      }
       else if (!eGrounded) st = e.vy < 0 ? "jump_0" : "jump_1";
       else if (e.state === "attack") st = "attack";
       else if (e.state === "alert") st = "alert";
@@ -9995,16 +10038,25 @@
       drawMegaManBar(32, 72, gg.energy, 100, "#66f5ff", "#337aff", "EN");
       {
         let fk = "idle_0", bCol = "rgba(107,209,255,0.92)", jx = 0, jy = 0;
+        const pfxF = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
         if (gg.hp <= 0) { fk = "ko"; bCol = "rgba(148,51,66,0.92)"; }
         else if ((gg.heroHurtT || 0) > 0) {
-          fk = "hurt"; bCol = "rgba(255,66,82,0.96)";
+          fk = (pfxF && imgs[`gg_face_${pfxF}hurt`]) ? `${pfxF}hurt` : "hurt";
+          bCol = "rgba(255,66,82,0.96)";
           jx = Math.sin(gg.t * 72) * 1.8; jy = Math.cos(gg.t * 58) * 1.0;
-        } else if ((gg.parryT || 0) > 0) { fk = "parry"; bCol = "rgba(115,255,255,1)"; }
-        else if (gg.blocking) {
-          fk = "block";
+        } else if ((gg.parryT || 0) > 0) {
+          fk = (pfxF && imgs[`gg_face_${pfxF}parry`]) ? `${pfxF}parry` : "parry";
+          bCol = (gg.lastStandActive && gg.hp >= 10) ? "rgba(255,224,82,1)" : (gg.lastStandActive && gg.hp < 10) ? "rgba(255,82,92,1)" : "rgba(115,255,255,1)";
+        } else if (gg.blocking) {
+          fk = (pfxF && imgs[`gg_face_${pfxF}block`]) ? `${pfxF}block` : "block";
           bCol = (gg.blockHitT || 0) > 0 ? "rgba(166,250,255,0.98)" : "rgba(97,224,255,0.92)";
-        } else if (gg.kickT > 0 || gg.kickCharging) { fk = "kick"; bCol = "rgba(255,209,71,0.96)"; }
-        else if (gg.lastStandActive && gg.hp < 10) { fk = "ls_low"; bCol = "rgba(255,92,56,0.96)"; }
+        } else if (gg.kickT > 0 || gg.kickCharging) {
+          fk = (pfxF && imgs[`gg_face_${pfxF}kick`]) ? `${pfxF}kick` : "kick";
+          bCol = (gg.lastStandActive && gg.hp < 10) ? "rgba(255,92,71,0.96)" : "rgba(255,209,71,0.96)";
+        } else if ((gg.healT || 0) > 0) {
+          fk = gg.lastStandActive ? "ls_heal" : gg.hp < 10 ? "low_heal" : "heal";
+          bCol = "rgba(97,255,184,0.98)";
+        } else if (gg.lastStandActive && gg.hp < 10) { fk = "ls_low"; bCol = "rgba(255,92,56,0.96)"; }
         else if (gg.lastStandActive) {
           fk = Math.floor(gg.t * 4.5) % 2 === 0 ? "ls_0" : "ls_1";
           bCol = "rgba(255,224,77,0.98)";
@@ -10084,12 +10136,139 @@
 
     if (gg.phase === "gameover") {
       const gkd = GG_GLORY_KILLS[gg.gkSpecies];
-      ctx.fillStyle = "rgba(20,5,10,0.85)"; ctx.fillRect(0, 0, CAM_W, CAM_H);
-      ctx.textAlign = "center"; ctx.fillStyle = "#ff4052"; ctx.font = "bold 24px monospace"; ctx.fillText("ПОРАЖЕНИЕ", CAM_W / 2, 108);
-      ctx.fillStyle = "#ffdb7a"; ctx.font = "11px monospace"; ctx.fillText(`Волна: ${gg.waveNum}  •  Рекорд: ${gg.bestWave}  •  Счёт: ${gg.score}`, CAM_W / 2, 138);
-      ctx.fillStyle = gkd.col; ctx.font = "bold 12px monospace"; ctx.fillText(`Добивание: ${gg.gkSpecies.toUpperCase()} — ${gkd.name}`, CAM_W / 2, 168);
-      ctx.fillStyle = "#fff"; ctx.font = "10px monospace"; ctx.fillText(`"${gkd.line}"`, CAM_W / 2, 194);
-      ctx.fillStyle = "#e6ebff"; ctx.font = "9px monospace"; ctx.fillText("R — заново  •  G — все 15 глорикиллов  •  B — Бескон.  •  ESC — выход", CAM_W / 2, 236);
+      const cx = CAM_W / 2;
+      const gt = gg.goT || 0;
+      const floorTop = 192;
+      const floorHeroY = 236;
+      const ceilY = 102;
+      const swing = Math.sin(gt * 1.15) * 0.075;
+      const flk = 0.90 + 0.10 * Math.sin(gt * 13.0) * Math.sin(gt * 3.7);
+
+      // 1. Pitch-dark room wall & ceiling beam
+      ctx.fillStyle = "#05050a"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+      ctx.fillStyle = "#0a080f"; ctx.fillRect(0, ceilY, CAM_W, floorTop - ceilY);
+      ctx.strokeStyle = "rgba(18,15,26,0.65)"; ctx.lineWidth = 1;
+      for (let wx = 36; wx < CAM_W; wx += 72) {
+        ctx.beginPath(); ctx.moveTo(wx, ceilY); ctx.lineTo(wx, floorTop); ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(36,31,51,0.90)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, ceilY); ctx.lineTo(CAM_W, ceilY); ctx.stroke();
+      ctx.strokeStyle = "rgba(41,36,56,0.85)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, floorTop); ctx.lineTo(CAM_W, floorTop); ctx.stroke();
+
+      // 2. Perspective checkered floor (edge-to-edge) lit warmly under the hanging lamp cone!
+      const lampFx = cx + Math.sin(swing) * 185;
+      const rows = 9, cols = 18;
+      for (let r = 0; r < rows; r++) {
+        const t0 = r / rows, t1 = (r + 1) / rows;
+        const y0 = floorTop + (CAM_H - floorTop) * Math.pow(t0, 1.48);
+        const y1 = floorTop + (CAM_H - floorTop) * Math.pow(t1, 1.48);
+        const hw0 = 310 + t0 * 260, hw1 = 310 + t1 * 260;
+        for (let c = 0; c < cols; c++) {
+          const u0 = (c / cols) * 2 - 1, u1 = ((c + 1) / cols) * 2 - 1;
+          const x00 = cx + u0 * hw0, x01 = cx + u1 * hw0;
+          const x10 = cx + u0 * hw1, x11 = cx + u1 * hw1;
+          const midX = (x00 + x01 + x10 + x11) * 0.25, midY = (y0 + y1) * 0.5;
+          const dLit = Math.max(0, Math.min(1, 1 - Math.hypot((midX - lampFx) / 145, (midY - 232) / 86)));
+          const isLight = (r + c) % 2 === 0;
+          const bv = isLight ? 0.13 : 0.06;
+          const lr = Math.min(255, Math.round((bv + dLit * (isLight ? 0.28 : 0.12)) * flk * 255));
+          const lg = Math.min(255, Math.round((bv * 0.94 + dLit * (isLight ? 0.22 : 0.09)) * flk * 255));
+          const lb = Math.min(255, Math.round((bv * 1.15 + dLit * (isLight ? 0.11 : 0.05)) * flk * 255));
+          ctx.fillStyle = `rgb(${lr},${lg},${lb})`;
+          ctx.beginPath(); ctx.moveTo(x00, y0); ctx.lineTo(x01, y0); ctx.lineTo(x11, y1); ctx.lineTo(x10, y1); ctx.closePath(); ctx.fill();
+        }
+      }
+
+      // 3. Falling -> lying flat Hero on checkered floor under lamp!
+      const fallU = Math.min(1, gt / 0.42);
+      const heroY = -28 + (floorHeroY + 28) * (fallU * fallU);
+      const heroRot = fallU < 1 ? (-18 + (-88 - -18) * Math.min(1, fallU * 1.15)) : -88;
+      const shSc = Math.max(0.18, Math.min(1, fallU));
+      ctx.save(); ctx.translate(cx, floorHeroY + 10); ctx.scale(1, 0.36);
+      ctx.fillStyle = `rgba(0,0,0,${0.62 * shSc})`;
+      ctx.beginPath(); ctx.arc(0, 0, 24 * shSc, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      const koPfx = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
+      const koIm = imgs[`gg_hero_${koPfx}ko`] || imgs.gg_hero_ko;
+      ctx.save();
+      ctx.filter = `brightness(${(0.95 * flk).toFixed(2)}) sepia(${(0.18 * flk).toFixed(2)})`;
+      drawGGSprRot(koIm, cx, heroY, false, 1.32, heroRot, 1.0);
+      ctx.restore();
+      for (const p of (gg.goDust || [])) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.max));
+        ctx.fillStyle = p.col;
+        ctx.fillRect(p.x - p.s * 0.5, p.y - p.s * 0.5, p.s, p.s);
+      }
+      ctx.globalAlpha = 1;
+
+      // 4. Swinging Hanging Lamp (drops cleanly from ceiling beam) + Volumetric Warm Spotlight Cone + Dust Motes!
+      const lx = cx + Math.sin(swing) * 44;
+      const lampEndX = cx + Math.sin(swing) * 52;
+      ctx.fillStyle = "#3d3d4d"; ctx.fillRect(cx - 5, ceilY - 2, 10, 4);
+      ctx.strokeStyle = "#525261"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, ceilY); ctx.lineTo(lx, 134); ctx.stroke();
+      const cg = ctx.createLinearGradient(lampEndX, 146, lampFx, 294);
+      cg.addColorStop(0, `rgba(255,230,158,${(0.24 * flk).toFixed(3)})`);
+      cg.addColorStop(1, `rgba(255,199,107,${(0.02 * flk).toFixed(3)})`);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(lampEndX - 18, 146); ctx.lineTo(lampEndX + 18, 146);
+      ctx.lineTo(lampFx + 148, 294); ctx.lineTo(lampFx - 148, 294);
+      ctx.closePath(); ctx.fill();
+      if (imgs.hanging_lamp && imgs.hanging_lamp.naturalWidth) {
+        drawGGSprRot(imgs.hanging_lamp, lx, 142, false, 1.5, swing * 180 / Math.PI, 1.0);
+      }
+      ctx.fillStyle = `rgba(255,240,173,${(0.48 * flk).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(lampEndX, 150, 8, 0, Math.PI * 2); ctx.fill();
+      for (let m = 0; m < 10; m++) {
+        const mph = m * 1.37;
+        const my = 160 + ((gt * (6 + (m % 3) * 3) + m * 16) % 108);
+        const mx = cx + Math.sin(swing) * my + Math.sin(gt * 0.9 + mph) * (24 + (m % 4) * 14);
+        const ma = Math.max(0, (0.18 + 0.22 * Math.sin(gt * 2.4 + mph)) * flk);
+        ctx.fillStyle = `rgba(255,235,168,${ma.toFixed(3)})`;
+        ctx.fillRect(mx, my, 1.8, 1.8);
+      }
+
+      // 5. Outer room vignette
+      const vl = ctx.createLinearGradient(0, 0, 126, 0);
+      vl.addColorStop(0, "rgba(0,0,0,0.72)"); vl.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = vl; ctx.fillRect(0, 0, 126, CAM_H);
+      const vr = ctx.createLinearGradient(CAM_W - 126, 0, CAM_W, 0);
+      vr.addColorStop(0, "rgba(0,0,0,0)"); vr.addColorStop(1, "rgba(0,0,0,0.72)");
+      ctx.fillStyle = vr; ctx.fillRect(CAM_W - 126, 0, 126, CAM_H);
+
+      // 6. Dead portrait (gg_face_ko.png) slides ONLY in this room from HUD spot (10,206) over the timer!
+      const slP = Math.min(1, gt / 0.92);
+      const slE = 1 - Math.pow(1 - slP, 3);
+      const fpSz = 36 + (44 - 36) * slE;
+      const fpX = 10 + (cx - 22 - 10) * slE;
+      const fpY = 206 + (14 - 206) * slE;
+      ctx.fillStyle = "rgba(0,0,0,0.92)"; ctx.fillRect(fpX - 2, fpY - 2, fpSz + 4, fpSz + 4);
+      ctx.fillStyle = "rgba(20,8,13,0.96)"; ctx.fillRect(fpX, fpY, fpSz, fpSz);
+      if (imgs.gg_face_ko && imgs.gg_face_ko.naturalWidth) {
+        ctx.drawImage(imgs.gg_face_ko, fpX + 2, fpY + 2, fpSz - 4, fpSz - 4);
+      }
+      ctx.strokeStyle = `rgba(194,46,61,${(0.80 + 0.20 * Math.sin(gt * 5)).toFixed(2)})`;
+      ctx.lineWidth = 1.8; ctx.strokeRect(fpX, fpY, fpSz, fpSz);
+
+      // 7. Countdown timer directly beneath the dead portrait + dark-room captions!
+      const uiA = Math.max(0, Math.min(1, (gt - 0.35) / 0.45));
+      const tInt = Math.ceil(gg.goTimer || 0);
+      ctx.globalAlpha = uiA;
+      ctx.textAlign = "center";
+      ctx.fillStyle = (gg.goTimer || 0) <= 5 ? "#ff525c" : "#ffe07a";
+      ctx.font = "bold 19px monospace";
+      ctx.fillText((gg.goTimer || 0) > 0 ? String(tInt).padStart(2, "0") : "00", cx, 77);
+      ctx.fillStyle = "#ff7580"; ctx.font = "bold 9px monospace";
+      ctx.fillText((gg.goTimer || 0) > 0 ? "ПОРАЖЕНИЕ  •  ПРОДОЛЖИТЬ?" : "GAME OVER", cx, 93);
+      ctx.fillStyle = "#ffe08f"; ctx.font = "9px monospace";
+      ctx.fillText(`Волна: ${gg.waveNum}  •  Рекорд: ${gg.bestWave}  •  Счёт: ${gg.score}  •  ${gg.gkSpecies.toUpperCase()}: ${gkd.name}`, cx, 272);
+      ctx.fillStyle = "rgba(242,242,255,0.90)"; ctx.font = "8px monospace";
+      ctx.fillText(`"${gkd.line}"`, cx, 289);
+      ctx.fillStyle = "rgba(214,224,250,0.88)"; ctx.font = "8px monospace";
+      ctx.fillText("R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", cx, 310);
+      ctx.globalAlpha = 1;
       drawGGEndlessBtn();
     }
 

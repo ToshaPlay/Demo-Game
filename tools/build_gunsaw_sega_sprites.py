@@ -282,7 +282,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
     arm_b = (-3.0, 2.0)
     leg_f = (1.6, 0.0)
     leg_b = (-1.6, 0.0)
-    panic = state in ("panic_0", "panic_1")
+    panic = state in ("panic_0", "panic_1") or state.startswith("panic_idle_") or state.startswith("panic_move_")
 
     if state == "idle_1":
         # 4-frame breathing idle cycle: 0 neutral -> 1 inhale slightly down -> 2 deepest exhale -> 3 rise + blink!
@@ -393,6 +393,64 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
         arm_b = (-6.0, -2.6)
         leg_f = (3.0, 0.0)
         leg_b = (-3.0, 0.0)
+    elif state == "panic_idle_0":
+        # 4-frame panicked cowering idle: shivering in place, arms fluttering wildly!
+        cx -= 1.1
+        bob = -0.5
+        arm_f = (4.6, -5.0)
+        arm_b = (-4.6, -5.4)
+        leg_f = (2.4, 0.0)
+        leg_b = (-2.4, 0.0)
+    elif state == "panic_idle_1":
+        cx += 1.1
+        bob = 1.1
+        arm_f = (6.0, -2.8)
+        arm_b = (-5.8, -3.0)
+        leg_f = (2.8, 0.0)
+        leg_b = (-2.8, 0.0)
+    elif state == "panic_idle_2":
+        cx -= 0.8
+        bob = 1.8
+        arm_f = (3.4, -6.2)
+        arm_b = (-3.8, -5.8)
+        leg_f = (2.6, 0.0)
+        leg_b = (-2.2, 0.0)
+    elif state == "panic_idle_3":
+        cx += 0.8
+        bob = -1.2
+        arm_f = (5.4, -4.0)
+        arm_b = (-5.2, -4.2)
+        leg_f = (2.2, 0.0)
+        leg_b = (-2.6, 0.0)
+    elif state == "panic_move_0":
+        # 4-frame frantic fleeing scramble run: arms waving wildly high, wide strides!
+        lean = 2.4
+        bob = -1.4
+        arm_f = (5.4, -5.6)
+        arm_b = (-5.2, -4.4)
+        leg_f = (4.6, -2.2)
+        leg_b = (-4.4, -0.8)
+    elif state == "panic_move_1":
+        lean = 1.6
+        bob = 1.1
+        arm_f = (2.8, -6.4)
+        arm_b = (-3.4, -5.2)
+        leg_f = (1.2, -0.5)
+        leg_b = (-1.4, -2.2)
+    elif state == "panic_move_2":
+        lean = 2.6
+        bob = -1.5
+        arm_f = (-4.2, -5.0)
+        arm_b = (5.8, -5.4)
+        leg_f = (-4.4, -1.0)
+        leg_b = (4.6, -2.2)
+    elif state == "panic_move_3":
+        lean = 1.8
+        bob = 0.6
+        arm_f = (-2.6, -6.2)
+        arm_b = (4.0, -4.6)
+        leg_f = (-1.8, -2.0)
+        leg_b = (1.6, -0.4)
 
     # ---- DEATH POSE (knocked flat on ground + yellow Sovian blood droplets!) ----
     if state == "death":
@@ -501,7 +559,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
 
     # Extra back appendages (Velvet's 4 spider legs / Chik's wings / Milky & Chompy dorsal fins)
     if spec.get("spider_legs"):
-        sl_sway = 12 if state in ("panic_1", "hurt_0", "jump_1") else (-8 if state in ("jump_0", "idle_1", "idle_3") else (10 if state in ("move_1", "idle_2") else (-6 if state == "move_2" else (4 if state == "move_3" else 0))))
+        sl_sway = 12 if state in ("panic_1", "hurt_0", "jump_1", "panic_idle_1", "panic_move_0") else (-10 if state in ("jump_0", "idle_1", "idle_3", "panic_idle_2", "panic_move_2") else (10 if state in ("move_1", "idle_2", "panic_idle_3", "panic_move_1") else (-6 if state in ("move_2", "panic_move_3") else (4 if state == "move_3" else 0))))
         for ang_d, l_s in [(-168, 9.5), (-145, 10.5), (-122, 9.5), (-102, 8.0)]:
             ar = math.radians(ang_d + sl_sway)
             mx = tx - 2.0 + math.cos(ar) * 5.2
@@ -511,7 +569,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
             s.capsule(tx - 1.5, ty - 2, mx, my, 0.85, fur)
             s.capsule(mx, my, ex0, ey0, 0.72, acc)
     if spec.get("wings"):
-        wf = -3.8 if state in ("jump_0", "panic_0", "hurt_0") else (-2.4 if state in ("move", "attack", "idle_3") else (2.2 if state in ("move_1", "idle_2", "jump_1") else (1.0 if state in ("idle_1", "move_3") else (-1.4 if state == "move_2" else 0.0))))
+        wf = -3.8 if state in ("jump_0", "panic_0", "hurt_0", "panic_move_0", "panic_idle_2") else (-2.4 if state in ("move", "attack", "idle_3", "panic_idle_0", "panic_move_2") else (2.2 if state in ("move_1", "idle_2", "jump_1", "panic_idle_1", "panic_move_1") else (1.0 if state in ("idle_1", "move_3", "panic_idle_3", "panic_move_3") else (-1.4 if state == "move_2" else 0.0))))
         # Upper & lower moth-bird wings!
         s.tri(tx - 2, ty - 2, tx - 11, ty - 9 + wf, tx - 10, ty - 1 + wf, belly)
         s.tri(tx - 2, ty - 2, tx - 11, ty - 9 + wf, tx - 7, ty - 2 + wf, fur)
@@ -664,34 +722,39 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
     ex_f = hx + 2.4
     ey_f = hy - 0.8
     if panic:
-        pdx = 0.8 if state == "panic_0" else -0.4
+        p_idx = 0 if state in ("panic_0", "panic_idle_0", "panic_move_0") else (1 if state in ("panic_1", "panic_idle_1", "panic_move_1") else (2 if state.endswith("_2") else 3))
+        pdx = (0.9, -0.6, 0.2, -0.8)[p_idx]
+        pdy = (0.0, 0.2, -0.6, 0.3)[p_idx]
         if spec.get("four_eyes"):
             # Shelly: 4 wide panicked glowing green eyes in dark visor!
             s.ellipse(ex_f, ey_f, 2.5, 2.3, sclera, cel=False)
             for ox, oy in [(-1.4, -1.0), (1.0, -1.0), (-1.4, 1.0), (1.0, 1.0)]:
-                s.px(ex_f + ox + (0.3 if state == "panic_0" else -0.2), ey_f + oy, (176, 255, 142, 255))
+                s.px(ex_f + ox + pdx * 0.4, ey_f + oy + pdy * 0.5, (176, 255, 142, 255))
         elif spec.get("six_eyes"):
             # Velvet: 2 wide main white-sclera/crimson-iris + 4 startled crimson eyes!
             s.ellipse(ex_f, ey_f, 2.2, 2.4, sclera, cel=False)
-            s.px(ex_f + pdx, ey_f, iris)
+            s.px(ex_f + pdx, ey_f + pdy, iris)
             s.px(ex_f + pdx - 0.6, ey_f - 0.9, (255, 255, 255, 255))
             for ox, oy in [(-2.6, -2.2), (-2.2, 1.2), (1.2, -3.0), (2.9, -1.9)]:
                 s.px(ex_f + ox, ey_f + oy, iris)
         else:
             # Species-accurate lorebook sclera & iris colors (NO forced white sclera!)
             s.ellipse(ex_f, ey_f, 2.2, 2.4, sclera, cel=False)
-            s.px(ex_f + pdx, ey_f, iris)
+            s.px(ex_f + pdx, ey_f + pdy, iris)
             if sid not in ("dune",):
                 s.px(ex_f + pdx - 0.5, ey_f - 1.0, (255, 255, 255, 255))
             s.ellipse(ex_f - 2.6, ey_f, 1.4, 2.0, sclera, cel=False)
-            s.px(ex_f - 2.3 + pdx * 0.5, ey_f, iris)
+            s.px(ex_f - 2.3 + pdx * 0.5, ey_f + pdy * 0.5, iris)
         # Screaming mouth "O"
         if not spec.get("no_mouth"):
-            s.ellipse(hx + hr * 0.65, hy + 2.2, 1.2, 1.4, (24, 10, 18, 255), cel=False)
-        # Blue panic sweat drop!
-        sy_sw = hy - 5.0 if state == "panic_0" else hy - 1.5
-        s.px(hx - 4.5, sy_sw, (112, 224, 255, 255))
-        s.px(hx - 4.5, sy_sw + 1, (224, 250, 255, 255))
+            s.ellipse(hx + hr * 0.65, hy + 2.2, 1.2 + (0.3 if p_idx % 2 == 0 else 0.0), 1.4, (24, 10, 18, 255), cel=False)
+        # Blue panic sweat drops oscillating/trailing in panic idle & panic run!
+        sy_sw = hy - (5.5, 2.0, 4.2, 0.8)[p_idx]
+        sx_sw = hx - (4.8 if state.startswith("panic_move_") else 4.5) - (1.5 if state.startswith("panic_move_") and p_idx % 2 == 1 else 0.0)
+        s.px(sx_sw, sy_sw, (112, 224, 255, 255))
+        s.px(sx_sw, sy_sw + 1, (224, 250, 255, 255))
+        if state.startswith("panic_move_"):
+            s.px(sx_sw - 2.5, sy_sw - 1.2, (112, 224, 255, 255))
     elif state in ("hurt_0", "hurt_1"):
         # Wincing squeezed hit eyes in species lore colors + recoil grimace!
         s.ellipse(ex_f, ey_f, 2.1, 1.6, sclera, cel=False)
@@ -786,7 +849,14 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    extra_states = ("idle_1", "idle_2", "idle_3", "alert", "move", "move_1", "move_2", "move_3", "jump_0", "jump_1", "attack", "hurt_0", "hurt_1", "death", "panic_0", "panic_1")
+    extra_states = (
+        "idle_1", "idle_2", "idle_3", "alert",
+        "move", "move_1", "move_2", "move_3",
+        "jump_0", "jump_1", "attack", "hurt_0", "hurt_1", "death",
+        "panic_0", "panic_1",
+        "panic_idle_0", "panic_idle_1", "panic_idle_2", "panic_idle_3",
+        "panic_move_0", "panic_move_1", "panic_move_2", "panic_move_3",
+    )
     total = 0
     for sid, spec in SPECIES.items():
         idle_sp = render_species_state(sid, spec, "idle")
