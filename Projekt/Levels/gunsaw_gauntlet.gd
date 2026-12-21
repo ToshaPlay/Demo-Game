@@ -2286,7 +2286,6 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_rect(Rect2(Vector2.ZERO, vp), Color.BLACK)
 
-	var sx := rng.randf_range(-shake, shake)
 	var sh_m: float = 0.22 if phase == "last_stand" else 1.0
 	var sx := rng.randf_range(-shake, shake) * sh_m
 	var sy := rng.randf_range(-shake, shake) * sh_m
