@@ -77,12 +77,23 @@ const GLORY_KILLS := {
 	"dune": {"name": "ГОЛОДНЫЙ КУСЬ", "line": "Дюн... на-шёл... е-ду! Дру-же-ский... ку-сь?", "col": Color(0.82, 0.56, 0.56)},
 }
 
+const DIALOGUE_CROW := [
+	{"who": "baron", "name": "BARON", "col": Color(0.95, 0.30, 0.26), "txt": "Погодите... Стоять всем. Почему у этого путника один глаз горит как Кровавая Печать?"},
+	{"who": "velvet", "name": "VELVET", "col": Color(1.0, 0.24, 0.26), "txt": "М-м-м, пёрышки и красный глаз~ Неужели ты сам сбежал из чёрного мира EXE, воробушек?"},
+	{"who": "roza", "name": "ROZA", "col": Color(0.70, 0.97, 1.0), "txt": "У-ух, от него веет чем-то жутким... Даже мой лёд рядом с ним дрожит!"},
+	{"who": "icke", "name": "ICKE", "col": Color(0.84, 0.54, 0.55), "txt": "Хмф! Птиц в плаще ещё не хватало! Ну давай, покажи свои когти!"},
+	{"who": "hero", "name": "ВОРОН", "col": Color(0.92, 0.30, 0.36), "txt": "Не путай меня с теми демонами. Я прошёл их всех — и ваш Разлом закрою тоже."},
+	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.78, 0.28), "txt": "Стой ровно, Ворон. Двадцать волн... и постарайся не будить то, что спит в твоём глазу."},
+]
+
 const ENDLESS_BTN_RECT := Rect2(442, 6, 126, 20)
 const ARENA_BTN_RECT := Rect2(314, 6, 122, 20)
+const SKIN_BTN_RECT := Rect2(198, 6, 110, 20)
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
 
 var hero_tex := {}
+var crow_tex := {}
 var gs_tex := {}
 var gk_scene_tex := {}
 var env_tex := {}
@@ -165,6 +176,18 @@ const WIN_DIALOGUE := [
 	{"who": "baron", "name": "БАРОН", "col": Color(1.0, 0.72, 0.25), "txt": "Иди с миром. Там, за краем неба... ждёт твой закат."},
 	{"who": "hero", "name": "ГЕРОЙ", "col": Color(0.45, 0.96, 1.0), "txt": "Покойтесь с миром... совианцы Разлома."},
 ]
+
+const WIN_DIALOGUE_CROW := [
+	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.72, 0.25), "txt": "Невероятно... Когда оба глаза вспыхнули алым, я думал, мир рухнет. Ты сдержал зверя, Ворон."},
+	{"who": "roza", "name": "ROZA", "col": Color(1.0, 0.45, 0.75), "txt": "М-мне было так страшно в Последнем Стенде... но ты даже не тронул нас со зла."},
+	{"who": "experiment", "name": "ЭКСПЕРИМЕНТ", "col": Color(0.95, 0.90, 0.35), "txt": "Перья, красные искры и нуль страха. Крутой из тебя охотник, птичий брат..."},
+	{"who": "hero", "name": "ВОРОН", "col": Color(0.92, 0.30, 0.36), "txt": "Тьма внутри — лишь инструмент. Печать цела, а мне пора обратно в тень."},
+	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.72, 0.25), "txt": "Иди с миром. Если снова услышишь шёпот EXE... не отвечай ему."},
+	{"who": "hero", "name": "ВОРОН", "col": Color(0.92, 0.30, 0.36), "txt": "Покойтесь с миром... совианцы Разлома."},
+]
+
+var hero_skin := "rift"
+var crow_face_tex: Dictionary = {}
 
 # Last Stand (Holy Orange resurrection) & dynamic music state
 var last_stand_used := false
@@ -372,6 +395,9 @@ func _load_textures() -> void:
 			hero_tex[hk] = load(gg_path)
 		elif ResourceLoader.exists(fb_path):
 			hero_tex[hk] = load(fb_path)
+		var cw_path := "res://Assets/Sprites/gg_crow_%s.png" % hk
+		if ResourceLoader.exists(cw_path):
+			crow_tex[hk] = load(cw_path)
 
 	for sid in GunsawData.ORDER:
 		var d := {}
@@ -426,6 +452,9 @@ func _load_textures() -> void:
 		var fp: String = "res://Assets/Sprites/gg_face_%s.png" % fk
 		if ResourceLoader.exists(fp):
 			face_tex[fk] = load(fp)
+		var cfp: String = "res://Assets/Sprites/gg_crow_face_%s.png" % fk
+		if ResourceLoader.exists(cfp):
+			crow_face_tex[fk] = load(cfp)
 	if ResourceLoader.exists("res://Assets/Sprites/hanging_lamp.png"):
 		lamp_tex = load("res://Assets/Sprites/hanging_lamp.png")
 	for wk in ["idle_0", "idle_1", "ketchup_0", "ketchup_1", "ketchup_2", "bottle"]:
@@ -539,6 +568,52 @@ func _spawn_rift_bolt() -> void:
 	bolts.append({"pts": pts, "life": 0.18, "max": 0.18, "col": cols[rng.randi() % cols.size()]})
 
 
+func _crow_unlocked() -> bool:
+	return (GameManager.secret_exe_defeated and GameManager.exe_hardmode_defeated) or GameManager.return_to_dev
+
+
+func _active_htex() -> Dictionary:
+	return crow_tex if hero_skin == "crow" and not crow_tex.is_empty() else hero_tex
+
+
+func _active_ftex() -> Dictionary:
+	return crow_face_tex if hero_skin == "crow" and not crow_face_tex.is_empty() else face_tex
+
+
+func _active_dlg() -> Array:
+	return DIALOGUE_CROW if hero_skin == "crow" else DIALOGUE
+
+
+func _active_win_dlg() -> Array:
+	return WIN_DIALOGUE_CROW if hero_skin == "crow" else WIN_DIALOGUE
+
+
+func _max_jumps() -> int:
+	return 3 if hero_skin == "crow" else 2
+
+
+func _toggle_hero_skin() -> void:
+	if not _crow_unlocked():
+		AudioManager.play_sfx("hurt", 0.72)
+		_popup(Vector2(W * 0.5, 44.0), "ВОРОН ЗАКРЫТ: пройди все EXE-битвы!", Color(1.0, 0.34, 0.42))
+		queue_redraw()
+		return
+	hero_skin = "rift" if hero_skin == "crow" else "crow"
+	if phase == "cutscene":
+		dlg_idx = 0
+		dlg_chars = 0.0
+	elif phase == "win_cutscene":
+		win_dlg_idx = 0
+		win_dlg_chars = 0.0
+	jumps_left = mini(_max_jumps(), maxi(jumps_left, _max_jumps()))
+	AudioManager.play_sfx("powerup" if hero_skin == "crow" else "click", 0.92 if hero_skin == "crow" else 1.05)
+	var col := Color(1.0, 0.28, 0.36) if hero_skin == "crow" else Color(0.45, 0.96, 1.0)
+	_spawn_ring(Vector2(px, py), col, 48.0, 260.0, 3.0)
+	_spawn_particles(Vector2(px, py), 16, col, 40.0, 150.0, 90.0, 0.36, 2.2)
+	_popup(Vector2(W * 0.5, 42.0), "ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" if hero_skin == "crow" else "ГЕРОЙ: РИФТ (классика)", col)
+	queue_redraw()
+
+
 func _toggle_endless() -> void:
 	endless_mode = not endless_mode
 	AudioManager.play_sfx("click", 1.25 if endless_mode else 0.85)
@@ -566,6 +641,10 @@ func _input(event: InputEvent) -> void:
 			if phase != "glory_kill" and phase != "gk_menu":
 				_cycle_arena()
 				return
+		if mp.x >= SKIN_BTN_RECT.position.x and mp.x <= SKIN_BTN_RECT.end.x and mp.y >= SKIN_BTN_RECT.position.y and mp.y <= SKIN_BTN_RECT.end.y:
+			if phase != "glory_kill" and phase != "gk_menu":
+				_toggle_hero_skin()
+				return
 		if phase == "cutscene":
 			_advance_dialogue()
 		elif phase == "win_cutscene":
@@ -592,6 +671,9 @@ func _input(event: InputEvent) -> void:
 
 	if k == KEY_N and phase != "glory_kill" and phase != "gk_menu":
 		_cycle_arena()
+		return
+	if k == KEY_H and phase != "glory_kill" and phase != "gk_menu":
+		_toggle_hero_skin()
 		return
 
 	if k == KEY_TAB or k == KEY_B:
@@ -690,12 +772,14 @@ func _input(event: InputEvent) -> void:
 			return
 		if k == KEY_SHIFT or k == KEY_Z or k == KEY_E:
 			if dash_cd <= 0.0:
-				dash_t = 0.19
-				dash_cd = 0.52
+				var is_crow := hero_skin == "crow"
+				dash_t = 0.23 if is_crow else 0.19
+				dash_cd = 0.48 if is_crow else 0.52
 				dash_dir = facing
-				_spawn_ring(Vector2(px, py), Color(0.45, 0.96, 1.0, 0.85), 32.0, 190.0, 2.5)
-				_spawn_particles(Vector2(px, py), 10, Color(0.45, 0.96, 1.0), 40.0, 140.0, 80.0, 0.28, 2.2)
-				AudioManager.play_sfx("double_jump", 1.35)
+				var dcol := Color(0.96, 0.20, 0.30, 0.90) if is_crow else Color(0.45, 0.96, 1.0, 0.85)
+				_spawn_ring(Vector2(px, py), dcol, 36.0 if is_crow else 32.0, 210.0 if is_crow else 190.0, 2.8 if is_crow else 2.5)
+				_spawn_particles(Vector2(px, py), 12 if is_crow else 10, dcol, 40.0, 150.0, 80.0, 0.30, 2.2)
+				AudioManager.play_sfx("double_jump", 0.95 if is_crow else 1.35)
 		elif (k == KEY_C or k == KEY_X or (is_jump_key and down_held)) and kick_t <= 0.0 and not kick_charging:
 			blocking = false
 			block_t = 0.0
@@ -716,13 +800,15 @@ func _input(event: InputEvent) -> void:
 				block_t = 0.0
 				_trigger_overdrive()
 		elif is_jump_key and jumps_left > 0:
-			vy = -305.0 if web_t > 0.0 else -365.0
+			var is_crow_j := hero_skin == "crow"
+			vy = -305.0 if web_t > 0.0 else (-380.0 if is_crow_j else -365.0)
 			jumps_left -= 1
 			on_ground = false
-			_spawn_particles(Vector2(px, py + 12.0), 7, Color(0.75, 0.88, 1.0), 30.0, 95.0, 180.0, 0.28, 2.0)
+			var jcol := Color(0.28, 0.62, 0.72) if (is_crow_j and not last_stand_active) else (Color(0.95, 0.16, 0.26) if is_crow_j else Color(0.75, 0.88, 1.0))
+			_spawn_particles(Vector2(px, py + 12.0), 9 if is_crow_j else 7, jcol, 30.0, 105.0, 180.0, 0.30, 2.1)
 			if jumps_left == 0:
-				_spawn_ring(Vector2(px, py + 12.0), Color(0.45, 0.92, 1.0, 0.72), 24.0, 140.0, 2.0)
-			AudioManager.play_sfx("jump" if jumps_left == 1 else "double_jump", 1.0)
+				_spawn_ring(Vector2(px, py + 12.0), Color(0.95, 0.24, 0.32, 0.78) if is_crow_j else Color(0.45, 0.92, 1.0, 0.72), 26.0, 150.0, 2.2)
+			AudioManager.play_sfx("jump" if jumps_left >= _max_jumps() - 1 else "double_jump", 0.92 if is_crow_j else 1.0)
 
 
 func _trigger_dropkick() -> void:
@@ -734,51 +820,65 @@ func _trigger_dropkick() -> void:
 	if dir_in != 0.0:
 		facing = dir_in
 	var ch: float = clampf(kick_charge, 0.0, 1.0)
+	var is_crow_k := hero_skin == "crow"
 	kick_charging = false
 	kick_charge = 0.0
 	kick_charge_key = 0
-	kick_dmg = 4 if ch >= 0.62 else (3 if ch >= 0.30 else 2)
-	kick_t = 0.28 + ch * 0.14
+	kick_dmg = (5 if is_crow_k else 4) if ch >= 0.62 else (3 if ch >= 0.30 else 2)
+	kick_t = (0.30 if is_crow_k else 0.28) + ch * 0.14
 	kick_dir = facing
 	vy = 0.0
-	vx = kick_dir * (420.0 + ch * 130.0)
-	shake = maxf(shake, 3.0 + ch * 4.5)
-	var rcol := Color(1.0, 0.92, 0.28, 0.92) if kick_dmg == 4 else (Color(1.0, 0.56, 0.24, 0.88) if kick_dmg == 3 else Color(1.0, 0.36, 0.42, 0.85))
+	vx = kick_dir * ((495.0 if is_crow_k else 420.0) + ch * (150.0 if is_crow_k else 130.0))
+	shake = maxf(shake, 3.0 + ch * 5.0)
+	var rcol := (Color(1.0, 0.18, 0.28, 0.94) if is_crow_k else Color(1.0, 0.92, 0.28, 0.92)) if kick_dmg >= 4 else (Color(1.0, 0.56, 0.24, 0.88) if kick_dmg == 3 else Color(1.0, 0.36, 0.42, 0.85))
 	_spawn_ring(Vector2(px, py), rcol, 34.0 + ch * 18.0, 230.0, 2.5 + ch * 1.8)
 	_spawn_particles(Vector2(px, py), 12 + int(ch * 14.0), rcol, 60.0, 195.0, 60.0, 0.34, 2.6)
-	if kick_dmg == 4:
-		_popup(Vector2(px, py - 24.0), "MAX ДРОПКИК!", Color(1.0, 0.94, 0.34))
-	AudioManager.play_sfx("dropkick", 0.92 + ch * 0.28)
+	if kick_dmg >= 4:
+		_popup(Vector2(px, py - 24.0), "ТЕНЕВОЙ КЛЕВОК!" if is_crow_k else "MAX ДРОПКИК!", Color(1.0, 0.28, 0.36) if is_crow_k else Color(1.0, 0.94, 0.34))
+	AudioManager.play_sfx("dropkick", (0.82 if is_crow_k else 0.92) + ch * 0.28)
 
 
 func _trigger_overdrive() -> void:
 	energy = 0.0
 	wave_r = 8.0
 	wave_pos = Vector2(px, py)
-	shake = 12.0
-	hit_stop = 0.06
-	flash_a = 0.65
-	flash_col = Color(1.0, 0.86, 0.25)
+	var is_crow_o := hero_skin == "crow"
+	shake = 15.0 if is_crow_o else 12.0
+	hit_stop = 0.075 if is_crow_o else 0.06
+	flash_a = 0.72 if is_crow_o else 0.65
+	flash_col = Color(0.95, 0.12, 0.24) if is_crow_o else Color(1.0, 0.86, 0.25)
 	projs.clear()
-	_spawn_ring(wave_pos, Color(1.0, 0.88, 0.28), 240.0, 560.0, 6.0)
-	_spawn_ring(wave_pos, Color(0.45, 0.96, 1.0), 170.0, 420.0, 3.5)
-	_spawn_particles(wave_pos, 32, Color(1.0, 0.90, 0.35), 90.0, 290.0, 120.0, 0.55, 3.2)
+	if is_crow_o:
+		_spawn_ring(wave_pos, Color(0.96, 0.14, 0.26), 260.0, 620.0, 6.5)
+		_spawn_ring(wave_pos, Color(0.24, 0.62, 0.72), 190.0, 460.0, 4.0)
+		_spawn_particles(wave_pos, 42, Color(0.95, 0.16, 0.26), 95.0, 320.0, 100.0, 0.60, 3.2)
+		_popup(Vector2(px, py - 28.0), "СТАЯ.EXE!", Color(1.0, 0.22, 0.32))
+		hp = mini(MAX_HP, hp + 2)
+		_popup(Vector2(px, py - 42.0), "+2 HP", Color(0.42, 1.0, 0.65))
+	else:
+		_spawn_ring(wave_pos, Color(1.0, 0.88, 0.28), 240.0, 560.0, 6.0)
+		_spawn_ring(wave_pos, Color(0.45, 0.96, 1.0), 170.0, 420.0, 3.5)
+		_spawn_particles(wave_pos, 32, Color(1.0, 0.90, 0.35), 90.0, 290.0, 120.0, 0.55, 3.2)
 	_spawn_rift_bolt()
-	AudioManager.play_sfx("shockwave", 1.0)
+	AudioManager.play_sfx("lightning" if is_crow_o else "shockwave", 0.92 if is_crow_o else 1.0)
+	var od_dmg := (5 if last_stand_active else 3) if is_crow_o else 2
 	for e in enemies:
 		if not e["dead"]:
-			_hurt_enemy(e, 2, true)
+			_hurt_enemy(e, od_dmg, true)
+			if is_crow_o and not e["dead"]:
+				e["panic_t"] = maxf(float(e.get("panic_t", 0.0)), 2.5)
 
 
 func _advance_dialogue() -> void:
-	var txt: String = DIALOGUE[dlg_idx]["txt"]
+	var dlgs := _active_dlg()
+	var txt: String = dlgs[dlg_idx]["txt"]
 	if dlg_chars < txt.length():
 		dlg_chars = txt.length()
 	else:
 		dlg_idx += 1
 		dlg_chars = 0.0
 		AudioManager.play_sfx("click", 1.05)
-		if dlg_idx >= DIALOGUE.size():
+		if dlg_idx >= dlgs.size():
 			_start_fight()
 
 
@@ -852,14 +952,15 @@ func _advance_win_dialogue() -> void:
 	if win_walking:
 		_enter_win()
 		return
-	var txt: String = String(WIN_DIALOGUE[win_dlg_idx]["txt"])
+	var wdlgs := _active_win_dlg()
+	var txt: String = String(wdlgs[win_dlg_idx]["txt"])
 	if win_dlg_chars < txt.length():
 		win_dlg_chars = txt.length()
 	else:
 		win_dlg_idx += 1
 		win_dlg_chars = 0.0
 		AudioManager.play_sfx("click", 1.05)
-		if win_dlg_idx >= WIN_DIALOGUE.size():
+		if win_dlg_idx >= wdlgs.size():
 			win_walking = true
 			win_walk_t = 0.0
 
@@ -884,7 +985,7 @@ func _start_fight() -> void:
 	facing = 1.0
 	on_ground = true
 	prev_on_ground = true
-	jumps_left = 2
+	jumps_left = _max_jumps()
 	hp = MAX_HP
 	hp_disp = float(MAX_HP)
 	energy = 50.0
@@ -1186,11 +1287,12 @@ func _process(delta: float) -> void:
 	_update_vfx(dt)
 
 	if phase == "cutscene":
-		var txt: String = DIALOGUE[dlg_idx]["txt"]
+		var dlgs := _active_dlg()
+		var txt: String = dlgs[dlg_idx]["txt"]
 		var prev := int(dlg_chars)
 		dlg_chars = minf(txt.length(), dlg_chars + dt * 36.0)
 		if int(dlg_chars) > prev and int(dlg_chars) % 3 == 0:
-			var w: String = DIALOGUE[dlg_idx]["who"]
+			var w: String = dlgs[dlg_idx]["who"]
 			AudioManager.play_sfx("text_blip", 1.05 if w == "hero" else 0.85)
 		queue_redraw()
 		return
@@ -1201,11 +1303,12 @@ func _process(delta: float) -> void:
 			if win_walk_t >= 4.4:
 				_enter_win()
 		else:
-			var wtxt: String = String(WIN_DIALOGUE[win_dlg_idx]["txt"])
+			var wdlgs := _active_win_dlg()
+			var wtxt: String = String(wdlgs[win_dlg_idx]["txt"])
 			var wprev: int = int(win_dlg_chars)
 			win_dlg_chars = minf(wtxt.length(), win_dlg_chars + dt * 32.0)
 			if int(win_dlg_chars) > wprev and int(win_dlg_chars) % 3 == 0:
-				var ww: String = String(WIN_DIALOGUE[win_dlg_idx]["who"])
+				var ww: String = String(_active_win_dlg()[win_dlg_idx]["who"])
 				AudioManager.play_sfx("text_blip", 1.05 if ww == "hero" else 0.80)
 		queue_redraw()
 		return
@@ -1254,7 +1357,7 @@ func _process(delta: float) -> void:
 		if last_stand_stage == 0 and last_stand_t >= 0.82:
 			last_stand_stage = 1
 			flash_a = 0.95
-			flash_col = Color(1.0, 0.96, 0.72)
+			flash_col = Color(0.96, 0.10, 0.22) if hero_skin == "crow" else Color(1.0, 0.96, 0.72)
 			shake = 6.0
 			hp = MAX_HP
 			energy = 100.0
@@ -1266,10 +1369,12 @@ func _process(delta: float) -> void:
 			AudioManager.play_sfx("lightning", 1.35)
 			AudioManager.reset_bgm_fx()
 			AudioManager.play_bgm("gg_last_stand")
-			_spawn_ring(Vector2(px, py), Color(1.0, 0.90, 0.28), 115.0, 320.0, 5.0)
-			_spawn_ring(Vector2(px, py), Color(1.0, 1.0, 0.88), 78.0, 240.0, 3.5)
-			_spawn_particles(Vector2(px, py), 44, Color(1.0, 0.86, 0.26), 60.0, 280.0, 110.0, 0.95, 3.0)
-			_spawn_particles(Vector2(px, py), 24, Color(1.0, 1.0, 0.90), 40.0, 220.0, 60.0, 0.80, 2.4)
+			_spawn_ring(Vector2(px, py), Color(0.96, 0.10, 0.22) if hero_skin == "crow" else Color(1.0, 0.90, 0.28), 115.0, 320.0, 5.0)
+			_spawn_ring(Vector2(px, py), Color(1.0, 0.65, 0.72) if hero_skin == "crow" else Color(1.0, 1.0, 0.88), 78.0, 240.0, 3.5)
+			_spawn_particles(Vector2(px, py), 44, Color(0.95, 0.12, 0.24) if hero_skin == "crow" else Color(1.0, 0.86, 0.26), 60.0, 280.0, 110.0, 0.95, 3.0)
+			_spawn_particles(Vector2(px, py), 24, Color(0.18, 0.02, 0.05) if hero_skin == "crow" else Color(1.0, 1.0, 0.90), 40.0, 220.0, 60.0, 0.80, 2.4)
+			if hero_skin == "crow":
+				_popup(Vector2(px, py - 34.0), "ДЕМОН.EXE ПРОБУЖДЁН!", Color(1.0, 0.20, 0.30))
 			var ls_speakers: Array = []
 			for ae in enemies:
 				if not ae["dead"]:
@@ -1714,11 +1819,14 @@ func _update_vfx(dt: float) -> void:
 
 
 func _update_hero(dt: float) -> void:
-	var spd := 228.0
+	var is_crow := hero_skin == "crow"
+	var spd := 228.0 * (1.20 if (is_crow and last_stand_active) else 1.0)
 	if frost_t > 0.0:
 		spd *= 0.68
 	if web_t > 0.0:
 		spd *= 0.60
+	if is_crow and last_stand_active and int(t * 20.0) % 2 == 0:
+		_spawn_particles(Vector2(px + rng.randf_range(-8.0, 8.0), py + rng.randf_range(-10.0, 10.0)), 1, Color(0.95, 0.14, 0.24), 10.0, 35.0, -25.0, 0.28, 1.8)
 	var inp := 0.0
 	if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D):
 		inp += 1.0
@@ -1741,33 +1849,33 @@ func _update_hero(dt: float) -> void:
 	elif dash_t > 0.0:
 		blocking = false
 		dash_t -= dt
-		vx = dash_dir * 455.0
+		vx = dash_dir * (485.0 if is_crow else 455.0)
 		vy = 0.0
 		if after_cd <= 0.0:
-			after_cd = 0.032
-			_spawn_afterimage(Color(0.38, 0.96, 1.0, 0.68))
+			after_cd = 0.030 if is_crow else 0.032
+			_spawn_afterimage(Color(0.95, 0.16, 0.26, 0.72) if is_crow else Color(0.38, 0.96, 1.0, 0.68))
 	elif kick_t > 0.0:
 		blocking = false
 		kick_t -= dt
-		vx = kick_dir * (420.0 + float(kick_dmg - 2) * 65.0)
+		vx = kick_dir * ((495.0 if is_crow else 420.0) + float(kick_dmg - 2) * (75.0 if is_crow else 65.0))
 		vy = 0.0
 		if after_cd <= 0.0:
-			after_cd = 0.028
-			_spawn_afterimage(Color(1.0, 0.92, 0.25, 0.78) if kick_dmg == 4 else Color(1.0, 0.34, 0.44, 0.65))
+			after_cd = 0.026 if is_crow else 0.028
+			_spawn_afterimage(Color(1.0, 0.16, 0.26, 0.80) if (is_crow and kick_dmg >= 4) else (Color(1.0, 0.92, 0.25, 0.78) if kick_dmg == 4 else Color(1.0, 0.34, 0.44, 0.65)))
 	elif kick_charging:
 		blocking = false
-		kick_charge = minf(1.0, kick_charge + dt * 1.15)
+		kick_charge = minf(1.0, kick_charge + dt * (1.55 if is_crow else 1.15))
 		if inp != 0.0:
 			facing = inp
-		vx = lerpf(vx, inp * spd * 0.38, minf(1.0, dt * 12.0))
+		vx = lerpf(vx, inp * spd * (0.45 if is_crow else 0.38), minf(1.0, dt * 12.0))
 		vy += GRAVITY * dt
 		if int(t * 24.0) % 3 == 0:
-			var sc_c := Color(1.0, 0.94, 0.28) if kick_charge >= 0.62 else (Color(1.0, 0.62, 0.24) if kick_charge >= 0.30 else Color(1.0, 0.42, 0.50))
+			var sc_c := Color(1.0, 0.20, 0.32) if (is_crow and kick_charge >= 0.62) else (Color(1.0, 0.94, 0.28) if kick_charge >= 0.62 else (Color(1.0, 0.62, 0.24) if kick_charge >= 0.30 else Color(1.0, 0.42, 0.50)))
 			_spawn_particles(Vector2(px + rng.randf_range(-10.0, 10.0), py + rng.randf_range(-8.0, 10.0)), 1, sc_c, 25.0, 75.0, -40.0, 0.22, 1.8)
 	elif blocking:
 		if inp != 0.0:
 			facing = inp
-		vx = lerpf(vx, inp * spd * 0.42, minf(1.0, dt * 14.0))
+		vx = lerpf(vx, inp * spd * (0.52 if is_crow else 0.42), minf(1.0, dt * 14.0))
 		vy += GRAVITY * dt
 	elif hero_hurt_t > 0.14:
 		vx = lerpf(vx, 0.0, minf(1.0, dt * 3.5))
@@ -1789,14 +1897,14 @@ func _update_hero(dt: float) -> void:
 				py = pl.position.y - 15.0
 				vy = 0.0
 				on_ground = true
-				jumps_left = 2
+				jumps_left = _max_jumps()
 				break
 
 	if py + 15.0 >= FLOOR_Y:
 		py = FLOOR_Y - 15.0
 		vy = 0.0
 		on_ground = true
-		jumps_left = 2
+		jumps_left = _max_jumps()
 
 	if on_ground and not prev_on_ground:
 		_spawn_particles(Vector2(px, py + 14.0), 6, Color(0.88, 0.62, 0.85), 25.0, 85.0, 180.0, 0.25, 2.0)
@@ -2349,10 +2457,22 @@ func _update_projectiles(dt: float) -> void:
 				shake = 5.5
 				flash_a = 0.22
 				flash_col = Color(0.45, 0.96, 1.0)
-				_spawn_ring(Vector2(p["x"], p["y"]), Color(0.45, 0.96, 1.0), 44.0, 250.0, 3.5)
-				_spawn_particles(Vector2(p["x"], p["y"]), 14, Color(0.55, 0.98, 1.0), 60.0, 190.0, 90.0, 0.35, 2.4)
-				_popup(Vector2(px, py - 24.0), "PARRY!", Color(0.45, 0.98, 1.0))
-				AudioManager.play_sfx("parry", 1.1)
+				_spawn_ring(Vector2(p["x"], p["y"]), Color(1.0, 0.22, 0.32) if hero_skin == "crow" else Color(0.45, 0.96, 1.0), 44.0, 250.0, 3.5)
+				_spawn_particles(Vector2(p["x"], p["y"]), 14, Color(1.0, 0.28, 0.38) if hero_skin == "crow" else Color(0.55, 0.98, 1.0), 60.0, 190.0, 90.0, 0.35, 2.4)
+				_popup(Vector2(px, py - 24.0), "КРОВОПЕРО!" if hero_skin == "crow" else "PARRY!", Color(1.0, 0.26, 0.36) if hero_skin == "crow" else Color(0.45, 0.98, 1.0))
+				if hero_skin == "crow":
+					var near_e = null
+					var near_d := 99999.0
+					for ce in enemies:
+						if not ce["dead"]:
+							var cd := absf(float(ce["x"]) - px) + absf(float(ce["y"]) - py)
+							if cd < near_d:
+								near_d = cd
+								near_e = ce
+					if near_e != null:
+						_hurt_enemy(near_e, 1, false)
+						_spawn_ring(Vector2(near_e["x"], near_e["y"]), Color(1.0, 0.22, 0.32), 28.0, 180.0, 2.6)
+				AudioManager.play_sfx("parry", 0.95 if hero_skin == "crow" else 1.1)
 			elif dp < p["r"] + 12.0 and blocking and ((float(p["x"]) - px) * facing >= -5.0 and float(p["vx"]) * facing <= 10.0):
 				_handle_hero_block(float(p["x"]), Vector2(p["x"], p["y"]))
 				continue
@@ -2625,17 +2745,18 @@ func _spawn_hero_blood(pos: Vector2, src_x: float) -> void:
 
 
 func _handle_hero_block(src_x: float, hit_pos: Vector2) -> void:
+	var is_crow_p := hero_skin == "crow"
 	block_hit_t = 0.28
-	energy = minf(100.0, energy + 5.0)
+	energy = minf(100.0, energy + (7.0 if is_crow_p else 5.0))
 	vx = (1.0 if px >= src_x else -1.0) * 110.0
 	hit_stop = maxf(hit_stop, 0.026)
 	shake = maxf(shake, 2.8)
 	var sp_pos := hit_pos.lerp(Vector2(px + facing * 8.0, py - 2.0), 0.5)
-	_spawn_ring(sp_pos, Color(0.55, 0.96, 1.0, 0.9), 26.0, 195.0, 2.4)
-	_spawn_particles(sp_pos, 9, Color(0.75, 0.98, 1.0), 45.0, 155.0, 90.0, 0.24, 2.0)
+	_spawn_ring(sp_pos, Color(0.96, 0.24, 0.34, 0.9) if is_crow_p else Color(0.55, 0.96, 1.0, 0.9), 26.0, 195.0, 2.4)
+	_spawn_particles(sp_pos, 9, Color(1.0, 0.38, 0.44) if is_crow_p else Color(0.75, 0.98, 1.0), 45.0, 155.0, 90.0, 0.24, 2.0)
 	_spawn_particles(sp_pos, 4, Color(1.0, 0.90, 0.36), 35.0, 130.0, 60.0, 0.22, 1.8)
-	_popup(Vector2(px, py - 24.0), "БЛОК!", Color(0.55, 0.98, 1.0))
-	AudioManager.play_sfx("parry", 1.38)
+	_popup(Vector2(px, py - 24.0), "КРЫЛО-ЭГИДА!" if is_crow_p else "БЛОК!", Color(1.0, 0.36, 0.44) if is_crow_p else Color(0.55, 0.98, 1.0))
+	AudioManager.play_sfx("parry", 1.18 if is_crow_p else 1.38)
 
 
 func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
@@ -2749,7 +2870,7 @@ func _hero_anim_key() -> String:
 	else:
 		base_k = "idle_%d" % (int(t * 5.2) % 4)
 	var sk: String = pfx + base_k
-	if pfx != "" and hero_tex.has(sk):
+	if pfx != "" and _active_htex().has(sk):
 		return sk
 	return base_k
 
@@ -2793,10 +2914,10 @@ func _draw() -> void:
 	# Afterimages
 	for af in afterimages:
 		var k: String = af["key"]
-		if hero_tex.has(k):
+		if _active_htex().has(k):
 			var al: float = (af["life"] / af["max"]) * 0.55
 			var c: Color = af["col"]
-			_draw_spr(hero_tex[k], Vector2(af["x"], af["y"]), af["flip"], 1.0, Color(c.r, c.g, c.b, al))
+			_draw_spr(_active_htex()[k], Vector2(af["x"], af["y"]), af["flip"], 1.0, Color(c.r, c.g, c.b, al))
 
 	# Capsules
 	for c in capsules:
@@ -2915,17 +3036,18 @@ func _draw() -> void:
 	var h_key := _hero_anim_key()
 	if phase == "last_stand":
 		if last_stand_t < 0.82:
-			h_key = "ls_aura_0" if hero_tex.has("ls_aura_0") else "ko"
+			h_key = "ls_aura_0" if _active_htex().has("ls_aura_0") else "ko"
 		else:
-			h_key = ("ls_aura_1" if int(last_stand_t * 8.0) % 2 == 0 else "ls_idle_1") if hero_tex.has("ls_aura_1") else "victory_0"
+			h_key = ("ls_aura_1" if int(last_stand_t * 8.0) % 2 == 0 else "ls_idle_1") if _active_htex().has("ls_aura_1") else "victory_0"
 		# Golden sky light column & radial halo around hero
 		var lp: float = clampf(last_stand_t / 0.82, 0.0, 1.0)
 		var out_a: float = clampf((2.65 - last_stand_t) / 0.70, 0.0, 1.0)
-		draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.06, 0.03, 0.0, 0.42 * out_a))
+		var is_crow_ls := hero_skin == "crow"
+		draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.10, 0.0, 0.02, 0.56 * out_a) if is_crow_ls else Color(0.06, 0.03, 0.0, 0.42 * out_a))
 		var beam_w: float = (18.0 + lp * 44.0) * (0.85 + 0.15 * sin(last_stand_t * 16.0))
-		draw_rect(Rect2(px - beam_w * 0.5, 0.0, beam_w, py + 24.0), Color(1.0, 0.88, 0.34, 0.30 * out_a))
-		draw_rect(Rect2(px - beam_w * 0.24, 0.0, beam_w * 0.48, py + 24.0), Color(1.0, 0.98, 0.82, 0.44 * out_a))
-		draw_circle(Vector2(px, py - 4.0), 26.0 + lp * 20.0, Color(1.0, 0.86, 0.24, 0.26 * out_a))
+		draw_rect(Rect2(px - beam_w * 0.5, 0.0, beam_w, py + 24.0), Color(0.95, 0.08, 0.20, 0.36 * out_a) if is_crow_ls else Color(1.0, 0.88, 0.34, 0.30 * out_a))
+		draw_rect(Rect2(px - beam_w * 0.24, 0.0, beam_w * 0.48, py + 24.0), Color(1.0, 0.72, 0.78, 0.44 * out_a) if is_crow_ls else Color(1.0, 0.98, 0.82, 0.44 * out_a))
+		draw_circle(Vector2(px, py - 4.0), 26.0 + lp * 20.0, Color(0.95, 0.08, 0.20, 0.30 * out_a) if is_crow_ls else Color(1.0, 0.86, 0.24, 0.26 * out_a))
 
 		# Zeike appears beside the hero & throws the spinning glowing Orange!
 		var z_side: float = -1.0 if px > ARENA_W * 0.5 else 1.0
@@ -2942,7 +3064,7 @@ func _draw() -> void:
 		# Zeike's speech bubble: "Это не конец пути, вставай."
 		if last_stand_t >= 0.10 and last_stand_t < 2.25:
 			var zb_a: float = clampf((last_stand_t - 0.10) / 0.18, 0.0, 1.0) * clampf((2.25 - last_stand_t) / 0.35, 0.0, 1.0)
-			var ztxt: String = "Это не конец пути, вставай."
+			var ztxt: String = "Держи тьму в узде, Ворон!" if hero_skin == "crow" else "Это не конец пути, вставай."
 			var zbw: float = 132.0
 			var zbh: float = 18.0
 			var zbx: float = zx - zbw * 0.5
@@ -2968,7 +3090,7 @@ func _draw() -> void:
 				draw_circle(Vector2(ox, oy), 9.0, Color(1.0, 0.58, 0.08, z_a))
 			draw_arc(Vector2(ox, oy), 13.0 + sin(last_stand_t * 10.0) * 2.0, 0.0, TAU, 20, Color(1.0, 0.96, 0.52, 0.85 * z_a), 1.6)
 
-	if hero_tex.has(h_key):
+	if _active_htex().has(h_key):
 		var blink_a := 0.42 if (invuln > 0.0 and phase == "fight" and int(t * 20.0) % 2 == 0) else 1.0
 		if last_stand_active and invuln > 0.0:
 			draw_circle(Vector2(px, py), 20.0 + sin(t * 14.0) * 2.5, Color(1.0, 0.88, 0.25, 0.34))
@@ -2994,7 +3116,7 @@ func _draw() -> void:
 			draw_arc(Vector2(px + facing * 6.0, py - 2.0), b_rad, -PI * 0.45 if facing >= 0.0 else PI * 0.55, PI * 0.45 if facing >= 0.0 else PI * 1.45, 12, bc_col, 2.8 if block_hit_t > 0.0 else 1.8)
 		var hurt_jx: float = (sin(t * 70.0) * 1.4) if hero_hurt_t > 0.0 else 0.0
 		var hero_mod := Color(1.16, 0.86, 0.88, blink_a) if (hero_hurt_t > 0.0 and int(t * 24.0) % 2 == 0) else Color(1.0, 1.0, 1.0, blink_a)
-		_draw_spr(hero_tex[h_key], Vector2(px + web_wiggle + hurt_jx, py), facing < 0.0, 1.0, hero_mod)
+		_draw_spr(_active_htex()[h_key], Vector2(px + web_wiggle + hurt_jx, py), facing < 0.0, 1.0, hero_mod)
 		# Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
 		if web_t > 0.0 and phase == "fight":
 			var wx: float = px + web_wiggle
@@ -3483,6 +3605,13 @@ func _draw_low_hp_fx(font: Font) -> void:
 
 
 func _draw_endless_btn(font: Font) -> void:
+	var c_un := _crow_unlocked()
+	var sbg := Color(0.28, 0.08, 0.12, 0.94) if hero_skin == "crow" else (Color(0.10, 0.24, 0.30, 0.90) if c_un else Color(0.12, 0.10, 0.16, 0.86))
+	var sbd := Color(1.0, 0.24, 0.34) if hero_skin == "crow" else (Color(0.38, 0.86, 0.96) if c_un else Color(0.45, 0.36, 0.48))
+	var stxt := "ГЕРОЙ: ВОРОН [H]" if hero_skin == "crow" else ("ГЕРОЙ: РИФТ [H]" if c_un else "ВОРОН [EXE LOCK]")
+	draw_rect(SKIN_BTN_RECT, sbg)
+	draw_rect(SKIN_BTN_RECT, sbd, false, 1.5)
+	draw_string(font, SKIN_BTN_RECT.position + Vector2(0, 13), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SKIN_BTN_RECT.size.x), 7, Color(1.0, 0.82, 0.86) if hero_skin == "crow" else (Color(0.84, 0.98, 1.0) if c_un else Color(0.72, 0.64, 0.76)))
 	var abg := Color(0.18, 0.24, 0.14, 0.92) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.92) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.92) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.26, 0.88)))
 	var abd := Color(0.55, 0.96, 0.72) if cur_arena == "xmas" else (Color(1.0, 0.28, 0.34) if cur_arena == "exe" else (Color(0.95, 0.86, 0.42) if cur_arena == "backrooms" else Color(0.72, 0.46, 0.92)))
 	draw_rect(ARENA_BTN_RECT, abg)
@@ -3506,18 +3635,18 @@ func _draw_hero_portrait() -> void:
 		fk = "ko"
 		border_c = Color(0.58, 0.20, 0.26, 0.92)
 	elif hero_hurt_t > 0.0:
-		fk = (pfx_f + "hurt") if (pfx_f != "" and face_tex.has(pfx_f + "hurt")) else "hurt"
+		fk = (pfx_f + "hurt") if (pfx_f != "" and _active_ftex().has(pfx_f + "hurt")) else "hurt"
 		border_c = Color(1.0, 0.26, 0.32, 0.96)
 		jx = sin(t * 72.0) * 1.8
 		jy = cos(t * 58.0) * 1.0
 	elif parry_t > 0.0:
-		fk = (pfx_f + "parry") if (pfx_f != "" and face_tex.has(pfx_f + "parry")) else "parry"
+		fk = (pfx_f + "parry") if (pfx_f != "" and _active_ftex().has(pfx_f + "parry")) else "parry"
 		border_c = Color(1.0, 0.88, 0.32, 1.0) if last_stand_active and hp >= 10 else (Color(1.0, 0.32, 0.36, 1.0) if (last_stand_active and hp < 10) else Color(0.45, 1.0, 1.0, 1.0))
 	elif blocking:
-		fk = (pfx_f + "block") if (pfx_f != "" and face_tex.has(pfx_f + "block")) else "block"
+		fk = (pfx_f + "block") if (pfx_f != "" and _active_ftex().has(pfx_f + "block")) else "block"
 		border_c = Color(0.65, 0.98, 1.0, 0.98) if block_hit_t > 0.0 else Color(0.38, 0.88, 1.0, 0.92)
 	elif kick_t > 0.0 or kick_charging:
-		fk = (pfx_f + "kick") if (pfx_f != "" and face_tex.has(pfx_f + "kick")) else "kick"
+		fk = (pfx_f + "kick") if (pfx_f != "" and _active_ftex().has(pfx_f + "kick")) else "kick"
 		border_c = Color(1.0, 0.36, 0.28, 0.96) if (last_stand_active and hp < 10) else Color(1.0, 0.82, 0.28, 0.96)
 	elif heal_t > 0.0:
 		fk = "ls_heal" if last_stand_active else ("low_heal" if hp < 10 else "heal")
@@ -3537,8 +3666,8 @@ func _draw_hero_portrait() -> void:
 	var fr := Rect2(10.0, 206.0, 36.0, 36.0)
 	draw_rect(Rect2(fr.position.x - 1.5, fr.position.y - 1.5, fr.size.x + 3.0, fr.size.y + 3.0), Color(0, 0, 0, 0.90))
 	draw_rect(fr, Color(0.06, 0.05, 0.12, 0.94))
-	if face_tex.has(fk):
-		draw_texture_rect(face_tex[fk], Rect2(fr.position.x + 2.0 + jx, fr.position.y + 2.0 + jy, 32.0, 32.0), false, Color.WHITE)
+	if _active_ftex().has(fk):
+		draw_texture_rect(_active_ftex()[fk], Rect2(fr.position.x + 2.0 + jx, fr.position.y + 2.0 + jy, 32.0, 32.0), false, Color.WHITE)
 	draw_rect(fr, border_c, false, 1.8)
 	draw_rect(Rect2(fr.position.x + 2.0, fr.position.y + 2.0, fr.size.x - 4.0, 1.5), Color(1, 1, 1, 0.22))
 
@@ -3551,7 +3680,7 @@ func _draw_hud(font: Font) -> void:
 	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 296, 10, Color(1.0, 0.88, 0.45))
 	if combo >= 2:
 		draw_string(font, Vector2(W - 140, 44), "КОМБО ×%d" % combo, HORIZONTAL_ALIGNMENT_CENTER, 128, 12, Color(1.0, 0.42, 0.72))
-	draw_string(font, Vector2(0, 315), "A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик (до 4) • SHIFT: PARRY • Q: OVERDRIVE • N: Арена • B: Бескон.", HORIZONTAL_ALIGNMENT_CENTER, W, 6, Color(0.84, 0.90, 1.0, 0.88))
+	draw_string(font, Vector2(0, 315), "A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • H: Герой • N: Арена • B: Бескон.", HORIZONTAL_ALIGNMENT_CENTER, W, 6, Color(0.84, 0.90, 1.0, 0.88))
 	if wave_banner_t > 0.0:
 		var a := minf(1.0, wave_banner_t)
 		draw_rect(Rect2(0, 126, W, 40), Color(0, 0, 0, 0.76 * a))
@@ -3581,11 +3710,11 @@ func _draw_mm_bar(pos: Vector2, val: float, max_v: float, c_top: Color, c_bot: C
 func _draw_cutscene(font: Font) -> void:
 	draw_rect(Rect2(0, 0, W, 42), Color(0, 0, 0, 1.0))
 	draw_rect(Rect2(0, H - 102, W, 102), Color(0, 0, 0, 1.0))
-	var d: Dictionary = DIALOGUE[dlg_idx]
+	var d: Dictionary = _active_dlg()[dlg_idx]
 	var box := Rect2(44, H - 90, W - 88, 76)
 	draw_rect(box, Color(0.05, 0.04, 0.09, 0.96))
 	draw_rect(box, d["col"], false, 2.0)
-	var ptex: Texture2D = hero_tex.get("idle_0", null) if d["who"] == "hero" else gs_tex.get(d["who"], {}).get("alert", null)
+	var ptex: Texture2D = _active_htex().get("idle_0", null) if d["who"] == "hero" else gs_tex.get(d["who"], {}).get("alert", null)
 	if ptex != null:
 		_draw_spr(ptex, Vector2(82, H - 52), false, 1.9, Color.WHITE)
 	draw_string(font, Vector2(124, H - 70), d["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, d["col"])
@@ -3643,7 +3772,7 @@ func _draw_win_cutscene(font: Font) -> void:
 		{"id": "roza", "x": 374.0},
 		{"id": "experiment", "x": 424.0},
 	]
-	var cur_who: String = "" if win_walking else String(WIN_DIALOGUE[win_dlg_idx]["who"])
+	var cur_who: String = "" if win_walking else String(_active_win_dlg()[win_dlg_idx]["who"])
 	for fo_raw in fallen:
 		var fo: Dictionary = fo_raw
 		var fid: String = String(fo["id"])
@@ -3667,9 +3796,9 @@ func _draw_win_cutscene(font: Font) -> void:
 		h_sc = lerpf(1.1, 0.42, wp)
 		h_key = w_pfx + ("run_%d" % (int(t * 7.5) % 4))
 		h_alpha = clampf(1.0 - maxf(0.0, (wp - 0.68) / 0.32), 0.0, 1.0)
-	if hero_tex.has(h_key):
+	if _active_htex().has(h_key):
 		var h_tint: Color = Color(1.0, 0.88, 0.68, h_alpha).lerp(Color(1.0, 0.96, 0.78, h_alpha), wp)
-		_draw_spr(hero_tex[h_key], Vector2(hx, hy), false, h_sc, h_tint)
+		_draw_spr(_active_htex()[h_key], Vector2(hx, hy), false, h_sc, h_tint)
 
 	# Cinema letterbox bars
 	draw_rect(Rect2(0, 0, W, 38), Color.BLACK)
@@ -3682,12 +3811,12 @@ func _draw_win_cutscene(font: Font) -> void:
 			draw_rect(Rect2(0, 0, W, H), Color(1.0, 0.82, 0.42, fa * 0.90))
 	else:
 		draw_rect(Rect2(0, H - 102, W, 102), Color.BLACK)
-		var d: Dictionary = WIN_DIALOGUE[win_dlg_idx]
+		var d: Dictionary = _active_win_dlg()[win_dlg_idx]
 		var box: Rect2 = Rect2(44, H - 90, W - 88, 76)
 		draw_rect(box, Color(0.08, 0.04, 0.05, 0.94))
 		draw_rect(box, d["col"], false, 2.0)
 		var dw: String = String(d["who"])
-		var ptex: Texture2D = hero_tex.get("idle_0", null) if dw == "hero" else gs_tex.get(dw, {}).get("death", gs_tex.get(dw, {}).get("alert", null))
+		var ptex: Texture2D = _active_htex().get("idle_0", null) if dw == "hero" else gs_tex.get(dw, {}).get("death", gs_tex.get(dw, {}).get("alert", null))
 		if ptex != null:
 			_draw_spr(ptex, Vector2(82, H - 52), dw != "hero", 1.9, Color.WHITE)
 		draw_string(font, Vector2(124, H - 70), d["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, d["col"])
@@ -4181,9 +4310,9 @@ func _draw_glory_kill(font: Font) -> void:
 
 	# Draw Hero & Attacker sprites cleanly rotated + flipped preserving 2x viewport scale!
 	var gk_pfx: String = "ls_low_" if last_stand_active else "low_"
-	var gk_hk: String = (gk_pfx + h_key) if hero_tex.has(gk_pfx + h_key) else h_key
-	if h_vis and hero_tex.has(gk_hk):
-		_draw_spr_rot(hero_tex[gk_hk], Vector2(hx, hy), h_flip, sc_h, h_rot, h_mod)
+	var gk_hk: String = (gk_pfx + h_key) if _active_htex().has(gk_pfx + h_key) else h_key
+	if h_vis and _active_htex().has(gk_hk):
+		_draw_spr_rot(_active_htex()[gk_hk], Vector2(hx, hy), h_flip, sc_h, h_rot, h_mod)
 	var a_dict: Dictionary = gs_tex.get(gk_species, {})
 	var a_tex: Texture2D = a_dict.get(a_st, a_dict.get("idle", null))
 	if a_tex != null:
@@ -4206,10 +4335,10 @@ func _draw_win(font: Font) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.04, 0.02, 0.78))
 	var w_pfx: String = _hero_state_prefix()
 	var vk: String = w_pfx + ("victory_%d" % (int(t * 4.5) % 2))
-	if not hero_tex.has(vk):
+	if not _active_htex().has(vk):
 		vk = "victory_0"
-	if hero_tex.has(vk):
-		_draw_spr(hero_tex[vk], Vector2(W * 0.5, 128), false, 2.3, Color.WHITE)
+	if _active_htex().has(vk):
+		_draw_spr(_active_htex()[vk], Vector2(W * 0.5, 128), false, 2.3, Color.WHITE)
 	draw_string(font, Vector2(0, 186), "РАЗЛОМ ГАНСО ЗАКРЫТ!", HORIZONTAL_ALIGNMENT_CENTER, W, 22, Color(1.0, 0.92, 0.35))
 	draw_string(font, Vector2(0, 214), "Все 20 волн пройдены!  Счёт: %d  •  Рекорд волны: %d" % [score, best_wave], HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color.WHITE)
 	draw_string(font, Vector2(0, 246), "R — заново  •  B — Бесконечный режим  •  G — глорикиллы  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(0.85, 0.90, 1.0))
@@ -4269,10 +4398,10 @@ func _draw_gameover(font: Font) -> void:
 	draw_circle(Vector2.ZERO, 24.0 * shadow_sc, Color(0, 0, 0, 0.62 * shadow_sc))
 	draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
 	var hp_pfx: String = _hero_state_prefix()
-	var ko_key: String = (hp_pfx + "ko") if hero_tex.has(hp_pfx + "ko") else "ko"
-	if hero_tex.has(ko_key):
+	var ko_key: String = (hp_pfx + "ko") if _active_htex().has(hp_pfx + "ko") else "ko"
+	if _active_htex().has(ko_key):
 		var ko_mod := Color(1.02 * flk, 0.94 * flk, 0.80 * flk, 1.0)
-		_draw_spr_rot(hero_tex[ko_key], Vector2(cx, hero_y), false, 1.32, hero_rot, ko_mod)
+		_draw_spr_rot(_active_htex()[ko_key], Vector2(cx, hero_y), false, 1.32, hero_rot, ko_mod)
 	# Thud dust & tiny vanishing red droplets (zero floor stain!)
 	for gd_p in go_dust:
 		var ga: float = clampf(float(gd_p["life"]) / float(gd_p["max"]), 0.0, 1.0)
@@ -4318,8 +4447,8 @@ func _draw_gameover(font: Font) -> void:
 	var fp_pos := Vector2(lerpf(10.0, cx - 22.0, sl_e), lerpf(206.0, 14.0, sl_e))
 	draw_rect(Rect2(fp_pos.x - 2.0, fp_pos.y - 2.0, fp_sz + 4.0, fp_sz + 4.0), Color(0, 0, 0, 0.92))
 	draw_rect(Rect2(fp_pos.x, fp_pos.y, fp_sz, fp_sz), Color(0.08, 0.03, 0.05, 0.96))
-	if face_tex.has("ko"):
-		draw_texture_rect(face_tex["ko"], Rect2(fp_pos.x + 2.0, fp_pos.y + 2.0, fp_sz - 4.0, fp_sz - 4.0), false, Color(1.0, 0.94, 0.94))
+	if _active_ftex().has("ko"):
+		draw_texture_rect(_active_ftex()["ko"], Rect2(fp_pos.x + 2.0, fp_pos.y + 2.0, fp_sz - 4.0, fp_sz - 4.0), false, Color(1.0, 0.94, 0.94))
 	var f_bcol := Color(0.76, 0.18, 0.24, 0.80 + 0.20 * sin(go_t * 5.0))
 	draw_rect(Rect2(fp_pos.x, fp_pos.y, fp_sz, fp_sz), f_bcol, false, 1.8)
 
@@ -4457,9 +4586,9 @@ func _draw_roza_ending(font: Font) -> void:
 			draw_circle(Vector2.ZERO, 24.0 if roza_t < 2.8 else 36.0, Color(0, 0, 0, 0.56))
 			draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
 			var hp_pfx: String = _hero_state_prefix()
-			var ko_key: String = (hp_pfx + "ko") if hero_tex.has(hp_pfx + "ko") else "ko"
-			if hero_tex.has(ko_key):
-				_draw_spr_rot(hero_tex[ko_key], hero_pos, false, 1.32, hero_rot, Color(1.0 * flk, 0.94 * flk, 0.88 * flk))
+			var ko_key: String = (hp_pfx + "ko") if _active_htex().has(hp_pfx + "ko") else "ko"
+			if _active_htex().has(ko_key):
+				_draw_spr_rot(_active_htex()[ko_key], hero_pos, false, 1.32, hero_rot, Color(1.0 * flk, 0.94 * flk, 0.88 * flk))
 			if roza_t >= 1.85 and roza_t < 5.6:
 				# Comic blue panic sweat drops flying off lifted hero!
 				for sd in range(3):
@@ -4546,8 +4675,8 @@ func _draw_roza_ending(font: Font) -> void:
 	if roza_t < 0.45:
 		var fa: float = 1.0 - (roza_t / 0.45)
 		draw_rect(Rect2(cx - 24.0, 12.0, 48.0, 48.0), Color(0, 0, 0, 0.90 * fa))
-		if face_tex.has("ko"):
-			draw_texture_rect(face_tex["ko"], Rect2(cx - 20.0, 16.0, 40.0, 40.0), false, Color(1.0, 0.94, 0.94, fa))
+		if _active_ftex().has("ko"):
+			draw_texture_rect(_active_ftex()["ko"], Rect2(cx - 20.0, 16.0, 40.0, 40.0), false, Color(1.0, 0.94, 0.94, fa))
 		draw_string(font, Vector2(0, 77), "00", HORIZONTAL_ALIGNMENT_CENTER, W, 19, Color(1.0, 0.32, 0.36, fa))
 
 	# 7. Slapstick comic speech bubbles during acts 1–3!
