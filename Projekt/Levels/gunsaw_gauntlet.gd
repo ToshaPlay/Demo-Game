@@ -6,17 +6,44 @@ extends Control
 
 const W := 576.0
 const H := 324.0
+const ARENA_W := 960.0
 const FLOOR_Y := 274.0
 const GRAVITY := 860.0
 const MAX_HP := 20
 const TOTAL_WAVES := 20
 
 const PLATS := [
-	Rect2(54, 218, 86, 10),
-	Rect2(436, 218, 86, 10),
-	Rect2(228, 174, 120, 10),
-	Rect2(248, 120, 80, 10),
+	Rect2(48, 218, 96, 10),
+	Rect2(204, 174, 112, 10),
+	Rect2(140, 122, 84, 10),
+	Rect2(408, 186, 144, 10),
+	Rect2(436, 118, 88, 10),
+	Rect2(644, 174, 112, 10),
+	Rect2(736, 122, 84, 10),
+	Rect2(816, 218, 96, 10),
 ]
+
+const SPAWN_PTS := [
+	Vector2(76, FLOOR_Y - 14),
+	Vector2(180, FLOOR_Y - 14),
+	Vector2(310, FLOOR_Y - 14),
+	Vector2(480, FLOOR_Y - 14),
+	Vector2(650, FLOOR_Y - 14),
+	Vector2(780, FLOOR_Y - 14),
+	Vector2(884, FLOOR_Y - 14),
+	Vector2(260, 160),
+	Vector2(480, 172),
+	Vector2(700, 160),
+]
+
+const ARENA_MODES := ["rift", "xmas", "exe", "backrooms", "random"]
+const ARENA_LABELS := {
+	"rift": "РАЗЛОМ",
+	"xmas": "НОВЫЙ ГОД",
+	"exe": "EXE ЦВЕТЫ",
+	"backrooms": "БЭКРУМС",
+	"random": "СЛУЧ.",
+}
 
 const POOL_EARLY := ["experiment", "albino", "leapy", "orange", "milky"]
 const POOL_MID := ["experiment", "albino", "leapy", "orange", "milky", "roza", "chompy", "voyager", "chik", "crystal", "icke"]
@@ -51,6 +78,7 @@ const GLORY_KILLS := {
 }
 
 const ENDLESS_BTN_RECT := Rect2(442, 6, 126, 20)
+const ARENA_BTN_RECT := Rect2(314, 6, 122, 20)
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
 
@@ -126,8 +154,25 @@ var last_stand_active := false
 var last_stand_t := 0.0
 var last_stand_stage := 0
 var tough_music_started := false
+var make_it_count_started := false
 var cam_zoom := 1.0
 var cam_focus := Vector2(W * 0.5, H * 0.5)
+var cam_x := ARENA_W * 0.5
+
+# Dropkick charge state
+var kick_charging := false
+var kick_charge := 0.0
+var kick_charge_key := 0
+var kick_dmg := 2
+
+# Arena theme state
+var arena_mode := "rift"
+var cur_arena := "rift"
+var backrooms_dip_cd := 5.2
+var backrooms_dip_t := 0.0
+var backrooms_dim := 0.0
+var snow_flakes: Array = []
+var exe_flowers: Array = []
 
 # Victory sunset cutscene state
 var win_dlg_idx := 0
@@ -306,15 +351,54 @@ func _load_textures() -> void:
 
 func _init_embers() -> void:
 	embers.clear()
-	for i in range(42):
+	for i in range(68):
 		embers.append({
-			"x": rng.randf_range(0.0, W),
+			"x": rng.randf_range(0.0, ARENA_W),
 			"y": rng.randf_range(0.0, FLOOR_Y),
 			"vy": rng.randf_range(-28.0, -9.0),
 			"vx": rng.randf_range(-10.0, 10.0),
 			"s": rng.randf_range(1.0, 2.5),
 			"col": Color(1.0, rng.randf_range(0.28, 0.72), rng.randf_range(0.45, 0.85), rng.randf_range(0.35, 0.85)),
 		})
+	snow_flakes.clear()
+	for i in range(72):
+		snow_flakes.append({
+			"x": rng.randf_range(0.0, ARENA_W),
+			"y": rng.randf_range(-10.0, FLOOR_Y),
+			"vy": rng.randf_range(22.0, 56.0),
+			"vx": rng.randf_range(-16.0, 16.0),
+			"s": rng.randf_range(1.4, 3.0),
+			"ph": rng.randf_range(0.0, TAU),
+		})
+	exe_flowers.clear()
+	var fx_list := [52.0, 128.0, 212.0, 294.0, 378.0, 480.0, 582.0, 668.0, 756.0, 842.0, 912.0]
+	for i in range(fx_list.size()):
+		exe_flowers.append({
+			"x": float(fx_list[i]),
+			"h": rng.randf_range(54.0, 104.0) if i % 2 == 0 else rng.randf_range(34.0, 62.0),
+			"r": rng.randf_range(9.5, 13.5) if i % 2 == 0 else rng.randf_range(7.0, 10.0),
+			"ph": rng.randf_range(0.0, TAU),
+			"blink_cd": rng.randf_range(2.2, 6.5),
+			"blink_t": 0.0,
+		})
+
+
+func _pick_arena() -> String:
+	if arena_mode == "random":
+		var choices := ["rift", "xmas", "exe", "backrooms"]
+		return choices[rng.randi() % choices.size()]
+	return arena_mode
+
+
+func _cycle_arena() -> void:
+	var idx := ARENA_MODES.find(arena_mode)
+	arena_mode = ARENA_MODES[(idx + 1) % ARENA_MODES.size()]
+	cur_arena = _pick_arena()
+	backrooms_dip_t = 0.0
+	backrooms_dim = 0.0
+	AudioManager.play_sfx("click", 1.15)
+	_popup(Vector2(cam_x, 42.0), "АРЕНА: %s" % ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), Color(1.0, 0.88, 0.45))
+	queue_redraw()
 
 
 func _spawn_particles(pos: Vector2, count: int, col: Color, spd_min: float = 40.0, spd_max: float = 160.0, grav: float = 340.0, life_max: float = 0.52, sz: float = 2.4) -> void:
@@ -357,7 +441,7 @@ func _spawn_afterimage(tint: Color) -> void:
 
 
 func _spawn_rift_bolt() -> void:
-	var x0 := rng.randf_range(60.0, W - 60.0)
+	var x0 := rng.randf_range(60.0, ARENA_W - 60.0)
 	var pts: PackedVector2Array = PackedVector2Array()
 	var cx := x0
 	var cy := 0.0
@@ -393,6 +477,10 @@ func _input(event: InputEvent) -> void:
 			if phase != "glory_kill" and phase != "gk_menu":
 				_toggle_endless()
 				return
+		if mp.x >= ARENA_BTN_RECT.position.x and mp.x <= ARENA_BTN_RECT.end.x and mp.y >= ARENA_BTN_RECT.position.y and mp.y <= ARENA_BTN_RECT.end.y:
+			if phase != "glory_kill" and phase != "gk_menu":
+				_cycle_arena()
+				return
 		if phase == "cutscene":
 			_advance_dialogue()
 		elif phase == "win_cutscene":
@@ -406,10 +494,20 @@ func _input(event: InputEvent) -> void:
 			_click_gk_menu(mp)
 		return
 
+	if event is InputEventKey and not event.pressed:
+		var kr: int = event.keycode if event.keycode != 0 else event.physical_keycode
+		if kick_charging and kr == kick_charge_key and phase == "fight":
+			_trigger_dropkick()
+		return
+
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = event.keycode if event.keycode != 0 else event.physical_keycode
 	var is_esc: bool = (k == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE or event.is_action_pressed("ui_cancel"))
+
+	if k == KEY_N and phase != "glory_kill" and phase != "gk_menu":
+		_cycle_arena()
+		return
 
 	if k == KEY_TAB or k == KEY_B:
 		if phase != "glory_kill" and phase != "gk_menu":
@@ -486,8 +584,11 @@ func _input(event: InputEvent) -> void:
 				_spawn_ring(Vector2(px, py), Color(0.45, 0.96, 1.0, 0.85), 32.0, 190.0, 2.5)
 				_spawn_particles(Vector2(px, py), 10, Color(0.45, 0.96, 1.0), 40.0, 140.0, 80.0, 0.28, 2.2)
 				AudioManager.play_sfx("double_jump", 1.35)
-		elif (k == KEY_C or k == KEY_X or (is_jump_key and down_held)) and kick_t <= 0.0:
-			_trigger_dropkick()
+		elif (k == KEY_C or k == KEY_X or (is_jump_key and down_held)) and kick_t <= 0.0 and not kick_charging:
+			kick_charging = true
+			kick_charge = 0.0
+			kick_charge_key = k
+			AudioManager.play_sfx("tick", 0.78)
 		elif k == KEY_Q or k == KEY_F:
 			if energy >= 100.0:
 				_trigger_overdrive()
@@ -509,19 +610,22 @@ func _trigger_dropkick() -> void:
 		dir_in -= 1.0
 	if dir_in != 0.0:
 		facing = dir_in
-	kick_t = 0.30
+	var ch: float = clampf(kick_charge, 0.0, 1.0)
+	kick_charging = false
+	kick_charge = 0.0
+	kick_charge_key = 0
+	kick_dmg = 4 if ch >= 0.62 else (3 if ch >= 0.30 else 2)
+	kick_t = 0.28 + ch * 0.14
 	kick_dir = facing
-	if on_ground:
-		on_ground = false
-		py -= 4.0
-		vy = -175.0
-	else:
-		vy = -85.0
-	vx = kick_dir * 425.0
-	shake = maxf(shake, 3.0)
-	_spawn_ring(Vector2(px, py), Color(1.0, 0.36, 0.42, 0.85), 34.0, 210.0, 2.5)
-	_spawn_particles(Vector2(px, py), 12, Color(1.0, 0.56, 0.28), 55.0, 165.0, 110.0, 0.32, 2.4)
-	AudioManager.play_sfx("dropkick", 1.02)
+	vy = 0.0
+	vx = kick_dir * (420.0 + ch * 130.0)
+	shake = maxf(shake, 3.0 + ch * 4.5)
+	var rcol := Color(1.0, 0.92, 0.28, 0.92) if kick_dmg == 4 else (Color(1.0, 0.56, 0.24, 0.88) if kick_dmg == 3 else Color(1.0, 0.36, 0.42, 0.85))
+	_spawn_ring(Vector2(px, py), rcol, 34.0 + ch * 18.0, 230.0, 2.5 + ch * 1.8)
+	_spawn_particles(Vector2(px, py), 12 + int(ch * 14.0), rcol, 60.0, 195.0, 60.0, 0.34, 2.6)
+	if kick_dmg == 4:
+		_popup(Vector2(px, py - 24.0), "MAX ДРОПКИК!", Color(1.0, 0.94, 0.34))
+	AudioManager.play_sfx("dropkick", 0.92 + ch * 0.28)
 
 
 func _trigger_overdrive() -> void:
@@ -633,6 +737,10 @@ func _start_fight() -> void:
 	dash_t = 0.0
 	dash_cd = 0.0
 	kick_t = 0.0
+	kick_charging = false
+	kick_charge = 0.0
+	kick_charge_key = 0
+	kick_dmg = 2
 	frost_t = 0.0
 	web_t = 0.0
 	wave_r = -1.0
@@ -648,8 +756,14 @@ func _start_fight() -> void:
 	last_stand_t = 0.0
 	last_stand_stage = 0
 	tough_music_started = false
+	make_it_count_started = false
+	cur_arena = _pick_arena()
+	backrooms_dip_cd = rng.randf_range(4.5, 8.0)
+	backrooms_dip_t = 0.0
+	backrooms_dim = 0.0
 	cam_zoom = 1.0
-	cam_focus = Vector2(W * 0.5, H * 0.5)
+	cam_x = clampf(px, W * 0.5, ARENA_W - W * 0.5)
+	cam_focus = Vector2(cam_x, H * 0.5)
 	low_hp_warned = false
 	low_hp_say_cd = 0.0
 	enemies.clear()
@@ -734,15 +848,21 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	var hp_bonus: int = int(wnum / 6.0)
 	var speed_mult: float = 1.0 + minf(0.85, float(wnum - 1) * 0.032)
 	var n: int = row.size()
+	var avail_pts: Array = []
+	for pt_raw in SPAWN_PTS:
+		var pt: Vector2 = pt_raw
+		if absf(pt.x - px) >= 105.0:
+			avail_pts.append(pt)
+	if avail_pts.size() < n:
+		avail_pts = SPAWN_PTS.duplicate()
+	avail_pts.shuffle()
 	for i in range(n):
 		var sid: String = String(row[i])
 		var sp: Dictionary = GunsawData.get_spec(sid)
 		var base_hp: int = int(sp["hp"]) + (2 if sid == "baron" else 0) + hp_bonus
-		var sx: float = 210.0 + (float(i) / maxf(1.0, float(n - 1))) * 310.0 if n > 1 else 380.0
-		sx = clampf(sx + rng.randf_range(-20.0, 20.0), 160.0, 535.0)
-		var sy: float = FLOOR_Y - 14.0
-		if n >= 4 and i % 3 == 2:
-			sy = 160.0  # Spawn some on mid platform for vertical chaos!
+		var sp_pt: Vector2 = avail_pts[i % avail_pts.size()]
+		var sx: float = clampf(sp_pt.x + rng.randf_range(-24.0, 24.0), 42.0, ARENA_W - 42.0)
+		var sy: float = sp_pt.y
 		pending_spawns.append({
 			"id": sid,
 			"sp": sp,
@@ -817,7 +937,7 @@ func _materialize_wave() -> void:
 	pending_spawns.clear()
 	wave_banner_t = maxf(wave_banner_t, 1.8)
 	if wnum > 1 and (is_boss or wnum > TOTAL_WAVES) and rng.randf() < 0.20:
-		capsules.append({"x": W * 0.5 + rng.randf_range(-80.0, 80.0), "y": 90.0, "vy": 0.0, "life": 12.0})
+		capsules.append({"x": ARENA_W * 0.5 + rng.randf_range(-200.0, 200.0), "y": 90.0, "vy": 0.0, "life": 12.0})
 	_spawn_rift_bolt()
 	AudioManager.play_sfx("lightning", 1.15 if is_boss else 1.0)
 	shake = 7.0 if is_boss else 4.5
@@ -833,7 +953,10 @@ func _trigger_last_stand() -> void:
 	vx = 0.0
 	vy = 0.0
 	kick_t = 0.0
+	kick_charging = false
+	kick_charge = 0.0
 	dash_t = 0.0
+	cam_focus = Vector2(px, py - 8.0)
 	projs.clear()
 	shake = 8.0
 	flash_a = 0.55
@@ -849,7 +972,8 @@ func _finish_last_stand() -> void:
 	web_t = 0.0
 	invuln = 3.0
 	cam_zoom = 1.0
-	cam_focus = Vector2(W * 0.5, H * 0.5)
+	cam_x = clampf(px, W * 0.5, ARENA_W - W * 0.5)
+	cam_focus = Vector2(cam_x, H * 0.5)
 	phase = "fight"
 	AudioManager.reset_bgm_fx()
 	AudioManager.play_bgm("gg_last_stand")
@@ -932,9 +1056,8 @@ func _process(delta: float) -> void:
 			var k_out: float = clampf((last_stand_t - 1.55) / 0.90, 0.0, 1.0)
 			z_target = lerpf(1.88, 1.0, k_out * k_out * (3.0 - 2.0 * k_out))
 		cam_zoom = z_target
-		var focus_t: float = clampf((cam_zoom - 1.0) / 0.88, 0.0, 1.0)
-		var f_dest: Vector2 = Vector2(clampf(px, 110.0, W - 110.0), clampf(py - 18.0, 86.0, FLOOR_Y - 40.0))
-		cam_focus = Vector2(W * 0.5, H * 0.5).lerp(f_dest, focus_t)
+		# Lock camera STRICTLY onto the hero throughout the Last Stand zoom animation!
+		cam_focus = Vector2(px, py - 8.0)
 		if last_stand_stage == 0 and last_stand_t >= 0.72:
 			last_stand_stage = 1
 			flash_a = 1.0
@@ -992,8 +1115,47 @@ func _process(delta: float) -> void:
 			combo = 0
 	if wave_r >= 0.0:
 		wave_r += dt * 560.0
-		if wave_r > 460.0:
+		if wave_r > 640.0:
 			wave_r = -1.0
+
+	# Smooth horizontal camera tracking across the expanded 960px arena!
+	cam_x = lerpf(cam_x, clampf(px, W * 0.5, ARENA_W - W * 0.5), minf(1.0, dt * 8.5))
+	cam_zoom = 1.0
+	cam_focus = Vector2(cam_x, H * 0.5)
+
+	# Thematic arena ambient animations (snow, EXE blinking eyeball flowers, Backrooms light dips)
+	if cur_arena == "xmas":
+		for sf in snow_flakes:
+			sf["y"] = float(sf["y"]) + float(sf["vy"]) * dt
+			sf["x"] = float(sf["x"]) + (float(sf["vx"]) + sin(t * 1.8 + float(sf["ph"])) * 14.0) * dt
+			if float(sf["y"]) > FLOOR_Y + 4.0:
+				sf["y"] = -6.0
+				sf["x"] = rng.randf_range(0.0, ARENA_W)
+			if float(sf["x"]) < 0.0:
+				sf["x"] = ARENA_W
+			elif float(sf["x"]) > ARENA_W:
+				sf["x"] = 0.0
+	elif cur_arena == "exe":
+		for ef in exe_flowers:
+			if float(ef["blink_t"]) > 0.0:
+				ef["blink_t"] = maxf(0.0, float(ef["blink_t"]) - dt)
+			else:
+				ef["blink_cd"] = float(ef["blink_cd"]) - dt
+				if float(ef["blink_cd"]) <= 0.0:
+					ef["blink_t"] = 0.14
+					ef["blink_cd"] = rng.randf_range(2.4, 7.2)
+	elif cur_arena == "backrooms":
+		if backrooms_dip_t > 0.0:
+			backrooms_dip_t -= dt
+			var flk: float = sin(t * 58.0) * 0.5 + 0.5
+			backrooms_dim = 0.28 + flk * 0.38 if backrooms_dip_t > 0.12 else backrooms_dip_t * 3.0
+		else:
+			backrooms_dim = maxf(0.0, backrooms_dim - dt * 4.5)
+			backrooms_dip_cd -= dt
+			if backrooms_dip_cd <= 0.0:
+				backrooms_dip_t = rng.randf_range(0.42, 0.95)
+				backrooms_dip_cd = rng.randf_range(4.2, 8.8)
+				AudioManager.play_sfx("lamp_off", rng.randf_range(0.88, 1.12))
 
 	# Track critical HP threshold (<= 25%, i.e. <= 5 HP) & periodic enemy taunts!
 	if hp > 0 and hp <= int(MAX_HP * 0.25):
@@ -1087,9 +1249,16 @@ func _update_music_fx(dt: float) -> void:
 	else:
 		beat_pulse = maxf(0.0, beat_pulse - dt * 3.6)
 
-	# Music soundtrack switching (<10 HP -> Tough It Out) + WEAK distortion ONLY when HP < 10!
+	# Music soundtrack switching:
+	# - Before Last Stand: HP < 10 -> Tough It Out
+	# - After Last Stand:  HP <= 10 -> Make It Count!
 	if phase == "fight":
-		if hp > 0 and hp < 10 and not last_stand_active and not tough_music_started:
+		if hp > 0 and last_stand_used and hp <= 10 and not make_it_count_started:
+			make_it_count_started = true
+			AudioManager.reset_bgm_fx()
+			AudioManager.play_bgm("gg_make_it_count")
+			_popup(Vector2(px, py - 30.0), "MAKE IT COUNT!", Color(1.0, 0.72, 0.22))
+		elif hp > 0 and hp < 10 and not last_stand_used and not last_stand_active and not tough_music_started:
 			tough_music_started = true
 			AudioManager.play_bgm("gg_tough")
 		var d_mus: float = clampf((10.0 - hp_disp) / 9.0, 0.0, 1.0) if hp_disp < 10.0 else 0.0
@@ -1137,7 +1306,7 @@ func _update_vfx(dt: float) -> void:
 		em["y"] += em["vy"] * dt
 		if em["y"] < -4.0:
 			em["y"] = FLOOR_Y + 4.0
-			em["x"] = rng.randf_range(0.0, W)
+			em["x"] = rng.randf_range(0.0, ARENA_W)
 
 	var alive_p: Array = []
 	for p in particles:
@@ -1223,17 +1392,26 @@ func _update_hero(dt: float) -> void:
 			_spawn_afterimage(Color(0.38, 0.96, 1.0, 0.68))
 	elif kick_t > 0.0:
 		kick_t -= dt
-		vx = kick_dir * 405.0
-		vy += GRAVITY * 0.42 * dt
+		vx = kick_dir * (420.0 + float(kick_dmg - 2) * 65.0)
+		vy = 0.0
 		if after_cd <= 0.0:
-			after_cd = 0.032
-			_spawn_afterimage(Color(1.0, 0.34, 0.44, 0.65))
+			after_cd = 0.028
+			_spawn_afterimage(Color(1.0, 0.92, 0.25, 0.78) if kick_dmg == 4 else Color(1.0, 0.34, 0.44, 0.65))
+	elif kick_charging:
+		kick_charge = minf(1.0, kick_charge + dt * 1.15)
+		if inp != 0.0:
+			facing = inp
+		vx = lerpf(vx, inp * spd * 0.38, minf(1.0, dt * 12.0))
+		vy += GRAVITY * dt
+		if int(t * 24.0) % 3 == 0:
+			var sc_c := Color(1.0, 0.94, 0.28) if kick_charge >= 0.62 else (Color(1.0, 0.62, 0.24) if kick_charge >= 0.30 else Color(1.0, 0.42, 0.50))
+			_spawn_particles(Vector2(px + rng.randf_range(-10.0, 10.0), py + rng.randf_range(-8.0, 10.0)), 1, sc_c, 25.0, 75.0, -40.0, 0.22, 1.8)
 	else:
 		vx = lerpf(vx, inp * spd, minf(1.0, dt * 15.0))
 		vy += GRAVITY * dt
 
 	var prev_y := py
-	px = clampf(px + vx * dt, 18.0, W - 18.0)
+	px = clampf(px + vx * dt, 18.0, ARENA_W - 18.0)
 	py += vy * dt
 
 	prev_on_ground = on_ground
@@ -1266,11 +1444,12 @@ func _update_hero(dt: float) -> void:
 			continue
 		var d := Vector2(px - e["x"], py - e["y"]).length()
 		if atk_r > 0.0 and d < atk_r and e["flash"] <= 0.0:
-			var dmg := 2 if (kick_t > 0.0 and dash_t <= 0.0) else 1
+			var dmg := kick_dmg if (kick_t > 0.0 and dash_t <= 0.0) else 1
 			_hurt_enemy(e, dmg, false)
-			_spawn_ring(Vector2(e["x"], e["y"]), Color(1.0, 0.84, 0.35), 36.0, 210.0, 3.0)
+			_spawn_ring(Vector2(e["x"], e["y"]), Color(1.0, 0.92, 0.25) if dmg >= 4 else Color(1.0, 0.84, 0.35), 36.0 + float(dmg - 2) * 10.0, 220.0, 3.0 + float(dmg - 2) * 0.8)
 			if kick_t > 0.0:
-				vy = -245.0
+				invuln = maxf(invuln, 0.22)
+				vy = -195.0
 				vx = -kick_dir * 135.0
 				kick_t = 0.0
 		elif vy > 40.0 and absf(px - e["x"]) < 20.0 and py + 12.0 > e["y"] - 18.0 and py < e["y"] + 4.0 and e["flash"] <= 0.0:
@@ -1352,7 +1531,7 @@ func _lead_target(e: Dictionary, proj_spd: float) -> Vector2:
 	elif sid in ["experiment", "leapy", "chik", "velvet"]:
 		lead_k = 0.54
 	var lt := clampf(dist / maxf(80.0, proj_spd), 0.0, 0.58) * lead_k
-	var pred := Vector2(clampf(px + vx * lt, 24.0, W - 24.0), clampf(py + vy * lt * 0.52, 42.0, FLOOR_Y - 12.0))
+	var pred := Vector2(clampf(px + vx * lt, 24.0, ARENA_W - 24.0), clampf(py + vy * lt * 0.52, 42.0, FLOOR_Y - 12.0))
 	var d := (pred - epos).normalized()
 	if d.length() < 0.1:
 		return Vector2(float(e["dir"]), 0.0)
@@ -1397,7 +1576,7 @@ func _update_enemies(dt: float) -> void:
 		var ex: float = float(e["x"])
 		var ey: float = float(e["y"])
 		# Slightly predict where hero is heading for movement positioning!
-		var pred_px := clampf(px + vx * 0.24, 24.0, W - 24.0)
+		var pred_px := clampf(px + vx * 0.24, 24.0, ARENA_W - 24.0)
 		var dx: float = pred_px - ex
 		var dist := absf(px - ex)
 		e["dir"] = 1.0 if (px - ex) >= 0.0 else -1.0
@@ -1419,7 +1598,7 @@ func _update_enemies(dt: float) -> void:
 				# Gentle flanking strafe so fights feel alive!
 				target_vx = sin(t * 2.2 + ex * 0.03) * move_s * 0.45
 			e["vx"] = lerpf(float(e["vx"]), target_vx, minf(1.0, dt * 8.5))
-			e["x"] = clampf(ex + float(e["vx"]) * dt, 24.0, W - 24.0)
+			e["x"] = clampf(ex + float(e["vx"]) * dt, 24.0, ARENA_W - 24.0)
 
 		var gm: float = 0.48 if (sp["trait"] == "glide" and float(e["vy"]) > 0.0) else 1.0
 		e["vy"] = float(e["vy"]) + GRAVITY * gm * dt
@@ -1535,8 +1714,8 @@ func _update_enemies(dt: float) -> void:
 						e["burst"] = 1
 						e["burst_t"] = 0.16
 					elif sid == "voyager":
-						var side: float = -1.0 if px > W * 0.5 else 1.0
-						e["x"] = clampf(px + side * 72.0, 36.0, W - 36.0)
+						var side: float = -1.0 if px > ARENA_W * 0.5 else 1.0
+						e["x"] = clampf(px + side * 72.0, 36.0, ARENA_W - 36.0)
 						e["dir"] = 1.0 if px >= float(e["x"]) else -1.0
 						_fire_enemy(e)
 					else:
@@ -1616,7 +1795,7 @@ func _update_enemies(dt: float) -> void:
 								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 175.0 * pmult_m, "vy": d_m.rotated(a).y * 175.0 * pmult_m, "col": Color(0.58, 0.96, 1.0), "r": 4.8, "src": sid, "fx": "frost", "life": 2.8, "parried": false})
 						else:
 							for offx in [-24.0, 24.0]:
-								projs.append({"x": clampf(px + offx, 20.0, W - 20.0), "y": 42.0, "vx": 0.0, "vy": 135.0 * pmult_m, "col": Color(0.72, 0.98, 1.0), "r": 5.5, "src": sid, "fx": "frost", "life": 2.8, "parried": false})
+								projs.append({"x": clampf(px + offx, 20.0, ARENA_W - 20.0), "y": 42.0, "vx": 0.0, "vy": 135.0 * pmult_m, "col": Color(0.72, 0.98, 1.0), "r": 5.5, "src": sid, "fx": "frost", "life": 2.8, "parried": false})
 					elif sid == "voyager":
 						if atk_mode == 1:
 							e["vx"] = float(e["dir"]) * 220.0
@@ -1624,7 +1803,7 @@ func _update_enemies(dt: float) -> void:
 								projs.append({"x": mpos_m.x, "y": mpos_m.y + oy, "vx": float(e["dir"]) * 245.0 * pmult_m, "vy": 0.0, "col": Color(0.92, 0.36, 0.90), "r": 4.4, "src": sid, "fx": "heavy", "life": 2.4, "parried": false})
 						else:
 							var vside: float = 1.0 if px > float(e["x"]) else -1.0
-							e["x"] = clampf(px + vside * 66.0, 36.0, W - 36.0)
+							e["x"] = clampf(px + vside * 66.0, 36.0, ARENA_W - 36.0)
 							e["dir"] = 1.0 if px >= float(e["x"]) else -1.0
 							var vd_m := _lead_target(e, 235.0 * pmult_m)
 							for a in [-0.14, 0.14]:
@@ -1750,7 +1929,7 @@ func _update_projectiles(dt: float) -> void:
 			p["vy"] += 260.0 * dt
 		p["x"] += p["vx"] * dt
 		p["y"] += p["vy"] * dt
-		if p["life"] <= 0.0 or p["x"] < -20.0 or p["x"] > W + 20.0 or p["y"] > FLOOR_Y + 6.0:
+		if p["life"] <= 0.0 or p["x"] < -20.0 or p["x"] > ARENA_W + 20.0 or p["y"] > FLOOR_Y + 6.0:
 			if p["y"] >= FLOOR_Y and p["fx"] == "acid":
 				_spawn_particles(Vector2(p["x"], FLOOR_Y), 8, Color(0.74, 1.0, 0.0), 30.0, 100.0, 200.0, 0.35, 2.2)
 			continue
@@ -1767,6 +1946,13 @@ func _update_projectiles(dt: float) -> void:
 				continue
 		else:
 			var dp := Vector2(p["x"] - px, p["y"] - py).length()
+			if dp < p["r"] + 18.0 and kick_t > 0.0:
+				energy = minf(100.0, energy + 6.0)
+				_spawn_ring(Vector2(p["x"], p["y"]), Color(1.0, 0.88, 0.28), 22.0, 190.0, 2.2)
+				_spawn_particles(Vector2(p["x"], p["y"]), 8, Color(1.0, 0.65, 0.25), 50.0, 155.0, 90.0, 0.24, 2.2)
+				_popup(Vector2(p["x"], p["y"] - 10.0), "BREAK!", Color(1.0, 0.86, 0.34))
+				AudioManager.play_sfx("tick", 1.48)
+				continue
 			if dp < p["r"] + 16.0 and dash_t > 0.0:
 				p["parried"] = true
 				p["vx"] = -p["vx"] * 1.65
@@ -1831,7 +2017,7 @@ func _update_popups(dt: float) -> void:
 	popups = alive
 
 
-func _add_yellow_stain(x: float, y: float, w: float, min_x: float = 0.0, max_x: float = W) -> void:
+func _add_yellow_stain(x: float, y: float, w: float, min_x: float = 0.0, max_x: float = ARENA_W) -> void:
 	if yellow_stains.size() >= 200:
 		yellow_stains.remove_at(0)
 	var sw := clampf(w, 4.0, 24.0)
@@ -1907,8 +2093,8 @@ func _update_gibs(dt: float) -> void:
 				g["x"] = 5.0
 				g["vx"] = absf(g["vx"]) * 0.55
 				g["vrot"] *= -0.6
-			elif g["x"] > W - 5.0:
-				g["x"] = W - 5.0
+			elif g["x"] > ARENA_W - 5.0:
+				g["x"] = ARENA_W - 5.0
 				g["vx"] = -absf(g["vx"]) * 0.55
 				g["vrot"] *= -0.6
 			var half_h := float(g["h"]) * 0.5
@@ -2007,8 +2193,10 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 
 
 func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
-	if invuln > 0.0 or dash_t > 0.0 or phase != "fight":
+	if invuln > 0.0 or dash_t > 0.0 or kick_t > 0.0 or phase != "fight":
 		return
+	kick_charging = false
+	kick_charge = 0.0
 	hp = maxi(0, hp - dmg)
 	invuln = 0.72
 	shake = 7.5
@@ -2073,6 +2261,8 @@ func _hero_anim_key() -> String:
 		base_k = "ko"
 	elif kick_t > 0.0:
 		base_k = "dropkick_0"
+	elif kick_charging:
+		base_k = "crouch"
 	elif not on_ground:
 		if jumps_left == 0:
 			base_k = "double_jump_%d" % (int(t * 16.0) % 4)
@@ -2097,7 +2287,9 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Color.BLACK)
 
 	var sx := rng.randf_range(-shake, shake)
-	var sy := rng.randf_range(-shake, shake)
+	var sh_m: float = 0.22 if phase == "last_stand" else 1.0
+	var sx := rng.randf_range(-shake, shake) * sh_m
+	var sy := rng.randf_range(-shake, shake) * sh_m
 	var zs: float = _view_scale * cam_zoom
 	_cur_off = _view_off + (Vector2(W * 0.5, H * 0.5) - cam_focus * cam_zoom + Vector2(sx, sy)) * _view_scale
 	draw_set_transform(_cur_off, 0.0, Vector2(zs, zs))
@@ -2215,7 +2407,7 @@ func _draw() -> void:
 		# Golden sky light column & radial halo around hero
 		var lp: float = clampf(last_stand_t / 0.72, 0.0, 1.0)
 		var out_a: float = clampf((2.45 - last_stand_t) / 0.85, 0.0, 1.0)
-		draw_rect(Rect2(0, 0, W, H), Color(0.06, 0.03, 0.0, 0.42 * out_a))
+		draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.06, 0.03, 0.0, 0.42 * out_a))
 		var beam_w: float = (18.0 + lp * 44.0) * (0.85 + 0.15 * sin(last_stand_t * 16.0))
 		draw_rect(Rect2(px - beam_w * 0.5, 0.0, beam_w, py + 24.0), Color(1.0, 0.88, 0.34, 0.36 * out_a))
 		draw_rect(Rect2(px - beam_w * 0.24, 0.0, beam_w * 0.48, py + 24.0), Color(1.0, 0.98, 0.82, 0.52 * out_a))
@@ -2240,7 +2432,18 @@ func _draw() -> void:
 		if dash_t > 0.0:
 			draw_circle(Vector2(px, py), 18.0, Color(0.45, 0.96, 1.0, 0.38))
 		if kick_t > 0.0:
-			draw_circle(Vector2(px, py), 16.0, Color(1.0, 0.38, 0.46, 0.34))
+			var kcol := Color(1.0, 0.92, 0.24, 0.48) if kick_dmg == 4 else Color(1.0, 0.38, 0.46, 0.34)
+			draw_circle(Vector2(px, py), 16.0 + float(kick_dmg - 2) * 3.0, kcol)
+			draw_arc(Vector2(px, py), 17.0 + float(kick_dmg - 2) * 2.5, 0.0, TAU, 20, Color(1.0, 0.96, 0.58, 0.72), 1.6)
+		if kick_charging:
+			var cc_col := Color(1.0, 0.94, 0.28) if kick_charge >= 0.62 else (Color(1.0, 0.62, 0.24) if kick_charge >= 0.30 else Color(1.0, 0.42, 0.50))
+			draw_circle(Vector2(px, py), 12.0 + kick_charge * 10.0, Color(cc_col.r, cc_col.g, cc_col.b, 0.22 + kick_charge * 0.16))
+			draw_rect(Rect2(px - 16.0, py - 27.0, 32.0, 4.5), Color(0, 0, 0, 0.85))
+			draw_rect(Rect2(px - 15.0, py - 26.0, 30.0 * kick_charge, 2.5), cc_col)
+			draw_rect(Rect2(px - 6.0, py - 27.0, 1.0, 4.5), Color(1, 1, 1, 0.65))
+			draw_rect(Rect2(px + 3.6, py - 27.0, 1.0, 4.5), Color(1, 1, 1, 0.85))
+			if kick_charge >= 0.62:
+				draw_string(font, Vector2(px - 18.0, py - 30.0), "MAX 4!", HORIZONTAL_ALIGNMENT_CENTER, 36, 7, Color(1.0, 0.96, 0.38))
 		_draw_spr(hero_tex[h_key], Vector2(px, py), facing < 0.0, 1.0, Color(1.0, 1.0, 1.0, blink_a))
 
 	# Particles
@@ -2250,12 +2453,9 @@ func _draw() -> void:
 		var s: float = pt["s"]
 		draw_rect(Rect2(pt["x"] - s * 0.5, pt["y"] - s * 0.5, s, s), Color(pc2.r, pc2.g, pc2.b, pa))
 
-	# Status overlays
-	if frost_t > 0.0:
-		draw_rect(Rect2(0, 0, W, H), Color(0.55, 0.94, 1.0, 0.25), false, 8.0)
-	if web_t > 0.0:
-		for i in range(6):
-			draw_line(Vector2(0, i * 54.0), Vector2(W, H - i * 40.0), Color(0.95, 0.97, 1.0, 0.22), 1.5)
+	# Status overlays (in world coordinates for Backrooms brownout; frost/web after transform pop!)
+	if cur_arena == "backrooms" and backrooms_dim > 0.01:
+		draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.08, 0.06, 0.02, clampf(backrooms_dim, 0.0, 0.62)))
 
 	# Popups
 	for pp in popups:
@@ -2268,7 +2468,7 @@ func _draw() -> void:
 		var txt_s: String = sb["txt"]
 		var bw := clampf(float(txt_s.length()) * 4.7 + 12.0, 48.0, 156.0)
 		var bh := 15.0
-		var bx := clampf(float(sb["x"]) - bw * 0.5, 6.0, W - bw - 6.0)
+		var bx := clampf(float(sb["x"]) - bw * 0.5, 6.0, ARENA_W - bw - 6.0)
 		var by := clampf(float(sb["y"]) - bh, 26.0, FLOOR_Y - 38.0)
 		var sbc: Color = sb["col"]
 		draw_rect(Rect2(bx, by, bw, bh), Color(0.06, 0.04, 0.12, 0.90 * sba))
@@ -2279,6 +2479,11 @@ func _draw() -> void:
 	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
 	if phase == "fight":
+		if frost_t > 0.0:
+			draw_rect(Rect2(0, 0, W, H), Color(0.55, 0.94, 1.0, 0.25), false, 8.0)
+		if web_t > 0.0:
+			for i in range(6):
+				draw_line(Vector2(0, i * 54.0), Vector2(W, H - i * 40.0), Color(0.95, 0.97, 1.0, 0.22), 1.5)
 		_draw_low_hp_fx(font)
 		_draw_hud(font)
 		if wave_delay_t > 0.0:
@@ -2313,38 +2518,50 @@ func _draw_parallax_layer(tex_key: String, scroll_px: float, bottom_y: float, sc
 	var th := float(tex.get_height()) * scale_y
 	if tw <= 1.0:
 		return
-	var ox := fposmod(scroll_px, tw) - tw
-	while ox < W:
+	var ox := fposmod(scroll_px, tw) - tw - 180.0
+	while ox < ARENA_W + 220.0:
 		draw_texture_rect(tex, Rect2(ox, bottom_y - th, tw + 1.0, th), false, mod)
 		ox += tw
 
 
 func _draw_rift_arena() -> void:
-	# Deep multi-layer dimensional sky
-	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.10))
-	draw_rect(Rect2(0, 0, W, 195), Color(0.09, 0.03, 0.16, 0.65))
-	draw_rect(Rect2(0, 195, W, 80), Color(0.14, 0.04, 0.18, 0.55))
+	if cur_arena == "xmas":
+		_draw_xmas_arena()
+		_draw_gibs_and_stains()
+		return
+	elif cur_arena == "exe":
+		_draw_exe_arena()
+		_draw_gibs_and_stains()
+		return
+	elif cur_arena == "backrooms":
+		_draw_backrooms_arena()
+		_draw_gibs_and_stains()
+		return
+
+	# Deep multi-layer dimensional sky (generous overdraw for edge Last Stand zoom!)
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.05, 0.02, 0.10))
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, 395), Color(0.09, 0.03, 0.16, 0.65))
+	draw_rect(Rect2(-320, 195, ARENA_W + 640, 80), Color(0.14, 0.04, 0.18, 0.55))
 
 	# Pulsing dimensional tear eye in sky — synced to LIVE BGM bass & beat kicks!
+	var cx_rift := ARENA_W * 0.5
 	var pulse := 0.5 + 0.5 * sin(t * 2.6)
 	var b_boost := music_bass * 42.0 + beat_pulse * 22.0
-	draw_circle(Vector2(W * 0.5, 118.0), 148.0 + pulse * 14.0 + b_boost, Color(0.48, 0.08, 0.34, 0.14 + music_bass * 0.14))
-	draw_circle(Vector2(W * 0.5, 118.0), 96.0 + pulse * 10.0 + b_boost * 0.72, Color(0.88, 0.16, 0.36, 0.18 + beat_pulse * 0.16))
-	draw_circle(Vector2(W * 0.5, 118.0), 54.0 + pulse * 6.0 + b_boost * 0.45, Color(1.0, 0.42, 0.28, 0.16 + music_mid * 0.20))
-	# Vertical tear fissure seam
-	draw_line(Vector2(W * 0.5, 22.0), Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Color(1.0, 0.55, 0.85, 0.48 + music_high * 0.42), 3.0 + beat_pulse * 2.5)
-	draw_line(Vector2(W * 0.5 + sin(t * 4.0) * 6.0, 118.0), Vector2(W * 0.5 - sin(t * 3.2) * 5.0, 214.0), Color(1.0, 0.55, 0.85, 0.35 + music_mid * 0.38), 2.0 + beat_pulse * 1.5)
+	draw_circle(Vector2(cx_rift, 118.0), 165.0 + pulse * 14.0 + b_boost, Color(0.48, 0.08, 0.34, 0.14 + music_bass * 0.14))
+	draw_circle(Vector2(cx_rift, 118.0), 106.0 + pulse * 10.0 + b_boost * 0.72, Color(0.88, 0.16, 0.36, 0.18 + beat_pulse * 0.16))
+	draw_circle(Vector2(cx_rift, 118.0), 60.0 + pulse * 6.0 + b_boost * 0.45, Color(1.0, 0.42, 0.28, 0.16 + music_mid * 0.20))
+	draw_line(Vector2(cx_rift, 18.0), Vector2(cx_rift + sin(t * 4.0) * 6.0, 118.0), Color(1.0, 0.55, 0.85, 0.48 + music_high * 0.42), 3.0 + beat_pulse * 2.5)
+	draw_line(Vector2(cx_rift + sin(t * 4.0) * 6.0, 118.0), Vector2(cx_rift - sin(t * 3.2) * 5.0, 214.0), Color(1.0, 0.55, 0.85, 0.35 + music_mid * 0.38), 2.0 + beat_pulse * 1.5)
 
-	# Parallax Layer 1: distant smooth mountains (bgdark3)
-	var cam_shift := px - W * 0.5
-	_draw_parallax_layer("gg_bg_far", -cam_shift * 0.07 - t * 2.2, FLOOR_Y - 56.0, 0.62, Color(0.56, 0.42, 0.78, 0.66))
+	var cam_shift := cam_x - ARENA_W * 0.5
+	_draw_parallax_layer("gg_bg_far", -cam_shift * 0.12 - t * 2.2, FLOOR_Y - 56.0, 0.62, Color(0.56, 0.42, 0.78, 0.66))
 
-	# 16 Music-Reactive Neon Spectrum Equalizer Bars (BGM ONLY, boosted sensitivity!)
+	# 16 Music-Reactive Neon Spectrum Equalizer Bars spanning wider center!
 	var eq_count := spec_bands.size()
 	if eq_count == 16:
-		var bw_eq := 18.0
-		var gap_eq := 6.0
-		var start_x := (W - (float(eq_count) * (bw_eq + gap_eq) - gap_eq)) * 0.5
+		var bw_eq := 30.0
+		var gap_eq := 10.0
+		var start_x := (ARENA_W - (float(eq_count) * (bw_eq + gap_eq) - gap_eq)) * 0.5
 		for i in range(eq_count):
 			var v: float = spec_bands[i]
 			var bh_eq: float = 6.0 + v * 116.0
@@ -2353,12 +2570,11 @@ func _draw_rift_arena() -> void:
 			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, bh_eq), bar_col)
 			draw_rect(Rect2(bx_eq, FLOOR_Y - bh_eq, bw_eq, 3.0), Color(1.0, 0.86, 0.98, 0.42 + v * 0.55))
 
-	# Parallax Layer 2 & 3: mid craggy hills (bgdark2) & near jagged peaks (bgdark1)
-	_draw_parallax_layer("gg_bg_mid", -cam_shift * 0.16 - t * 4.2, FLOOR_Y + 2.0, 0.68, Color(0.68, 0.56, 0.84, 0.82))
-	_draw_parallax_layer("gg_bg_near", -cam_shift * 0.28 - t * 6.5, FLOOR_Y + 2.0, 0.56, Color(0.84, 0.74, 0.92, 0.88))
+	_draw_parallax_layer("gg_bg_mid", -cam_shift * 0.24 - t * 4.2, FLOOR_Y + 2.0, 0.68, Color(0.68, 0.56, 0.84, 0.82))
+	_draw_parallax_layer("gg_bg_near", -cam_shift * 0.38 - t * 6.5, FLOOR_Y + 2.0, 0.56, Color(0.84, 0.74, 0.92, 0.88))
 
-	# Parallax broken obsidian rift pillars (runes ripple with music mids!)
-	var pillars := [Rect2(24, 52, 26, 222), Rect2(142, 92, 22, 182), Rect2(412, 86, 22, 188), Rect2(526, 48, 28, 226)]
+	# Broken obsidian pillars spread across 960px
+	var pillars := [Rect2(24, 52, 26, 222), Rect2(190, 92, 22, 182), Rect2(362, 74, 24, 200), Rect2(574, 74, 24, 200), Rect2(748, 86, 22, 188), Rect2(908, 48, 28, 226)]
 	for pr in pillars:
 		draw_rect(pr, Color(0.08, 0.06, 0.14, 0.72))
 		draw_rect(Rect2(pr.position.x + 2, pr.position.y, 3, pr.size.y), Color(0.32, 0.18, 0.44, 0.55 + music_mid * 0.30))
@@ -2369,33 +2585,30 @@ func _draw_rift_arena() -> void:
 			draw_rect(Rect2(pr.position.x + 8, ry, 10, 2.5), Color(1.0, 0.32 + band_v * 0.42, 0.58, 0.28 + band_v * 0.70))
 			r_idx += 1
 
-	# Sky lightning bolts
 	for bl in bolts:
 		var ba: float = bl["life"] / bl["max"]
 		var bc: Color = bl["col"]
 		draw_polyline(bl["pts"], Color(bc.r, bc.g, bc.b, ba * 0.95), 2.2)
 
-	# Rising rift embers (brighter on beats!)
 	for em in embers:
 		var em_c: Color = em["col"]
 		var em_s: float = float(em["s"]) * (1.0 + beat_pulse * 0.48)
 		draw_rect(Rect2(em["x"], em["y"], em_s, em_s), Color(em_c.r, em_c.g, em_c.b, minf(1.0, em_c.a + beat_pulse * 0.32)))
 
-	# Tiled Gunsaw Floor (using attached stone tiles + subtle beat-reactive rift trim!)
 	if env_tex.has("gg_tile_floor_top"):
 		var ftop: Texture2D = env_tex["gg_tile_floor_top"]
-		var fx := 0.0
-		while fx < W:
+		var fx := -200.0
+		while fx < ARENA_W + 200.0:
 			draw_texture_rect(ftop, Rect2(fx, FLOOR_Y, 50.0, 50.0), false, Color(0.92, 0.88, 1.0))
 			fx += 50.0
 	else:
-		draw_rect(Rect2(0, FLOOR_Y, W, H - FLOOR_Y), Color(0.09, 0.06, 0.15))
-	for gx in range(-120, int(W) + 160, 48):
-		draw_line(Vector2(W * 0.5 + (gx - W * 0.5) * 0.65, FLOOR_Y), Vector2(gx, H), Color(0.95, 0.22, 0.52, 0.14 + music_bass * 0.28), 1.0 + beat_pulse * 0.6)
-	draw_rect(Rect2(0, FLOOR_Y, W, 2.5), Color(1.0, 0.28 + beat_pulse * 0.35, 0.54 + beat_pulse * 0.2, 0.82))
-	draw_rect(Rect2(0, FLOOR_Y + 2.5, W, 1.5), Color(0.45, 0.92, 1.0, 0.42 + music_bass * 0.38))
+		draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.09, 0.06, 0.15))
+	draw_rect(Rect2(-320, FLOOR_Y + 50, ARENA_W + 640, 200), Color(0.06, 0.04, 0.10))
+	for gx in range(-160, int(ARENA_W) + 200, 48):
+		draw_line(Vector2(ARENA_W * 0.5 + (gx - ARENA_W * 0.5) * 0.65, FLOOR_Y), Vector2(gx, H), Color(0.95, 0.22, 0.52, 0.14 + music_bass * 0.28), 1.0 + beat_pulse * 0.6)
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 2.5), Color(1.0, 0.28 + beat_pulse * 0.35, 0.54 + beat_pulse * 0.2, 0.82))
+	draw_rect(Rect2(-320, FLOOR_Y + 2.5, ARENA_W + 640, 1.5), Color(0.45, 0.92, 1.0, 0.42 + music_bass * 0.38))
 
-	# 4 Tactical Gunsaw tiled platforms
 	for pl in PLATS:
 		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.04, 0.03, 0.09, 0.68))
 		if env_tex.has("gg_tile_plat_top"):
@@ -2416,6 +2629,245 @@ func _draw_rift_arena() -> void:
 				rrx += rw
 		draw_rect(Rect2(pl.position.x + 2, pl.end.y - 1.5, pl.size.x - 4, 1.5), Color(1.0, 0.30, 0.58, 0.68))
 
+	_draw_gibs_and_stains()
+
+
+func _draw_xmas_arena() -> void:
+	# Festive winter twilight sky + aurora synced to BGM bass
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.04, 0.07, 0.18))
+	draw_rect(Rect2(-320, 70, ARENA_W + 640, 120), Color(0.08, 0.14, 0.30, 0.72))
+	draw_rect(Rect2(-320, 175, ARENA_W + 640, 100), Color(0.14, 0.24, 0.42, 0.55))
+	# Glowing aurora ribbons
+	for ai in range(3):
+		var ap := PackedVector2Array()
+		for ax in range(-120, int(ARENA_W) + 160, 40):
+			ap.append(Vector2(ax, 58.0 + float(ai) * 18.0 + sin(float(ax) * 0.012 + t * 0.9 + float(ai)) * (14.0 + music_bass * 12.0)))
+		var acol := Color(0.22, 0.96, 0.68, 0.16 + music_bass * 0.12) if ai == 0 else (Color(0.32, 0.78, 1.0, 0.14) if ai == 1 else Color(0.95, 0.42, 0.72, 0.10))
+		draw_polyline(ap, acol, 18.0)
+	# Twinkling stars & moon
+	for si in range(42):
+		var sx: float = fmod(float(si) * 97.3 + 19.0, ARENA_W)
+		var sy: float = fmod(float(si) * 53.7 + 12.0, 152.0)
+		var tw: float = 0.45 + 0.55 * sin(t * 2.8 + float(si) * 1.7)
+		draw_rect(Rect2(sx, sy, 2.0, 2.0), Color(0.95, 0.98, 1.0, tw * 0.85))
+	draw_circle(Vector2(780, 56), 22.0, Color(1.0, 0.96, 0.80, 0.92))
+	draw_circle(Vector2(788, 52), 18.0, Color(0.05, 0.09, 0.22))
+
+	# Distant snowy pine hills
+	for hi in range(-1, 10):
+		var hx: float = float(hi) * 126.0
+		draw_circle(Vector2(hx, FLOOR_Y + 8.0), 88.0, Color(0.14, 0.22, 0.36))
+		draw_circle(Vector2(hx, FLOOR_Y + 18.0), 80.0, Color(0.76, 0.88, 0.98, 0.22))
+
+	# Background pine trees with glowing ornaments
+	var pines := [68.0, 168.0, 290.0, 670.0, 792.0, 892.0]
+	for pi in range(pines.size()):
+		var px0: float = float(pines[pi])
+		var ph: float = 78.0 + float(pi % 2) * 26.0
+		draw_rect(Rect2(px0 - 5, FLOOR_Y - 16, 10, 16), Color(0.32, 0.18, 0.10))
+		for tier in range(3):
+			var ty: float = FLOOR_Y - 14.0 - float(tier) * (ph * 0.28)
+			var tw0: float = 28.0 - float(tier) * 6.5
+			var tri := PackedVector2Array([Vector2(px0 - tw0, ty), Vector2(px0 + tw0, ty), Vector2(px0, ty - ph * 0.38)])
+			draw_colored_polygon(tri, Color(0.08, 0.30, 0.20))
+			draw_line(Vector2(px0 - tw0 * 0.6, ty - ph * 0.14), Vector2(px0 + tw0 * 0.6, ty - ph * 0.14), Color(0.92, 0.97, 1.0, 0.55), 2.0)
+			var bc: Color = [Color(1.0, 0.24, 0.30), Color(1.0, 0.88, 0.26), Color(0.35, 0.92, 1.0)][(tier + pi + int(t * 2.5)) % 3]
+			draw_circle(Vector2(px0 - tw0 * 0.35, ty - 4.0), 2.2, bc)
+			draw_circle(Vector2(px0 + tw0 * 0.32, ty - 5.0), 2.2, bc)
+
+	# GIANT Center Christmas Tree + Star + Gift Boxes!
+	var gtx := ARENA_W * 0.5
+	draw_rect(Rect2(gtx - 12, FLOOR_Y - 26, 24, 26), Color(0.36, 0.20, 0.10))
+	for tier in range(4):
+		var ty: float = FLOOR_Y - 22.0 - float(tier) * 38.0
+		var tw0: float = 64.0 - float(tier) * 12.0
+		draw_colored_polygon(PackedVector2Array([Vector2(gtx - tw0, ty), Vector2(gtx + tw0, ty), Vector2(gtx, ty - 56.0)]), Color(0.09, 0.38, 0.22))
+		for bi in range(5):
+			var bx0: float = gtx - tw0 * 0.66 + float(bi) * (tw0 * 0.33)
+			var bcol := [Color(1.0, 0.24, 0.28), Color(1.0, 0.86, 0.24), Color(0.32, 0.92, 1.0), Color(0.98, 0.52, 0.88)][(bi + tier + int(t * 3.0)) % 4]
+			draw_circle(Vector2(bx0, ty - 6.0 + sin(float(bi)) * 4.0), 2.8 + beat_pulse * 1.1, bcol)
+	var st_y := FLOOR_Y - 196.0
+	draw_circle(Vector2(gtx, st_y), 14.0 + beat_pulse * 6.0, Color(1.0, 0.88, 0.28, 0.36))
+	draw_circle(Vector2(gtx, st_y), 6.5, Color(1.0, 0.96, 0.52))
+	# Gift boxes at base
+	var gifts := [Rect2(gtx - 48, FLOOR_Y - 18, 20, 18), Rect2(gtx - 24, FLOOR_Y - 14, 16, 14), Rect2(gtx + 10, FLOOR_Y - 20, 22, 20), Rect2(gtx + 36, FLOOR_Y - 15, 16, 15)]
+	var gcols := [Color(0.88, 0.16, 0.22), Color(0.22, 0.58, 0.92), Color(0.92, 0.72, 0.16), Color(0.76, 0.24, 0.84)]
+	for gi in range(gifts.size()):
+		var gr: Rect2 = gifts[gi]
+		draw_rect(gr, gcols[gi])
+		draw_rect(Rect2(gr.position.x + gr.size.x * 0.42, gr.position.y, 3.0, gr.size.y), Color(1.0, 0.95, 0.65))
+		draw_rect(Rect2(gr.position.x, gr.position.y + gr.size.y * 0.40, gr.size.x, 3.0), Color(1.0, 0.95, 0.65))
+
+	# Candy-cane side pillars
+	for ccx in [18.0, 922.0]:
+		draw_rect(Rect2(ccx, 42, 20, FLOOR_Y - 42), Color(0.96, 0.96, 0.98))
+		for sy in range(42, int(FLOOR_Y), 22):
+			draw_rect(Rect2(ccx, sy, 20, 10), Color(0.92, 0.16, 0.24))
+
+	# Draped warm garland string lights across the arena!
+	for gi in range(0, int(ARENA_W), 160):
+		var p_prev := Vector2(float(gi), 46.0)
+		for step in range(1, 9):
+			var u := float(step) / 8.0
+			var cur := Vector2(float(gi) + u * 160.0, 46.0 + sin(u * PI) * 26.0)
+			draw_line(p_prev, cur, Color(0.14, 0.22, 0.18), 1.6)
+			var lc := [Color(1.0, 0.30, 0.28), Color(1.0, 0.88, 0.30), Color(0.32, 0.96, 0.65), Color(0.38, 0.82, 1.0)][(step + gi / 160 + int(t * 2.0)) % 4]
+			draw_circle(cur, 3.2, Color(lc.r, lc.g, lc.b, 0.28))
+			draw_circle(cur, 1.8, lc)
+			p_prev = cur
+
+	# Snow floor + frozen wooden trim
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.16, 0.22, 0.36))
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 10.0), Color(0.88, 0.95, 1.0))
+	draw_rect(Rect2(-320, FLOOR_Y + 10.0, ARENA_W + 640, 3.0), Color(0.56, 0.78, 0.96))
+
+	# Snow-draped platforms with icicles!
+	for pl in PLATS:
+		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.06, 0.10, 0.20, 0.55))
+		draw_rect(pl, Color(0.42, 0.26, 0.14))
+		draw_rect(Rect2(pl.position.x - 1, pl.position.y - 2, pl.size.x + 2, 5.5), Color(0.92, 0.97, 1.0))
+		for ix in range(int(pl.position.x) + 8, int(pl.end.x) - 4, 16):
+			var il: float = 5.0 + float((ix * 7) % 7)
+			draw_colored_polygon(PackedVector2Array([Vector2(ix - 2, pl.end.y), Vector2(ix + 2, pl.end.y), Vector2(ix, pl.end.y + il)]), Color(0.68, 0.92, 1.0, 0.80))
+
+	# Falling snowflakes
+	for sf in snow_flakes:
+		draw_rect(Rect2(sf["x"], sf["y"], sf["s"], sf["s"]), Color(0.96, 0.99, 1.0, 0.82))
+
+
+func _draw_exe_arena() -> void:
+	# Pitch-dark bleeding crimson void sky (Tails.exe battle atmosphere!)
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.04, 0.0, 0.02))
+	draw_rect(Rect2(-320, 110, ARENA_W + 640, 165), Color(0.18, 0.01, 0.03, 0.72))
+	draw_rect(Rect2(-320, 198, ARENA_W + 640, 80), Color(0.32, 0.02, 0.04, 0.65))
+	# Ominous blood eclipse sun
+	var ex_c := Vector2(ARENA_W * 0.5, 96.0)
+	draw_circle(ex_c, 92.0 + music_bass * 24.0 + beat_pulse * 12.0, Color(0.75, 0.02, 0.06, 0.22 + beat_pulse * 0.14))
+	draw_circle(ex_c, 58.0 + sin(t * 2.2) * 3.0, Color(0.96, 0.08, 0.12, 0.48))
+	draw_circle(ex_c, 42.0, Color(0.05, 0.0, 0.02))
+	# Faint creeping red static lines
+	for si in range(6):
+		var sy0 := fmod(float(si) * 51.0 + t * (48.0 + float(si) * 14.0), FLOOR_Y)
+		draw_rect(Rect2(-120, sy0, ARENA_W + 240, 1.2), Color(1.0, 0.08, 0.14, 0.08 + beat_pulse * 0.10))
+
+	# Distant twisted dead silhouettes
+	for tx in [40.0, 162.0, 290.0, 412.0, 560.0, 702.0, 836.0, 928.0]:
+		draw_line(Vector2(tx, FLOOR_Y), Vector2(tx + sin(tx) * 14.0, 128.0), Color(0.12, 0.02, 0.03), 8.0)
+		draw_line(Vector2(tx + sin(tx) * 8.0, 178.0), Vector2(tx - 24.0, 146.0), Color(0.12, 0.02, 0.03), 4.0)
+		draw_line(Vector2(tx + sin(tx) * 8.0, 162.0), Vector2(tx + 26.0, 134.0), Color(0.12, 0.02, 0.03), 4.0)
+
+	# 11 CREEPY EXE EYEBALL FLOWERS — PUPILS TRACK HERO (px, py) LIVE!!
+	for ef in exe_flowers:
+		var bx: float = float(ef["x"])
+		var fh: float = float(ef["h"])
+		var fr: float = float(ef["r"])
+		var sway: float = sin(t * 1.9 + float(ef["ph"])) * 4.5
+		var head := Vector2(bx + sway, FLOOR_Y - fh)
+		# Dark stem + thorny leaves
+		draw_line(Vector2(bx, FLOOR_Y), head, Color(0.12, 0.22, 0.10), 3.4)
+		draw_line(Vector2(bx, FLOOR_Y), head, Color(0.45, 0.04, 0.08, 0.55), 1.4)
+		draw_colored_polygon(PackedVector2Array([Vector2(bx, FLOOR_Y - fh * 0.42), Vector2(bx - 11.0, FLOOR_Y - fh * 0.50), Vector2(bx - 4.0, FLOOR_Y - fh * 0.34)]), Color(0.14, 0.06, 0.08))
+		draw_colored_polygon(PackedVector2Array([Vector2(bx, FLOOR_Y - fh * 0.62), Vector2(bx + 11.0, FLOOR_Y - fh * 0.70), Vector2(bx + 4.0, FLOOR_Y - fh * 0.54)]), Color(0.14, 0.06, 0.08))
+		# 6 jagged crimson/obsidian petals framing the eye!
+		for pi in range(6):
+			var ang: float = float(pi) * (TAU / 6.0) + sin(t * 1.1 + float(ef["ph"])) * 0.08
+			var pc := head + Vector2(cos(ang), sin(ang)) * (fr * 1.28)
+			draw_circle(pc, fr * 0.58, Color(0.56, 0.02, 0.08) if pi % 2 == 0 else Color(0.28, 0.01, 0.05))
+			draw_circle(pc, fr * 0.30, Color(0.95, 0.10, 0.18, 0.55))
+		# Eye sclera (or closed blinking lid!)
+		if float(ef["blink_t"]) > 0.0:
+			draw_circle(head, fr, Color(0.18, 0.02, 0.04))
+			draw_line(head + Vector2(-fr, 0), head + Vector2(fr, 0), Color(0.02, 0.0, 0.0), 2.5)
+		else:
+			draw_circle(head, fr, Color(0.92, 0.86, 0.84))
+			draw_arc(head, fr, 0.0, TAU, 20, Color(0.68, 0.06, 0.10), 1.4)
+			# Pupil tracks hero live!
+			var look: Vector2 = (Vector2(px, py) - head)
+			var dist_l: float = look.length()
+			var off: Vector2 = (look / maxf(1.0, dist_l)) * minf(fr * 0.44, dist_l * 0.06)
+			draw_circle(head + off, fr * 0.44, Color(0.05, 0.0, 0.02))
+			draw_circle(head + off, fr * 0.24, Color(1.0, 0.08, 0.12))
+			draw_circle(head + off + Vector2(-1.4, -1.4), maxf(1.0, fr * 0.10), Color(1.0, 0.88, 0.88))
+
+	# Scorched floor + bloody grass tufts
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.08, 0.02, 0.03))
+	for gx in range(-120, int(ARENA_W) + 160, 20):
+		var col_g := Color(0.55, 0.03, 0.07) if ((gx / 20) % 2 == 0) else Color(0.28, 0.02, 0.04)
+		draw_rect(Rect2(gx, FLOOR_Y - 3.0, 12.0, 5.0), col_g)
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 3.0), Color(0.95, 0.12, 0.16, 0.86))
+
+	# Obsidian blood-stained platforms
+	for pl in PLATS:
+		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.03, 0.0, 0.01, 0.72))
+		draw_rect(pl, Color(0.16, 0.04, 0.06))
+		draw_rect(Rect2(pl.position.x, pl.position.y, pl.size.x, 3.0), Color(0.88, 0.08, 0.14))
+		for dx in range(int(pl.position.x) + 10, int(pl.end.x) - 8, 22):
+			draw_rect(Rect2(dx, pl.end.y, 2.5, 4.0 + fmod(t * 14.0 + float(dx), 6.0)), Color(0.82, 0.04, 0.09, 0.72))
+
+
+func _draw_backrooms_arena() -> void:
+	# Iconic damp mono-yellow Level 0 wallpaper (overdrawn generously!)
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.76, 0.69, 0.36))
+	# Drop ceiling acoustic tiles band
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, 234), Color(0.62, 0.56, 0.32))
+	draw_line(Vector2(-320, 34), Vector2(ARENA_W + 320, 34), Color(0.32, 0.28, 0.14), 2.5)
+	for cx in range(-160, int(ARENA_W) + 200, 64):
+		draw_line(Vector2(cx, 0), Vector2(cx, 34), Color(0.38, 0.34, 0.18), 1.5)
+		# Recessed fluorescent ceiling light panel!
+		var f_on: bool = backrooms_dim < 0.35 or sin(t * 62.0 + float(cx)) > 0.2
+		var f_col := Color(1.0, 0.98, 0.80, 0.92 if f_on else 0.18)
+		draw_rect(Rect2(cx + 12, 10, 40, 8), f_col)
+
+	# Vertical mono-yellow chevron damask wallpaper stripes
+	for wx in range(-160, int(ARENA_W) + 200, 28):
+		draw_rect(Rect2(wx, 34, 10, FLOOR_Y - 34), Color(0.70, 0.63, 0.31))
+		for wy in range(44, int(FLOOR_Y) - 18, 28):
+			draw_rect(Rect2(wx + 2, wy, 6, 4), Color(0.63, 0.56, 0.26))
+			draw_rect(Rect2(wx + 16, wy + 12, 5, 5), Color(0.64, 0.57, 0.27))
+
+	# Distant corridor doorway arches & columns for liminal depth
+	for dx in [112.0, 310.0, 560.0, 770.0]:
+		draw_rect(Rect2(dx, 92, 68, FLOOR_Y - 92), Color(0.46, 0.41, 0.21))
+		draw_rect(Rect2(dx + 8, 100, 52, FLOOR_Y - 100), Color(0.28, 0.24, 0.12))
+		draw_rect(Rect2(dx + 16, 114, 36, FLOOR_Y - 114), Color(0.18, 0.15, 0.08))
+		draw_rect(Rect2(dx - 8, 34, 10, FLOOR_Y - 34), Color(0.58, 0.52, 0.26))
+	# Water stain smudges & wooden baseboard trim
+	for sx in [54.0, 240.0, 468.0, 688.0, 882.0]:
+		draw_rect(Rect2(sx, FLOOR_Y - 36, 36, 26), Color(0.44, 0.38, 0.18, 0.35))
+	draw_rect(Rect2(-320, FLOOR_Y - 10, ARENA_W + 640, 10), Color(0.38, 0.30, 0.16))
+
+	# Hanging gently swinging lightbulbs on thin black cords!
+	var bulbs := [96.0, 224.0, 362.0, 480.0, 608.0, 742.0, 868.0]
+	for bi in range(bulbs.size()):
+		var bx0: float = float(bulbs[bi])
+		var blen: float = 52.0 + float(bi % 3) * 16.0
+		var ang: float = sin(t * 1.45 + float(bi) * 1.3) * 0.11
+		var bpos := Vector2(bx0 + sin(ang) * blen, 34.0 + cos(ang) * blen)
+		draw_line(Vector2(bx0, 34.0), bpos, Color(0.08, 0.07, 0.05), 1.8)
+		var b_lit: bool = backrooms_dim < 0.25 or sin(t * 48.0 + float(bi) * 2.1) > -0.15
+		if b_lit:
+			draw_circle(bpos, 46.0, Color(1.0, 0.94, 0.58, 0.14))
+			draw_circle(bpos, 22.0, Color(1.0, 0.96, 0.68, 0.28))
+			draw_colored_polygon(PackedVector2Array([bpos + Vector2(-8, 4), bpos + Vector2(8, 4), Vector2(bpos.x + 56, FLOOR_Y), Vector2(bpos.x - 56, FLOOR_Y)]), Color(1.0, 0.95, 0.62, 0.07))
+		draw_rect(Rect2(bpos.x - 4, bpos.y - 4, 8, 5), Color(0.24, 0.22, 0.14))
+		draw_circle(bpos + Vector2(0, 3), 4.2, Color(1.0, 0.98, 0.72) if b_lit else Color(0.32, 0.28, 0.18))
+
+	# Damp beige-brown looped carpet floor
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.46, 0.40, 0.21))
+	for cx in range(-160, int(ARENA_W) + 200, 14):
+		draw_rect(Rect2(cx, FLOOR_Y + 4, 8, 3), Color(0.38, 0.32, 0.16, 0.65))
+		draw_rect(Rect2(cx + 6, FLOOR_Y + 14, 7, 3), Color(0.36, 0.30, 0.14, 0.55))
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 2.5), Color(0.28, 0.22, 0.10))
+
+	# Worn office-yellow / metal-trimmed platforms
+	for pl in PLATS:
+		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), Color(0.18, 0.15, 0.07, 0.55))
+		draw_rect(pl, Color(0.58, 0.52, 0.28))
+		draw_rect(Rect2(pl.position.x, pl.position.y, pl.size.x, 3.0), Color(0.84, 0.78, 0.44))
+		draw_rect(pl, Color(0.32, 0.28, 0.14), false, 1.2)
+
+
+func _draw_gibs_and_stains() -> void:
 	# Persistent yellow overkill surface stains on floor & platforms
 	for st in yellow_stains:
 		var sa := clampf(float(st["life"]) / 4.0, 0.0, 1.0)
@@ -2473,6 +2925,11 @@ func _draw_low_hp_fx(font: Font) -> void:
 
 
 func _draw_endless_btn(font: Font) -> void:
+	var abg := Color(0.18, 0.24, 0.14, 0.92) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.92) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.92) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.26, 0.88)))
+	var abd := Color(0.55, 0.96, 0.72) if cur_arena == "xmas" else (Color(1.0, 0.28, 0.34) if cur_arena == "exe" else (Color(0.95, 0.86, 0.42) if cur_arena == "backrooms" else Color(0.72, 0.46, 0.92)))
+	draw_rect(ARENA_BTN_RECT, abg)
+	draw_rect(ARENA_BTN_RECT, abd, false, 1.5)
+	draw_string(font, ARENA_BTN_RECT.position + Vector2(0, 13), "АРЕНА: %s [N]" % ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), HORIZONTAL_ALIGNMENT_CENTER, int(ARENA_BTN_RECT.size.x), 7, Color(1.0, 0.96, 0.88))
 	var bg := Color(0.10, 0.38, 0.48, 0.92) if endless_mode else Color(0.18, 0.12, 0.24, 0.86)
 	var bd := Color(0.42, 0.96, 1.0) if endless_mode else Color(0.62, 0.42, 0.68)
 	draw_rect(ENDLESS_BTN_RECT, bg)
@@ -2485,10 +2942,10 @@ func _draw_hud(font: Font) -> void:
 	_draw_mm_bar(Vector2(14, 72), hp_disp, float(MAX_HP), Color(1.0, 0.94, 0.32), Color(1.0, 0.42, 0.14), "HP", font)
 	_draw_mm_bar(Vector2(32, 72), energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN", font)
 	var w_lbl := ("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES])
-	draw_string(font, Vector2(0, 18), "РАЗЛОМ ГАНСО  •  %s  •  ОЧКИ: %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_CENTER, W - 124, 10, Color(1.0, 0.88, 0.45))
+	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 296, 10, Color(1.0, 0.88, 0.45))
 	if combo >= 2:
 		draw_string(font, Vector2(W - 140, 44), "КОМБО ×%d" % combo, HORIZONTAL_ALIGNMENT_CENTER, 128, 12, Color(1.0, 0.42, 0.72))
-	draw_string(font, Vector2(0, 315), "A/D: Бег • SPACE: Прыжок • ↓+SPACE / C: Дропкик • SHIFT: Рывок/PARRY • Q: OVERDRIVE • G: Глорикиллы • B: Бескон.", HORIZONTAL_ALIGNMENT_CENTER, W, 7, Color(0.84, 0.90, 1.0, 0.88))
+	draw_string(font, Vector2(0, 315), "A/D: Бег • SPACE: Прыжок • Удерж. C/X/↓+SPACE: Дропкик (до 4) • SHIFT: PARRY • Q: OVERDRIVE • N: Арена • B: Бескон.", HORIZONTAL_ALIGNMENT_CENTER, W, 6, Color(0.84, 0.90, 1.0, 0.88))
 	if wave_banner_t > 0.0:
 		var a := minf(1.0, wave_banner_t)
 		draw_rect(Rect2(0, 126, W, 40), Color(0, 0, 0, 0.76 * a))

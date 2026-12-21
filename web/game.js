@@ -231,7 +231,7 @@
     } catch (_) {}
   }
 
-  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_finale", "gg_good_ending", "gg_bad_ending"]);
+  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending"]);
   const NON_LOOP_BGMS = new Set(["gg_good_ending", "gg_bad_ending"]);
   const BGM_OFFSETS = { exe_last_life: 25 };
   const BGM_VOLUMES = {
@@ -242,6 +242,7 @@
     gunsaw_boss: 0.11,
     gg_tough: 0.11,
     gg_last_stand: 0.12,
+    gg_make_it_count: 0.12,
     gg_finale: 0.11,
     gg_good_ending: 0.13,
     gg_bad_ending: 0.13,
@@ -822,6 +823,9 @@
     ggKeys.delete(e.code);
     bhKeys.delete(e.code);
     const code = e.code;
+    if (mode === "gunsaw_gauntlet" && gg && gg.kickCharging && code === gg.kickChargeKey && gg.phase === "fight") {
+      launchGGDropkick();
+    }
     if (code === "ArrowLeft" || code === "KeyA") setKey("left", false);
     if (code === "ArrowRight" || code === "KeyD") setKey("right", false);
     if (code === "ArrowDown" || code === "KeyS") setKey("down", false);
@@ -6482,6 +6486,10 @@
         toggleGGEndless();
         return;
       }
+      if (mx >= 314 && mx <= 436 && my >= 6 && my <= 26 && gg.phase !== "glory_kill" && gg.phase !== "gk_menu") {
+        cycleGGArena();
+        return;
+      }
       if (gg.phase === "cutscene" || gg.phase === "win_cutscene") {
         handleGunsawGauntletKey("Space");
       } else if (gg.phase === "glory_kill" && gg.gkT >= 0.45) {
@@ -7432,16 +7440,28 @@
   // EXTRA LEVEL: GUNSAW BREACH GAUNTLET (MegaMan HP, Cutscene, 15 Glory Kills)
   // =========================================================================
   const ggKeys = new Set();
+  const GG_ARENA_W = 960;
   const GG_FLOOR_Y = 274;
   const GG_MAX_HP = 20;
   const GG_GRAV = 860;
   const GG_TOTAL_WAVES = 20;
   const GG_PLATS = [
-    { x: 54, y: 218, w: 86, h: 10 },
-    { x: 436, y: 218, w: 86, h: 10 },
-    { x: 228, y: 174, w: 120, h: 10 },
-    { x: 248, y: 120, w: 80, h: 10 },
+    { x: 48, y: 218, w: 96, h: 10 },
+    { x: 204, y: 174, w: 112, h: 10 },
+    { x: 140, y: 122, w: 84, h: 10 },
+    { x: 408, y: 186, w: 144, h: 10 },
+    { x: 436, y: 118, w: 88, h: 10 },
+    { x: 644, y: 174, w: 112, h: 10 },
+    { x: 736, y: 122, w: 84, h: 10 },
+    { x: 816, y: 218, w: 96, h: 10 },
   ];
+  const GG_SPAWN_PTS = [
+    { x: 76, y: GG_FLOOR_Y - 14 }, { x: 180, y: GG_FLOOR_Y - 14 }, { x: 310, y: GG_FLOOR_Y - 14 },
+    { x: 480, y: GG_FLOOR_Y - 14 }, { x: 650, y: GG_FLOOR_Y - 14 }, { x: 780, y: GG_FLOOR_Y - 14 },
+    { x: 884, y: GG_FLOOR_Y - 14 }, { x: 260, y: 160 }, { x: 480, y: 172 }, { x: 700, y: 160 },
+  ];
+  const GG_ARENA_MODES = ["rift", "xmas", "exe", "backrooms", "random"];
+  const GG_ARENA_LABELS = { rift: "РАЗЛОМ", xmas: "НОВЫЙ ГОД", exe: "EXE ЦВЕТЫ", backrooms: "БЭКРУМС", random: "СЛУЧ." };
   const GG_POOL_EARLY = ["experiment", "albino", "leapy", "orange", "milky"];
   const GG_POOL_MID = ["experiment", "albino", "leapy", "orange", "milky", "roza", "chompy", "voyager", "chik", "crystal", "icke"];
   const GG_POOL_ALL = ["experiment", "albino", "leapy", "orange", "milky", "roza", "chompy", "voyager", "chik", "crystal", "icke", "velvet", "shelly", "dune", "baron"];
@@ -7566,9 +7586,14 @@
       gg.beatPulse = Math.max(0, gg.beatPulse - dt * 3.6);
     }
 
-    // Soundtrack switch (<10 HP -> Tough It Out) + WEAK distortion ONLY when HP < 10!
+    // Soundtrack switch: before Last Stand HP < 10 -> Tough It Out; after Last Stand HP <= 10 -> Make It Count!
     if (gg.phase === "fight") {
-      if (gg.hp > 0 && gg.hp < 10 && !gg.lastStandActive && !gg.toughMusicStarted) {
+      if (gg.hp > 0 && gg.lastStandUsed && gg.hp <= 10 && !gg.makeItCountStarted) {
+        gg.makeItCountStarted = true;
+        resetGGMusicFx();
+        playBgm("gg_make_it_count");
+        ggPopup(gg.px, gg.py - 30, "MAKE IT COUNT!", "#ffb838");
+      } else if (gg.hp > 0 && gg.hp < 10 && !gg.lastStandUsed && !gg.lastStandActive && !gg.toughMusicStarted) {
         gg.toughMusicStarted = true;
         playBgm("gg_tough");
       }
@@ -7635,7 +7660,7 @@
     else if (["milky", "baron", "roza"].includes(e.id)) lk = 0.68;
     else if (["experiment", "leapy", "chik", "velvet"].includes(e.id)) lk = 0.54;
     const lt = Math.min(0.58, dist / Math.max(80, projSpd)) * lk;
-    const tx = Math.min(CAM_W - 24, Math.max(24, gg.px + gg.vx * lt));
+    const tx = Math.min(GG_ARENA_W - 24, Math.max(24, gg.px + gg.vx * lt));
     const ty = Math.min(GG_FLOOR_Y - 12, Math.max(42, gg.py + gg.vy * lt * 0.52));
     const dx = tx - e.x, dy = ty - e.y, ln = Math.hypot(dx, dy) || 1;
     return { x: dx / ln, y: dy / ln };
@@ -7669,11 +7694,59 @@
   function ggSpawnBolt() {
     if (!gg) return;
     const pts = [];
-    let cx = 60 + Math.random() * (CAM_W - 120), cy = 0;
+    let cx = 60 + Math.random() * (GG_ARENA_W - 120), cy = 0;
     pts.push([cx, cy]);
     for (let i = 0; i < 7; i++) { cy = Math.min(GG_FLOOR_Y, cy + 26 + Math.random() * 18); cx += (Math.random() * 2 - 1) * 28; pts.push([cx, cy]); }
     const cols = ["#ff47a6", "#8cd9ff", "#ffb840"];
     gg.bolts.push({ pts, life: 0.18, max: 0.18, col: cols[Math.floor(Math.random() * cols.length)] });
+  }
+  function pickGGArena(modeStr) {
+    if (modeStr === "random") {
+      const list = ["rift", "xmas", "exe", "backrooms"];
+      return list[Math.floor(Math.random() * list.length)];
+    }
+    return modeStr || "rift";
+  }
+  function cycleGGArena() {
+    if (!gg) return;
+    const idx = GG_ARENA_MODES.indexOf(gg.arenaMode || "rift");
+    gg.arenaMode = GG_ARENA_MODES[(idx + 1) % GG_ARENA_MODES.length];
+    gg.curArena = pickGGArena(gg.arenaMode);
+    gg.backroomsDipT = 0; gg.backroomsDim = 0;
+    playSfx("click", 1.15);
+    ggPopup(gg.camX || CAM_W / 2, 42, `АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode] || "РАЗЛОМ"}`, "#ffe073");
+  }
+  function launchGGDropkick() {
+    if (!gg) return;
+    const dirIn = (ggKeys.has("ArrowRight") || ggKeys.has("KeyD") ? 1 : 0) - (ggKeys.has("ArrowLeft") || ggKeys.has("KeyA") ? 1 : 0);
+    if (dirIn !== 0) gg.facing = dirIn;
+    const ch = Math.max(0, Math.min(1, gg.kickCharge || 0));
+    gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = "";
+    gg.kickDmg = ch >= 0.62 ? 4 : ch >= 0.30 ? 3 : 2;
+    gg.kickT = 0.28 + ch * 0.14;
+    gg.kickDir = gg.facing;
+    gg.vy = 0;
+    gg.vx = gg.kickDir * (420 + ch * 130);
+    gg.shake = Math.max(gg.shake, 3 + ch * 4.5);
+    const rcol = gg.kickDmg === 4 ? "#ffeb47" : gg.kickDmg === 3 ? "#ff8f3d" : "#ff5c6b";
+    ggSpawnRing(gg.px, gg.py, rcol, 34 + ch * 18, 230, 2.5 + ch * 1.8);
+    ggSpawnParticles(gg.px, gg.py, 12 + Math.floor(ch * 14), rcol, 60, 195, 60, 0.34, 2.6);
+    if (gg.kickDmg === 4) ggPopup(gg.px, gg.py - 24, "MAX ДРОПКИК!", "#fff057");
+    playSfx("dropkick", 0.92 + ch * 0.28);
+  }
+  function makeGGSnowFlakes() {
+    return Array.from({ length: 72 }, () => ({
+      x: Math.random() * GG_ARENA_W, y: -10 + Math.random() * (GG_FLOOR_Y + 10),
+      vy: 22 + Math.random() * 34, vx: (Math.random() * 2 - 1) * 16,
+      s: 1.4 + Math.random() * 1.6, ph: Math.random() * Math.PI * 2,
+    }));
+  }
+  function makeGGExeFlowers() {
+    return [52, 128, 212, 294, 378, 480, 582, 668, 756, 842, 912].map((fx, i) => ({
+      x: fx, h: i % 2 === 0 ? 54 + Math.random() * 50 : 34 + Math.random() * 28,
+      r: i % 2 === 0 ? 9.5 + Math.random() * 4 : 7 + Math.random() * 3,
+      ph: Math.random() * Math.PI * 2, blinkCd: 2.2 + Math.random() * 4.3, blinkT: 0,
+    }));
   }
   function toggleGGEndless() {
     if (!gg) return;
@@ -7690,8 +7763,8 @@
     hudEl.classList.remove("show");
     bossBar.classList.remove("show");
     touchControls.classList.remove("playing");
-    const embers = Array.from({ length: 42 }, () => ({
-      x: Math.random() * CAM_W, y: Math.random() * GG_FLOOR_Y,
+    const embers = Array.from({ length: 68 }, () => ({
+      x: Math.random() * GG_ARENA_W, y: Math.random() * GG_FLOOR_Y,
       vy: -(9 + Math.random() * 19), vx: (Math.random() * 2 - 1) * 10,
       s: 1 + Math.random() * 1.5, a: 0.35 + Math.random() * 0.5,
       col: Math.random() < 0.5 ? "#ff528c" : "#ff9b42",
@@ -7703,12 +7776,15 @@
       onGround: true, prevOnGround: true, jumpsLeft: 2,
       hp: GG_MAX_HP, hpDisp: GG_MAX_HP, energy: 50,
       invuln: 0, dashT: 0, dashCd: 0, dashDir: 1, kickT: 0, kickDir: 1,
+      kickCharging: false, kickCharge: 0, kickChargeKey: "", kickDmg: 2,
       frostT: 0, webT: 0, waveR: -1, waveX: 0, waveY: 0,
       combo: 0, comboT: 0, score: 0,
       waveNum: 1, waveBannerT: 0, waveBannerTxt: "", waveBannerCol: "#ff618f",
       waveDelayT: 0, pendingWave: 0, pendingSpawns: [],
       lastStandUsed: false, lastStandActive: false, lastStandT: 0, lastStandStage: 0,
-      toughMusicStarted: false, camZoom: 1.0, camFocusX: CAM_W / 2, camFocusY: CAM_H / 2,
+      toughMusicStarted: false, makeItCountStarted: false, camZoom: 1.0, camX: CAM_W / 2, camFocusX: CAM_W / 2, camFocusY: CAM_H / 2,
+      arenaMode: "rift", curArena: "rift", snowFlakes: makeGGSnowFlakes(), exeFlowers: makeGGExeFlowers(),
+      backroomsDipCd: 5.2, backroomsDipT: 0, backroomsDim: 0,
       winDlgIdx: 0, winDlgChars: 0, winWalking: false, winWalkT: 0,
       endless: false, bestWave: 1,
       enemies: [], projs: [], capsules: [], popups: [],
@@ -7728,11 +7804,16 @@
     gg.onGround = true; gg.prevOnGround = true; gg.jumpsLeft = 2;
     gg.hp = GG_MAX_HP; gg.hpDisp = GG_MAX_HP; gg.energy = 50;
     gg.invuln = 0; gg.dashT = 0; gg.dashCd = 0; gg.kickT = 0;
+    gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = ""; gg.kickDmg = 2;
     gg.frostT = 0; gg.webT = 0; gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.waveDelayT = 0; gg.pendingWave = 0; gg.pendingSpawns = [];
     gg.lastStandUsed = false; gg.lastStandActive = false; gg.lastStandT = 0; gg.lastStandStage = 0;
-    gg.toughMusicStarted = false; gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
+    gg.toughMusicStarted = false; gg.makeItCountStarted = false;
+    gg.curArena = pickGGArena(gg.arenaMode || "rift");
+    gg.backroomsDipCd = 4.5 + Math.random() * 3.5; gg.backroomsDipT = 0; gg.backroomsDim = 0;
+    gg.camZoom = 1.0; gg.camX = Math.max(CAM_W / 2, Math.min(GG_ARENA_W - CAM_W / 2, gg.px));
+    gg.camFocusX = gg.camX; gg.camFocusY = CAM_H / 2;
     gg.lowHpWarned = false; gg.lowHpSayCd = 0;
     gg.enemies = []; gg.projs = []; gg.capsules = []; gg.popups = [];
     gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = []; gg.delayedSays = [];
@@ -7787,11 +7868,18 @@
     const hpBonus = Math.floor(wnum / 6);
     const sm = 1 + Math.min(0.85, (wnum - 1) * 0.032);
     const n = row.length;
+    let availPts = GG_SPAWN_PTS.filter((pt) => Math.abs(pt.x - gg.px) >= 105);
+    if (availPts.length < n) availPts = GG_SPAWN_PTS.slice();
+    for (let k = availPts.length - 1; k > 0; k--) {
+      const j = Math.floor(Math.random() * (k + 1));
+      [availPts[k], availPts[j]] = [availPts[j], availPts[k]];
+    }
     row.forEach((sid, i) => {
       const sp = GUNSAW_SPECIES[sid];
       const mhp = sp.hp + (sid === "baron" ? 2 : 0) + hpBonus;
-      const sx = Math.min(535, Math.max(160, (n > 1 ? 210 + (i / (n - 1)) * 310 : 380) + (Math.random() * 40 - 20)));
-      const sy = n >= 4 && i % 3 === 2 ? 160 : GG_FLOOR_Y - 14;
+      const spPt = availPts[i % availPts.length];
+      const sx = Math.min(GG_ARENA_W - 42, Math.max(42, spPt.x + (Math.random() * 48 - 24)));
+      const sy = spPt.y;
       gg.pendingSpawns.push({ id: sid, sp, x: sx, y: sy, hp: mhp, spdMult: sm });
     });
     gg.waveBannerT = delaySec + 1.4;
@@ -7823,7 +7911,7 @@
     gg.pendingSpawns = [];
     gg.waveBannerT = Math.max(gg.waveBannerT, 1.8);
     if (wnum > 1 && (isBoss || wnum > GG_TOTAL_WAVES) && Math.random() < 0.20) {
-      gg.capsules.push({ x: CAM_W / 2 + (Math.random() * 160 - 80), y: 90, vy: 0, life: 12 });
+      gg.capsules.push({ x: GG_ARENA_W / 2 + (Math.random() * 400 - 200), y: 90, vy: 0, life: 12 });
     }
     ggSpawnBolt();
     playSfx("lightning", isBoss ? 1.15 : 1.0);
@@ -7837,7 +7925,8 @@
     gg.lastStandT = 0;
     gg.phase = "last_stand";
     gg.hp = 1;
-    gg.vx = 0; gg.vy = 0; gg.kickT = 0; gg.dashT = 0;
+    gg.vx = 0; gg.vy = 0; gg.kickT = 0; gg.kickCharging = false; gg.kickCharge = 0; gg.dashT = 0;
+    gg.camFocusX = gg.px; gg.camFocusY = gg.py - 8;
     gg.projs = [];
     gg.shake = 8; gg.flashA = 0.55; gg.flashCol = "#ffe673";
     playSfx("tick", 0.72);
@@ -7883,7 +7972,8 @@
     gg.energy = 100;
     gg.frostT = 0; gg.webT = 0;
     gg.invuln = 3.0;
-    gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
+    gg.camZoom = 1.0; gg.camX = Math.max(CAM_W / 2, Math.min(GG_ARENA_W - CAM_W / 2, gg.px));
+    gg.camFocusX = gg.camX; gg.camFocusY = CAM_H / 2;
     gg.phase = "fight";
     resetGGMusicFx();
     playBgm("gg_last_stand");
@@ -7907,7 +7997,7 @@
     gg.popups.push({ x, y, txt, col, life: 0.85 });
   }
 
-  function addGGYellowStain(x, y, w, minX = 0, maxX = CAM_W) {
+  function addGGYellowStain(x, y, w, minX = 0, maxX = GG_ARENA_W) {
     if (gg.yellowStains.length >= 200) gg.yellowStains.shift();
     const sw = Math.max(4, Math.min(24, w));
     const sx = Math.max(minX, Math.min(Math.max(minX, maxX - sw), x - sw * 0.5));
@@ -7955,7 +8045,7 @@
         g.vy += GG_GRAV * 0.92 * dt;
         g.x += g.vx * dt; g.y += g.vy * dt; g.rot += g.vrot * dt;
         if (g.x < 5) { g.x = 5; g.vx = Math.abs(g.vx) * 0.55; g.vrot *= -0.6; }
-        else if (g.x > CAM_W - 5) { g.x = CAM_W - 5; g.vx = -Math.abs(g.vx) * 0.55; g.vrot *= -0.6; }
+        else if (g.x > GG_ARENA_W - 5) { g.x = GG_ARENA_W - 5; g.vx = -Math.abs(g.vx) * 0.55; g.vrot *= -0.6; }
         const hh = g.h * 0.5;
         let hitSurf = false;
         if (g.vy > 0) {
@@ -8039,7 +8129,8 @@
   }
 
   function damageGGHero(srcId, dmg, srcX) {
-    if (gg.invuln > 0 || gg.dashT > 0 || gg.phase !== "fight") return;
+    if (gg.invuln > 0 || gg.dashT > 0 || gg.kickT > 0 || gg.phase !== "fight") return;
+    gg.kickCharging = false; gg.kickCharge = 0;
     gg.hp = Math.max(0, gg.hp - dmg);
     gg.invuln = 0.72;
     gg.shake = 6.5;
@@ -8080,7 +8171,7 @@
       else if (sid === "chompy") { addP(d * 132, -155, 5, "#8cc7ff", "bubble", 360, 3); e.vx = d * 125; }
       else if (sid === "roza") addP(d * 175, 0, 4.4, "#94f5ff", "frost", 0, 2);
       else if (sid === "voyager") {
-        e.x = Math.min(CAM_W - 36, Math.max(36, gg.px + (gg.px > 288 ? -1 : 1) * 68));
+        e.x = Math.min(GG_ARENA_W - 36, Math.max(36, gg.px + (gg.px > GG_ARENA_W / 2 ? -1 : 1) * 68));
         const vd = gg.px >= e.x ? 1 : -1;
         gg.projs.push({ x: e.x, y: e.y - 4, vx: vd * 215, vy: 0, r: 4.4, col: "#eb5ce6", kind: "shadow", grav: 0, src: sid, dmg: 3, ref: false, life: 2.0 });
       } else if (sid === "baron") {
@@ -8125,11 +8216,11 @@
         else { e.vx = d * 175; [-1, 1].forEach((s) => gg.projs.push({ x: e.x, y: e.y + 8, vx: s * 155 * ps, vy: -15, r: 5.2, col: "#85c7ff", kind: "heavy", grav: 0, src: sid, dmg: 2, ref: false, life: 2.3 })); }
       } else if (sid === "roza") {
         if (atkMode === 1) [-0.20, 0, 0.20].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 175, v.y * 175, 4.2, "#94f5ff", "frost", 0, 2, 2.6); });
-        else [-24, 24].forEach((ox) => gg.projs.push({ x: Math.min(CAM_W - 20, Math.max(20, gg.px + ox)), y: 42, vx: 0, vy: 135 * ps, r: 5.0, col: "#b8faff", kind: "frost", grav: 0, src: sid, dmg: 2, ref: false, life: 2.6 }));
+        else [-24, 24].forEach((ox) => gg.projs.push({ x: Math.min(GG_ARENA_W - 20, Math.max(20, gg.px + ox)), y: 42, vx: 0, vy: 135 * ps, r: 5.0, col: "#b8faff", kind: "frost", grav: 0, src: sid, dmg: 2, ref: false, life: 2.6 }));
       } else if (sid === "voyager") {
         if (atkMode === 1) { e.vx = d * 220; [-8, 6].forEach((oy) => gg.projs.push({ x: px, y: py + oy, vx: d * 245 * ps, vy: 0, r: 4.0, col: "#eb5ce6", kind: "shadow", grav: 0, src: sid, dmg: 2, ref: false, life: 2.2 })); }
         else {
-          e.x = Math.min(CAM_W - 36, Math.max(36, gg.px + (gg.px > e.x ? 1 : -1) * 66));
+          e.x = Math.min(GG_ARENA_W - 36, Math.max(36, gg.px + (gg.px > e.x ? 1 : -1) * 66));
           e.dir = gg.px >= e.x ? 1 : -1;
           const vd = ggLeadDir(e, 235 * ps);
           [-0.14, 0.14].forEach((a) => { const v = rotVec(vd, a); gg.projs.push({ x: e.x, y: e.y - 4, vx: v.x * 225 * ps, vy: v.y * 225 * ps, r: 4.2, col: "#e057c7", kind: "shadow", grav: 0, src: sid, dmg: 2, ref: false, life: 2.2 }); });
@@ -8212,6 +8303,7 @@
       else if (code === "Escape" || code === "KeyG") gg.phase = gg.gkPrevPhase || "fight";
       return;
     }
+    if (code === "KeyN" && gg.phase !== "glory_kill" && gg.phase !== "gk_menu") { cycleGGArena(); return; }
     if (code === "Tab" || code === "KeyB") {
       if (gg.phase !== "glory_kill" && gg.phase !== "gk_menu") { toggleGGEndless(); return; }
     }
@@ -8226,16 +8318,9 @@
         ggSpawnRing(gg.px, gg.py, "#73f5ff", 32, 190, 2.5);
         ggSpawnParticles(gg.px, gg.py, 10, "#73f5ff", 40, 140, 80, 0.28, 2.2);
         playSfx("double_jump", 1.35);
-      } else if ((["KeyC", "KeyX"].includes(code) || (isJump && downHeld)) && gg.kickT <= 0) {
-        const dirIn = (ggKeys.has("ArrowRight") || ggKeys.has("KeyD") ? 1 : 0) - (ggKeys.has("ArrowLeft") || ggKeys.has("KeyA") ? 1 : 0);
-        if (dirIn !== 0) gg.facing = dirIn;
-        gg.kickT = 0.30; gg.kickDir = gg.facing;
-        if (gg.onGround) { gg.onGround = false; gg.py -= 4; gg.vy = -175; } else gg.vy = -85;
-        gg.vx = gg.kickDir * 425;
-        gg.shake = Math.max(gg.shake, 3);
-        ggSpawnRing(gg.px, gg.py, "#ff5c6b", 34, 210, 2.5);
-        ggSpawnParticles(gg.px, gg.py, 12, "#ff9048", 55, 165, 110, 0.32, 2.4);
-        playSfx("dropkick", 1.02);
+      } else if ((["KeyC", "KeyX"].includes(code) || (isJump && downHeld)) && gg.kickT <= 0 && !gg.kickCharging) {
+        gg.kickCharging = true; gg.kickCharge = 0; gg.kickChargeKey = code;
+        playSfx("tick", 0.78);
       } else if (["KeyQ", "KeyF"].includes(code) && gg.energy >= 100) {
         gg.energy = 0; gg.waveR = 8; gg.waveX = gg.px; gg.waveY = gg.py;
         gg.shake = 12; gg.hitStop = 0.06; gg.flashA = 0.65; gg.flashCol = "#ffdb40"; gg.projs = [];
@@ -8269,7 +8354,7 @@
     for (const em of gg.embers) {
       em.x += em.vx * dt + Math.sin(gg.t * 2.1 + em.y * 0.05) * 8 * dt;
       em.y += em.vy * dt;
-      if (em.y < -4) { em.y = GG_FLOOR_Y + 4; em.x = Math.random() * CAM_W; }
+      if (em.y < -4) { em.y = GG_FLOOR_Y + 4; em.x = Math.random() * GG_ARENA_W; }
     }
     for (let i = gg.particles.length - 1; i >= 0; i--) {
       const pt = gg.particles[i];
@@ -8364,11 +8449,9 @@
         zTarget = 1.88 + (1.0 - 1.88) * (kOut * kOut * (3 - 2 * kOut));
       }
       gg.camZoom = zTarget;
-      const ft = Math.max(0, Math.min(1, (gg.camZoom - 1.0) / 0.88));
-      const fx = Math.max(110, Math.min(CAM_W - 110, gg.px));
-      const fy = Math.max(86, Math.min(GG_FLOOR_Y - 40, gg.py - 18));
-      gg.camFocusX = CAM_W / 2 + (fx - CAM_W / 2) * ft;
-      gg.camFocusY = CAM_H / 2 + (fy - CAM_H / 2) * ft;
+      // Lock camera STRICTLY onto the hero during Last Stand zoom transition!
+      gg.camFocusX = gg.px;
+      gg.camFocusY = gg.py - 8;
       if (gg.lastStandStage === 0 && gg.lastStandT >= 0.72) {
         gg.lastStandStage = 1;
         gg.flashA = 1.0; gg.flashCol = "#fff5b8"; gg.shake = 11;
@@ -8402,7 +8485,39 @@
     gg.frostT = Math.max(0, gg.frostT - dt);
     gg.webT = Math.max(0, gg.webT - dt);
     if (gg.comboT > 0) { gg.comboT -= dt; if (gg.comboT <= 0) gg.combo = 0; }
-    if (gg.waveR >= 0) { gg.waveR += dt * 560; if (gg.waveR > 460) gg.waveR = -1; }
+    if (gg.waveR >= 0) { gg.waveR += dt * 560; if (gg.waveR > 640) gg.waveR = -1; }
+    // Smooth horizontal camera tracking across the expanded 960px arena!
+    const targetCamX = Math.max(CAM_W / 2, Math.min(GG_ARENA_W - CAM_W / 2, gg.px));
+    gg.camX = (gg.camX || CAM_W / 2) + (targetCamX - (gg.camX || CAM_W / 2)) * Math.min(1, dt * 8.5);
+    gg.camZoom = 1.0; gg.camFocusX = gg.camX; gg.camFocusY = CAM_H / 2;
+
+    if (gg.curArena === "xmas" && gg.snowFlakes) {
+      for (const sf of gg.snowFlakes) {
+        sf.y += sf.vy * dt;
+        sf.x += (sf.vx + Math.sin(gg.t * 1.8 + sf.ph) * 14) * dt;
+        if (sf.y > GG_FLOOR_Y + 4) { sf.y = -6; sf.x = Math.random() * GG_ARENA_W; }
+        if (sf.x < 0) sf.x = GG_ARENA_W; else if (sf.x > GG_ARENA_W) sf.x = 0;
+      }
+    } else if (gg.curArena === "exe" && gg.exeFlowers) {
+      for (const ef of gg.exeFlowers) {
+        if (ef.blinkT > 0) ef.blinkT = Math.max(0, ef.blinkT - dt);
+        else { ef.blinkCd -= dt; if (ef.blinkCd <= 0) { ef.blinkT = 0.14; ef.blinkCd = 2.4 + Math.random() * 4.8; } }
+      }
+    } else if (gg.curArena === "backrooms") {
+      if (gg.backroomsDipT > 0) {
+        gg.backroomsDipT -= dt;
+        const flk = Math.sin(gg.t * 58) * 0.5 + 0.5;
+        gg.backroomsDim = gg.backroomsDipT > 0.12 ? 0.28 + flk * 0.38 : gg.backroomsDipT * 3.0;
+      } else {
+        gg.backroomsDim = Math.max(0, (gg.backroomsDim || 0) - dt * 4.5);
+        gg.backroomsDipCd -= dt;
+        if (gg.backroomsDipCd <= 0) {
+          gg.backroomsDipT = 0.42 + Math.random() * 0.53;
+          gg.backroomsDipCd = 4.2 + Math.random() * 4.6;
+          playSfx("lamp_off", 0.88 + Math.random() * 0.24);
+        }
+      }
+    }
     if (gg.hp > 0 && gg.hp <= Math.floor(GG_MAX_HP * 0.25)) {
       gg.lowHpSayCd -= dt;
       if (!gg.lowHpWarned || gg.lowHpSayCd <= 0) {
@@ -8419,15 +8534,24 @@
       gg.dashT -= dt; gg.vx = gg.dashDir * 440; gg.vy = 0;
       if (gg.afterCd <= 0) { gg.afterCd = 0.032; ggSpawnAfter("jump_0", "#61f5ff"); }
     } else if (gg.kickT > 0) {
-      gg.kickT -= dt; gg.vx = gg.kickDir * 395; gg.vy += GG_GRAV * 0.42 * dt;
-      if (gg.afterCd <= 0) { gg.afterCd = 0.032; ggSpawnAfter("dropkick_0", "#ff5770"); }
+      gg.kickT -= dt; gg.vx = gg.kickDir * (420 + (gg.kickDmg - 2) * 65); gg.vy = 0;
+      if (gg.afterCd <= 0) { gg.afterCd = 0.028; ggSpawnAfter("dropkick_0", gg.kickDmg === 4 ? "#ffeb47" : "#ff5770"); }
+    } else if (gg.kickCharging) {
+      gg.kickCharge = Math.min(1, (gg.kickCharge || 0) + dt * 1.15);
+      if (moveIn !== 0) gg.facing = moveIn;
+      gg.vx = moveIn * 218 * spMult * 0.38;
+      gg.vy += GG_GRAV * dt;
+      if (Math.floor(gg.t * 24) % 3 === 0) {
+        const sc = gg.kickCharge >= 0.62 ? "#fff047" : gg.kickCharge >= 0.30 ? "#ff9e3d" : "#ff6b80";
+        ggSpawnParticles(gg.px + (Math.random() * 20 - 10), gg.py + (Math.random() * 18 - 8), 1, sc, 25, 75, -40, 0.22, 1.8);
+      }
     } else {
       gg.vx = moveIn * 218 * spMult; if (moveIn !== 0) gg.facing = moveIn;
       gg.vy += GG_GRAV * dt;
     }
 
     const prevY = gg.py;
-    gg.px = Math.min(CAM_W - 18, Math.max(18, gg.px + gg.vx * dt));
+    gg.px = Math.min(GG_ARENA_W - 18, Math.max(18, gg.px + gg.vx * dt));
     gg.py += gg.vy * dt;
     gg.prevOnGround = gg.onGround;
     gg.onGround = false;
@@ -8486,7 +8610,7 @@
       e.dodgeCd = Math.max(0, (e.dodgeCd || 0) - dt);
       e.dropT = Math.max(0, (e.dropT || 0) - dt);
       e.sayCd = Math.max(0, (e.sayCd || 0) - dt);
-      const predPx = Math.min(CAM_W - 24, Math.max(24, gg.px + gg.vx * 0.24));
+      const predPx = Math.min(GG_ARENA_W - 24, Math.max(24, gg.px + gg.vx * 0.24));
       const pdx = predPx - e.x, distH = Math.abs(gg.px - e.x);
       if (e.atkCd <= 0) ggEnemyAttack(e);
       else if (e.stT <= 0) {
@@ -8495,7 +8619,7 @@
         const pref = ["orange", "albino", "baron", "shelly", "velvet", "roza"].includes(e.id) ? 175 : 82;
         const tvx = Math.abs(pdx) > pref + 22 ? (pdx >= 0 ? 1 : -1) * moveS : Math.abs(pdx) < pref - 24 ? (pdx >= 0 ? -1 : 1) * moveS * 0.72 : Math.sin(gg.t * 2.2 + e.x * 0.03) * moveS * 0.45;
         e.vx += (tvx - e.vx) * Math.min(1, dt * 8.5);
-        e.x = Math.min(CAM_W - 26, Math.max(24, e.x + e.vx * dt));
+        e.x = Math.min(GG_ARENA_W - 26, Math.max(24, e.x + e.vx * dt));
       }
       const gm = e.sp.trait === "glide" && e.vy > 0 ? 0.48 : 1.0;
       const prevEy = e.y;
@@ -8543,10 +8667,13 @@
         }
       }
 
-      if (Math.abs(gg.px - e.x) < 18 && Math.abs(gg.py - e.y) < 22) {
+      if (Math.abs(gg.px - e.x) < 22 && Math.abs(gg.py - e.y) < 24) {
         if (gg.kickT > 0) {
-          gg.kickT = 0; gg.vx = -gg.kickDir * 195; gg.vy = -215; gg.jumpsLeft = 1;
-          hurtGGEnemy(e, e.sp.trait === "armor" ? 1 : 2);
+          const kd = gg.kickDmg || 2;
+          gg.kickT = 0; gg.vx = -gg.kickDir * 135; gg.vy = -195; gg.jumpsLeft = 1;
+          gg.invuln = Math.max(gg.invuln, 0.22);
+          ggSpawnRing(e.x, e.y, kd >= 4 ? "#ffeb40" : "#ffd659", 36 + (kd - 2) * 10, 220, 3 + (kd - 2) * 0.8);
+          hurtGGEnemy(e, kd);
         } else if (gg.vy > 8 && gg.py < e.y - 3) {
           gg.vy = -275; gg.jumpsLeft = 1;
           hurtGGEnemy(e, 1);
@@ -8559,7 +8686,7 @@
     for (let i = gg.projs.length - 1; i >= 0; i--) {
       const p = gg.projs[i];
       p.life -= dt; p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-      if (p.life <= 0 || p.x < -10 || p.x > CAM_W + 10) {
+      if (p.life <= 0 || p.x < -20 || p.x > GG_ARENA_W + 20) {
         if (p.kind === "acid" && !p.ref) {
           [-64, 64].forEach((sx) => gg.projs.push({ x: p.x, y: p.y, vx: sx, vy: -110, r: 3, col: p.col, kind: "acid_mini", grav: 360, src: p.src, dmg: 2, ref: false, life: 0.7 }));
         }
@@ -8571,6 +8698,13 @@
           if (!e.dead && Math.hypot(p.x - e.x, p.y - e.y) < 18) { hurtGGEnemy(e, 2); hit = true; break; }
         }
         if (hit) gg.projs.splice(i, 1);
+      } else if (Math.hypot(p.x - gg.px, p.y - gg.py) < p.r + 18 && gg.kickT > 0) {
+        gg.energy = Math.min(100, gg.energy + 6);
+        ggSpawnRing(p.x, p.y, "#ffe047", 22, 190, 2.2);
+        ggSpawnParticles(p.x, p.y, 8, "#ffa640", 50, 155, 90, 0.24, 2.2);
+        ggPopup(p.x, p.y - 10, "BREAK!", "#ffdb57");
+        playSfx("tick", 1.48);
+        gg.projs.splice(i, 1);
       } else if (Math.hypot(p.x - gg.px, p.y - gg.py) < p.r + 11) {
         if (gg.dashT > 0) {
           p.ref = true; p.vx = -p.vx * 1.65; p.vy = -p.vy * 1.25; p.col = "#73f5ff";
@@ -8965,6 +9099,17 @@
   }
 
   function drawGGEndlessBtn() {
+    const ca = gg.curArena || "rift";
+    ctx.fillStyle = ca === "xmas" ? "rgba(46,61,36,0.92)" : ca === "exe" ? "rgba(82,20,31,0.92)" : ca === "backrooms" ? "rgba(87,77,36,0.92)" : "rgba(46,31,66,0.88)";
+    ctx.fillRect(314, 6, 122, 20);
+    ctx.strokeStyle = ca === "xmas" ? "#8cf5b8" : ca === "exe" ? "#ff4757" : ca === "backrooms" ? "#f2db6b" : "#b875eb";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(314, 6, 122, 20);
+    ctx.fillStyle = "#fff5e0";
+    ctx.font = "bold 7px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"} [N]`, 375, 19);
+
     const on = gg.endless;
     ctx.fillStyle = on ? "rgba(26,97,122,0.92)" : "rgba(46,31,61,0.86)";
     ctx.fillRect(442, 6, 126, 20);
@@ -8983,14 +9128,15 @@
     ctx.imageSmoothingEnabled = false;
     ctx.save();
     ctx.scale(ZOOM, ZOOM);
-    const sx = (Math.random() * 2 - 1) * gg.shake, sy = (Math.random() * 2 - 1) * gg.shake;
+    const shM = gg.phase === "last_stand" ? 0.22 : 1.0;
+    const sx = (Math.random() * 2 - 1) * gg.shake * shM, sy = (Math.random() * 2 - 1) * gg.shake * shM;
     // Save unzoomed world frame so HUD/vignette always sit cleanly on screen!
     ctx.save();
     ctx.translate(CAM_W / 2 + sx, CAM_H / 2 + sy);
     ctx.scale(gg.camZoom || 1.0, gg.camZoom || 1.0);
     ctx.translate(-(gg.camFocusX || CAM_W / 2), -(gg.camFocusY || CAM_H / 2));
 
-    // Overhauled Multi-Layer Rift Arena + Live Music-Reactive Visuals!
+    // Overhauled Multi-Layer Thematic Arena (960px wide!) + Live Music-Reactive Visuals!
     const hpRatio = Math.max(0, Math.min(1, gg.hpDisp / GG_MAX_HP));
     const danger = gg.phase === "fight" ? Math.max(0, Math.min(1, (0.92 - hpRatio) / 0.92)) : 0;
     if (danger > 0.02) ctx.filter = `saturate(${Math.round((1 - danger * 0.78) * 100)}%)`;
@@ -9001,99 +9147,280 @@
       if (!im || !im.width) return;
       const tw = im.width * scaleY, th = im.height * scaleY;
       if (tw <= 1) return;
-      let ox = ((scrollPx % tw) + tw) % tw - tw;
+      let ox = ((scrollPx % tw) + tw) % tw - tw - 180;
       ctx.save();
       ctx.globalAlpha = alpha;
-      while (ox < CAM_W) {
+      while (ox < GG_ARENA_W + 220) {
         ctx.drawImage(im, ox, bottomY - th, tw + 1, th);
         ox += tw;
       }
       ctx.restore();
     };
 
-    ctx.fillStyle = "#0d051a"; ctx.fillRect(0, 0, CAM_W, CAM_H);
-    ctx.fillStyle = "rgba(23,8,41,0.65)"; ctx.fillRect(0, 0, CAM_W, 195);
-    ctx.fillStyle = "rgba(36,10,46,0.55)"; ctx.fillRect(0, 195, CAM_W, 80);
-    const pulse = 0.5 + 0.5 * Math.sin(gg.t * 2.6);
-    const bBoost = gg.musicBass * 42 + gg.beatPulse * 22;
-    ctx.fillStyle = `rgba(122,20,87,${0.14 + gg.musicBass * 0.14})`;
-    ctx.beginPath(); ctx.arc(288, 118, 148 + pulse * 14 + bBoost, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(224,41,92,${0.18 + gg.beatPulse * 0.16})`;
-    ctx.beginPath(); ctx.arc(288, 118, 96 + pulse * 10 + bBoost * 0.72, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(255,107,71,${0.16 + gg.musicMid * 0.20})`;
-    ctx.beginPath(); ctx.arc(288, 118, 54 + pulse * 6 + bBoost * 0.45, 0, Math.PI * 2); ctx.fill();
-    // Vertical tear seam
-    ctx.strokeStyle = `rgba(255,140,217,${0.48 + gg.musicHigh * 0.42})`; ctx.lineWidth = 3 + gg.beatPulse * 2.5;
-    ctx.beginPath(); ctx.moveTo(288, 22); ctx.lineTo(288 + Math.sin(gg.t * 4) * 6, 118); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,140,217,${0.35 + gg.musicMid * 0.38})`; ctx.lineWidth = 2 + gg.beatPulse * 1.5;
-    ctx.beginPath(); ctx.moveTo(288 + Math.sin(gg.t * 4) * 6, 118); ctx.lineTo(288 - Math.sin(gg.t * 3.2) * 5, 214); ctx.stroke();
-
-    // Parallax Layer 1: distant smooth mountains (bgdark3)
-    const camShift = gg.px - CAM_W * 0.5;
-    drawGGParallax("gg_bg_far", -camShift * 0.07 - gg.t * 2.2, GG_FLOOR_Y - 56, 0.62, 0.62);
-
-    // 16 Music-Reactive Neon Spectrum Equalizer Bars (BGM ONLY, high sensitivity!)
-    const eqW = 18, eqGap = 6, eqStart = (CAM_W - (16 * (eqW + eqGap) - eqGap)) / 2;
-    for (let i = 0; i < 16; i++) {
-      const v = gg.specBands[i] || 0;
-      const bh = 6 + v * 116, bx = eqStart + i * (eqW + eqGap);
-      ctx.fillStyle = v > 0.52 ? `rgba(255,56,138,${0.30 + v * 0.36})` : `rgba(71,224,255,${0.22 + v * 0.30})`;
-      ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, bh);
-      ctx.fillStyle = `rgba(255,219,250,${0.42 + v * 0.55})`;
-      ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, 3);
-    }
-
-    // Parallax Layers 2 & 3: mid craggy hills (bgdark2) & near jagged peaks (bgdark1)
-    drawGGParallax("gg_bg_mid", -camShift * 0.16 - gg.t * 4.2, GG_FLOOR_Y + 2, 0.68, 0.78);
-    drawGGParallax("gg_bg_near", -camShift * 0.28 - gg.t * 6.5, GG_FLOOR_Y + 2, 0.56, 0.86);
-
-    // Parallax broken obsidian pillars (runes ripple with music mids!)
-    const pillars = [[24, 52, 26, 222], [142, 92, 22, 182], [412, 86, 22, 188], [526, 48, 28, 226]];
-    for (const [px0, py0, pw, ph] of pillars) {
-      ctx.fillStyle = "rgba(20,15,36,0.72)"; ctx.fillRect(px0, py0, pw, ph);
-      ctx.fillStyle = `rgba(82,46,112,${0.55 + gg.musicMid * 0.30})`; ctx.fillRect(px0 + 2, py0, 3, ph);
-      ctx.fillStyle = `rgba(242,64,122,${0.32 + gg.beatPulse * 0.48})`; ctx.fillRect(px0 + pw - 4, py0, 2, ph);
-      let ri = 0;
-      for (let ry = py0 + 22; ry < GG_FLOOR_Y - 18; ry += 28) {
-        const bv = gg.specBands[ri % 16] || 0.3;
-        ctx.fillStyle = `rgba(255,${Math.round(82 + bv * 105)},148,${0.28 + bv * 0.70})`;
-        ctx.fillRect(px0 + 8, ry, 10, 2.5);
-        ri++;
+    const arena = gg.curArena || "rift";
+    if (arena === "xmas") {
+      // Festive winter twilight sky + aurora synced to BGM bass
+      ctx.fillStyle = "#0a122e"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
+      ctx.fillStyle = "rgba(20,36,77,0.72)"; ctx.fillRect(-320, 70, GG_ARENA_W + 640, 120);
+      ctx.fillStyle = "rgba(36,61,107,0.55)"; ctx.fillRect(-320, 175, GG_ARENA_W + 640, 100);
+      for (let ai = 0; ai < 3; ai++) {
+        ctx.strokeStyle = ai === 0 ? `rgba(56,245,173,${0.16 + gg.musicBass * 0.12})` : ai === 1 ? "rgba(82,199,255,0.14)" : "rgba(242,107,184,0.10)";
+        ctx.lineWidth = 18; ctx.beginPath();
+        for (let ax = -120; ax <= GG_ARENA_W + 160; ax += 40) {
+          const ay = 58 + ai * 18 + Math.sin(ax * 0.012 + gg.t * 0.9 + ai) * (14 + gg.musicBass * 12);
+          ax === -120 ? ctx.moveTo(ax, ay) : ctx.lineTo(ax, ay);
+        }
+        ctx.stroke();
       }
-    }
-
-    // Branching rift lightning
-    for (const bl of gg.bolts) {
-      ctx.strokeStyle = bl.col; ctx.globalAlpha = bl.life / bl.max; ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      bl.pts.forEach(([bx, by], idx) => idx === 0 ? ctx.moveTo(bx, by) : ctx.lineTo(bx, by));
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Rising embers (brighter on beats!)
-    for (const em of gg.embers) {
-      const es = em.s * (1 + gg.beatPulse * 0.48);
-      ctx.globalAlpha = Math.min(1, em.a + gg.beatPulse * 0.32); ctx.fillStyle = em.col;
-      ctx.fillRect(em.x, em.y, es, es);
-    }
-    ctx.globalAlpha = 1;
-
-    // Tiled Gunsaw floor using attached stone tiles + beat-reactive neon trim!
-    const fTopImg = imgs["gg_tile_floor_top"];
-    if (fTopImg && fTopImg.width) {
-      for (let fx = 0; fx < CAM_W; fx += 50) ctx.drawImage(fTopImg, fx, GG_FLOOR_Y, 50, 50);
+      for (let si = 0; si < 42; si++) {
+        const tw = 0.45 + 0.55 * Math.sin(gg.t * 2.8 + si * 1.7);
+        ctx.fillStyle = `rgba(242,250,255,${tw * 0.85})`;
+        ctx.fillRect((si * 97.3 + 19) % GG_ARENA_W, (si * 53.7 + 12) % 152, 2, 2);
+      }
+      ctx.fillStyle = "rgba(255,245,204,0.92)"; ctx.beginPath(); ctx.arc(780, 56, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0d1738"; ctx.beginPath(); ctx.arc(788, 52, 18, 0, Math.PI * 2); ctx.fill();
+      for (let hi = -1; hi < 10; hi++) {
+        ctx.fillStyle = "#24385c"; ctx.beginPath(); ctx.arc(hi * 126, GG_FLOOR_Y + 8, 88, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(194,224,250,0.22)"; ctx.beginPath(); ctx.arc(hi * 126, GG_FLOOR_Y + 18, 80, 0, Math.PI * 2); ctx.fill();
+      }
+      const pines = [68, 168, 290, 670, 792, 892];
+      pines.forEach((px0, pi) => {
+        const ph = 78 + (pi % 2) * 26;
+        ctx.fillStyle = "#522e1a"; ctx.fillRect(px0 - 5, GG_FLOOR_Y - 16, 10, 16);
+        for (let tier = 0; tier < 3; tier++) {
+          const ty = GG_FLOOR_Y - 14 - tier * (ph * 0.28), tw0 = 28 - tier * 6.5;
+          ctx.fillStyle = "#144d33"; ctx.beginPath(); ctx.moveTo(px0 - tw0, ty); ctx.lineTo(px0 + tw0, ty); ctx.lineTo(px0, ty - ph * 0.38); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = "rgba(235,247,255,0.55)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px0 - tw0 * 0.6, ty - ph * 0.14); ctx.lineTo(px0 + tw0 * 0.6, ty - ph * 0.14); ctx.stroke();
+          const bc = ["#ff3d4d", "#ffe042", "#59ebff"][(tier + pi + Math.floor(gg.t * 2.5)) % 3];
+          ctx.fillStyle = bc; ctx.beginPath(); ctx.arc(px0 - tw0 * 0.35, ty - 4, 2.2, 0, Math.PI * 2); ctx.arc(px0 + tw0 * 0.32, ty - 5, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+      // Giant Center Christmas Tree + Star + Gift Boxes
+      const gtx = GG_ARENA_W / 2;
+      ctx.fillStyle = "#5c331a"; ctx.fillRect(gtx - 12, GG_FLOOR_Y - 26, 24, 26);
+      for (let tier = 0; tier < 4; tier++) {
+        const ty = GG_FLOOR_Y - 22 - tier * 38, tw0 = 64 - tier * 12;
+        ctx.fillStyle = "#176138"; ctx.beginPath(); ctx.moveTo(gtx - tw0, ty); ctx.lineTo(gtx + tw0, ty); ctx.lineTo(gtx, ty - 56); ctx.closePath(); ctx.fill();
+        for (let bi = 0; bi < 5; bi++) {
+          const bx0 = gtx - tw0 * 0.66 + bi * (tw0 * 0.33);
+          ctx.fillStyle = ["#ff3d47", "#ffdb3d", "#52ebff", "#fa85e0"][(bi + tier + Math.floor(gg.t * 3)) % 4];
+          ctx.beginPath(); ctx.arc(bx0, ty - 6 + Math.sin(bi) * 4, 2.8 + gg.beatPulse * 1.1, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.fillStyle = "rgba(255,224,71,0.36)"; ctx.beginPath(); ctx.arc(gtx, GG_FLOOR_Y - 196, 14 + gg.beatPulse * 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff585"; ctx.beginPath(); ctx.arc(gtx, GG_FLOOR_Y - 196, 6.5, 0, Math.PI * 2); ctx.fill();
+      [[gtx - 48, 20, 18, "#e02938"], [gtx - 24, 16, 14, "#3894eb"], [gtx + 10, 22, 20, "#ebb829"], [gtx + 36, 16, 15, "#c23dd6"]].forEach(([gx, gw, gh, gc]) => {
+        ctx.fillStyle = gc; ctx.fillRect(gx, GG_FLOOR_Y - gh, gw, gh);
+        ctx.fillStyle = "#fff2a6"; ctx.fillRect(gx + gw * 0.42, GG_FLOOR_Y - gh, 3, gh); ctx.fillRect(gx, GG_FLOOR_Y - gh * 0.6, gw, 3);
+      });
+      [18, 922].forEach((ccx) => {
+        ctx.fillStyle = "#f5f5fa"; ctx.fillRect(ccx, 42, 20, GG_FLOOR_Y - 42);
+        ctx.fillStyle = "#eb293d"; for (let sy = 42; sy < GG_FLOOR_Y; sy += 22) ctx.fillRect(ccx, sy, 20, 10);
+      });
+      for (let gi = 0; gi < GG_ARENA_W; gi += 160) {
+        let pxP = gi, pyP = 46;
+        for (let stp = 1; stp <= 8; stp++) {
+          const u = stp / 8, cx0 = gi + u * 160, cy0 = 46 + Math.sin(u * Math.PI) * 26;
+          ctx.strokeStyle = "#24382e"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(pxP, pyP); ctx.lineTo(cx0, cy0); ctx.stroke();
+          const lc = ["#ff4d47", "#ffe04d", "#52f5a6", "#61d1ff"][(stp + gi / 160 + Math.floor(gg.t * 2)) % 4];
+          ctx.fillStyle = lc + "47"; ctx.beginPath(); ctx.arc(cx0, cy0, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = lc; ctx.beginPath(); ctx.arc(cx0, cy0, 1.8, 0, Math.PI * 2); ctx.fill();
+          pxP = cx0; pyP = cy0;
+        }
+      }
+      ctx.fillStyle = "#29385c"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200);
+      ctx.fillStyle = "#e0f2ff"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 10);
+      ctx.fillStyle = "#8fc7f5"; ctx.fillRect(-320, GG_FLOOR_Y + 10, GG_ARENA_W + 640, 3);
+      for (const pl of GG_PLATS) {
+        ctx.fillStyle = "rgba(15,26,51,0.55)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
+        ctx.fillStyle = "#6b4224"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.fillStyle = "#ebf7ff"; ctx.fillRect(pl.x - 1, pl.y - 2, pl.w + 2, 5.5);
+        ctx.fillStyle = "rgba(173,235,255,0.8)";
+        for (let ix = pl.x + 8; ix < pl.x + pl.w - 4; ix += 16) {
+          const il = 5 + ((ix * 7) % 7);
+          ctx.beginPath(); ctx.moveTo(ix - 2, pl.y + pl.h); ctx.lineTo(ix + 2, pl.y + pl.h); ctx.lineTo(ix, pl.y + pl.h + il); ctx.closePath(); ctx.fill();
+        }
+      }
+      if (gg.snowFlakes) {
+        ctx.fillStyle = "rgba(245,252,255,0.82)";
+        for (const sf of gg.snowFlakes) ctx.fillRect(sf.x, sf.y, sf.s, sf.s);
+      }
+    } else if (arena === "exe") {
+      // Pitch-dark bleeding crimson void sky (Tails.exe eyeball-flower arena!)
+      ctx.fillStyle = "#0a0005"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
+      ctx.fillStyle = "rgba(46,3,8,0.72)"; ctx.fillRect(-320, 110, GG_ARENA_W + 640, 165);
+      ctx.fillStyle = "rgba(82,5,10,0.65)"; ctx.fillRect(-320, 198, GG_ARENA_W + 640, 80);
+      ctx.fillStyle = `rgba(191,5,15,${0.22 + gg.beatPulse * 0.14})`; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 96, 92 + gg.musicBass * 24 + gg.beatPulse * 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(245,20,31,0.48)"; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 96, 58 + Math.sin(gg.t * 2.2) * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0d0005"; ctx.beginPath(); ctx.arc(GG_ARENA_W / 2, 96, 42, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255,20,36,${0.08 + gg.beatPulse * 0.10})`;
+      for (let si = 0; si < 6; si++) ctx.fillRect(-120, (si * 51 + gg.t * (48 + si * 14)) % GG_FLOOR_Y, GG_ARENA_W + 240, 1.2);
+      ctx.strokeStyle = "#1f0508";
+      [40, 162, 290, 412, 560, 702, 836, 928].forEach((tx) => {
+        ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(tx, GG_FLOOR_Y); ctx.lineTo(tx + Math.sin(tx) * 14, 128); ctx.stroke();
+        ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(tx + Math.sin(tx) * 8, 178); ctx.lineTo(tx - 24, 146); ctx.moveTo(tx + Math.sin(tx) * 8, 162); ctx.lineTo(tx + 26, 134); ctx.stroke();
+      });
+      // 11 Creepy EXE eyeball flowers whose pupils track hero (gg.px, gg.py) LIVE!
+      if (gg.exeFlowers) {
+        for (const ef of gg.exeFlowers) {
+          const sway = Math.sin(gg.t * 1.9 + ef.ph) * 4.5;
+          const hx = ef.x + sway, hy = GG_FLOOR_Y - ef.h;
+          ctx.strokeStyle = "#1f381a"; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(ef.x, GG_FLOOR_Y); ctx.lineTo(hx, hy); ctx.stroke();
+          ctx.strokeStyle = "rgba(115,10,20,0.55)"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ef.x, GG_FLOOR_Y); ctx.lineTo(hx, hy); ctx.stroke();
+          for (let pi = 0; pi < 6; pi++) {
+            const ang = pi * (Math.PI / 3) + Math.sin(gg.t * 1.1 + ef.ph) * 0.08;
+            const pxp = hx + Math.cos(ang) * ef.r * 1.28, pyp = hy + Math.sin(ang) * ef.r * 1.28;
+            ctx.fillStyle = pi % 2 === 0 ? "#8f0514" : "#47030d"; ctx.beginPath(); ctx.arc(pxp, pyp, ef.r * 0.58, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(242,26,46,0.55)"; ctx.beginPath(); ctx.arc(pxp, pyp, ef.r * 0.30, 0, Math.PI * 2); ctx.fill();
+          }
+          if (ef.blinkT > 0) {
+            ctx.fillStyle = "#2e050a"; ctx.beginPath(); ctx.arc(hx, hy, ef.r, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#050000"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(hx - ef.r, hy); ctx.lineTo(hx + ef.r, hy); ctx.stroke();
+          } else {
+            ctx.fillStyle = "#ebdbd6"; ctx.beginPath(); ctx.arc(hx, hy, ef.r, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#ad0f1a"; ctx.lineWidth = 1.4; ctx.stroke();
+            const lx = gg.px - hx, ly = gg.py - hy, dl = Math.hypot(lx, ly) || 1;
+            const off = Math.min(ef.r * 0.44, dl * 0.06);
+            const ox = hx + (lx / dl) * off, oy = hy + (ly / dl) * off;
+            ctx.fillStyle = "#0d0005"; ctx.beginPath(); ctx.arc(ox, oy, ef.r * 0.44, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#ff141f"; ctx.beginPath(); ctx.arc(ox, oy, ef.r * 0.24, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#ffe0e0"; ctx.beginPath(); ctx.arc(ox - 1.4, oy - 1.4, Math.max(1, ef.r * 0.10), 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+      ctx.fillStyle = "#140508"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200);
+      for (let gx = -120; gx < GG_ARENA_W + 160; gx += 20) {
+        ctx.fillStyle = Math.floor(gx / 20) % 2 === 0 ? "#8c0812" : "#47050a";
+        ctx.fillRect(gx, GG_FLOOR_Y - 3, 12, 5);
+      }
+      ctx.fillStyle = "rgba(242,31,41,0.86)"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 3);
+      for (const pl of GG_PLATS) {
+        ctx.fillStyle = "rgba(8,0,3,0.72)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
+        ctx.fillStyle = "#290a0f"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.fillStyle = "#e01424"; ctx.fillRect(pl.x, pl.y, pl.w, 3);
+        ctx.fillStyle = "rgba(209,10,23,0.72)";
+        for (let dx = pl.x + 10; dx < pl.x + pl.w - 8; dx += 22) ctx.fillRect(dx, pl.y + pl.h, 2.5, 4 + ((gg.t * 14 + dx) % 6));
+      }
+    } else if (arena === "backrooms") {
+      // Iconic damp mono-yellow Level 0 wallpaper + swinging lightbulbs & power flickers!
+      ctx.fillStyle = "#c2b05c"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
+      ctx.fillStyle = "#9e8f52"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, 234);
+      ctx.strokeStyle = "#524724"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-320, 34); ctx.lineTo(GG_ARENA_W + 320, 34); ctx.stroke();
+      for (let cx = -160; cx < GG_ARENA_W + 200; cx += 64) {
+        ctx.strokeStyle = "#61572e"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, 34); ctx.stroke();
+        const fOn = (gg.backroomsDim || 0) < 0.35 || Math.sin(gg.t * 62 + cx) > 0.2;
+        ctx.fillStyle = fOn ? "rgba(255,250,204,0.92)" : "rgba(255,250,204,0.18)";
+        ctx.fillRect(cx + 12, 10, 40, 8);
+      }
+      for (let wx = -160; wx < GG_ARENA_W + 200; wx += 28) {
+        ctx.fillStyle = "#b3a14f"; ctx.fillRect(wx, 34, 10, GG_FLOOR_Y - 34);
+        for (let wy = 44; wy < GG_FLOOR_Y - 18; wy += 28) {
+          ctx.fillStyle = "#a18f42"; ctx.fillRect(wx + 2, wy, 6, 4);
+          ctx.fillStyle = "#a39145"; ctx.fillRect(wx + 16, wy + 12, 5, 5);
+        }
+      }
+      [112, 310, 560, 770].forEach((dx) => {
+        ctx.fillStyle = "#756936"; ctx.fillRect(dx, 92, 68, GG_FLOOR_Y - 92);
+        ctx.fillStyle = "#473d1f"; ctx.fillRect(dx + 8, 100, 52, GG_FLOOR_Y - 100);
+        ctx.fillStyle = "#2e2614"; ctx.fillRect(dx + 16, 114, 36, GG_FLOOR_Y - 114);
+        ctx.fillStyle = "#948542"; ctx.fillRect(dx - 8, 34, 10, GG_FLOOR_Y - 34);
+      });
+      ctx.fillStyle = "rgba(112,97,46,0.35)";
+      [54, 240, 468, 688, 882].forEach((sx0) => ctx.fillRect(sx0, GG_FLOOR_Y - 36, 36, 26));
+      ctx.fillStyle = "#614d29"; ctx.fillRect(-320, GG_FLOOR_Y - 10, GG_ARENA_W + 640, 10);
+      // 7 gently swinging hanging lightbulbs
+      [96, 224, 362, 480, 608, 742, 868].forEach((bx0, bi) => {
+        const blen = 52 + (bi % 3) * 16, ang = Math.sin(gg.t * 1.45 + bi * 1.3) * 0.11;
+        const bxp = bx0 + Math.sin(ang) * blen, byp = 34 + Math.cos(ang) * blen;
+        ctx.strokeStyle = "#14120d"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(bx0, 34); ctx.lineTo(bxp, byp); ctx.stroke();
+        const bLit = (gg.backroomsDim || 0) < 0.25 || Math.sin(gg.t * 48 + bi * 2.1) > -0.15;
+        if (bLit) {
+          ctx.fillStyle = "rgba(255,240,148,0.14)"; ctx.beginPath(); ctx.arc(bxp, byp, 46, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(255,245,173,0.28)"; ctx.beginPath(); ctx.arc(bxp, byp, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(255,242,158,0.07)"; ctx.beginPath(); ctx.moveTo(bxp - 8, byp + 4); ctx.lineTo(bxp + 8, byp + 4); ctx.lineTo(bxp + 56, GG_FLOOR_Y); ctx.lineTo(bxp - 56, GG_FLOOR_Y); ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = "#3d3824"; ctx.fillRect(bxp - 4, byp - 4, 8, 5);
+        ctx.fillStyle = bLit ? "#fffab8" : "#52472e"; ctx.beginPath(); ctx.arc(bxp, byp + 3, 4.2, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = "#756636"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200);
+      for (let cx = -160; cx < GG_ARENA_W + 200; cx += 14) {
+        ctx.fillStyle = "rgba(97,82,41,0.65)"; ctx.fillRect(cx, GG_FLOOR_Y + 4, 8, 3);
+        ctx.fillStyle = "rgba(92,77,36,0.55)"; ctx.fillRect(cx + 6, GG_FLOOR_Y + 14, 7, 3);
+      }
+      ctx.fillStyle = "#47381a"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 2.5);
+      for (const pl of GG_PLATS) {
+        ctx.fillStyle = "rgba(46,38,18,0.55)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
+        ctx.fillStyle = "#948547"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.fillStyle = "#d6c770"; ctx.fillRect(pl.x, pl.y, pl.w, 3);
+        ctx.strokeStyle = "#524724"; ctx.lineWidth = 1.2; ctx.strokeRect(pl.x, pl.y, pl.w, pl.h);
+      }
     } else {
-      ctx.fillStyle = "#170f26"; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, CAM_H - GG_FLOOR_Y);
+      // Classic Gunsaw Rift expanded across 960px (with generous overdraw for edge Last Stand zoom!)
+      ctx.fillStyle = "#0d051a"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
+      ctx.fillStyle = "rgba(23,8,41,0.65)"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, 395);
+      ctx.fillStyle = "rgba(36,10,46,0.55)"; ctx.fillRect(-320, 195, GG_ARENA_W + 640, 80);
+      const pulse = 0.5 + 0.5 * Math.sin(gg.t * 2.6);
+      const bBoost = gg.musicBass * 42 + gg.beatPulse * 22;
+      const cxR = GG_ARENA_W / 2;
+      ctx.fillStyle = `rgba(122,20,87,${0.14 + gg.musicBass * 0.14})`;
+      ctx.beginPath(); ctx.arc(cxR, 118, 165 + pulse * 14 + bBoost, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(224,41,92,${0.18 + gg.beatPulse * 0.16})`;
+      ctx.beginPath(); ctx.arc(cxR, 118, 106 + pulse * 10 + bBoost * 0.72, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255,107,71,${0.16 + gg.musicMid * 0.20})`;
+      ctx.beginPath(); ctx.arc(cxR, 118, 60 + pulse * 6 + bBoost * 0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,140,217,${0.48 + gg.musicHigh * 0.42})`; ctx.lineWidth = 3 + gg.beatPulse * 2.5;
+      ctx.beginPath(); ctx.moveTo(cxR, 18); ctx.lineTo(cxR + Math.sin(gg.t * 4) * 6, 118); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,140,217,${0.35 + gg.musicMid * 0.38})`; ctx.lineWidth = 2 + gg.beatPulse * 1.5;
+      ctx.beginPath(); ctx.moveTo(cxR + Math.sin(gg.t * 4) * 6, 118); ctx.lineTo(cxR - Math.sin(gg.t * 3.2) * 5, 214); ctx.stroke();
+      const camShift = (gg.camX || CAM_W / 2) - GG_ARENA_W * 0.5;
+      drawGGParallax("gg_bg_far", -camShift * 0.12 - gg.t * 2.2, GG_FLOOR_Y - 56, 0.62, 0.62);
+      const eqW = 30, eqGap = 10, eqStart = (GG_ARENA_W - (16 * (eqW + eqGap) - eqGap)) / 2;
+      for (let i = 0; i < 16; i++) {
+        const v = gg.specBands[i] || 0, bh = 6 + v * 116, bx = eqStart + i * (eqW + eqGap);
+        ctx.fillStyle = v > 0.52 ? `rgba(255,56,138,${0.30 + v * 0.36})` : `rgba(71,224,255,${0.22 + v * 0.30})`;
+        ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, bh);
+        ctx.fillStyle = `rgba(255,219,250,${0.42 + v * 0.55})`; ctx.fillRect(bx, GG_FLOOR_Y - bh, eqW, 3);
+      }
+      drawGGParallax("gg_bg_mid", -camShift * 0.24 - gg.t * 4.2, GG_FLOOR_Y + 2, 0.68, 0.78);
+      drawGGParallax("gg_bg_near", -camShift * 0.38 - gg.t * 6.5, GG_FLOOR_Y + 2, 0.56, 0.86);
+      const pillars = [[24, 52, 26, 222], [190, 92, 22, 182], [362, 74, 24, 200], [574, 74, 24, 200], [748, 86, 22, 188], [908, 48, 28, 226]];
+      for (const [px0, py0, pw, ph] of pillars) {
+        ctx.fillStyle = "rgba(20,15,36,0.72)"; ctx.fillRect(px0, py0, pw, ph);
+        ctx.fillStyle = `rgba(82,46,112,${0.55 + gg.musicMid * 0.30})`; ctx.fillRect(px0 + 2, py0, 3, ph);
+        ctx.fillStyle = `rgba(242,64,122,${0.32 + gg.beatPulse * 0.48})`; ctx.fillRect(px0 + pw - 4, py0, 2, ph);
+        let ri = 0;
+        for (let ry = py0 + 22; ry < GG_FLOOR_Y - 18; ry += 28) {
+          const bv = gg.specBands[ri % 16] || 0.3;
+          ctx.fillStyle = `rgba(255,${Math.round(82 + bv * 105)},148,${0.28 + bv * 0.70})`;
+          ctx.fillRect(px0 + 8, ry, 10, 2.5);
+          ri++;
+        }
+      }
+      for (const bl of gg.bolts) {
+        ctx.strokeStyle = bl.col; ctx.globalAlpha = bl.life / bl.max; ctx.lineWidth = 2.2;
+        ctx.beginPath(); bl.pts.forEach(([bx, by], idx) => idx === 0 ? ctx.moveTo(bx, by) : ctx.lineTo(bx, by)); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      for (const em of gg.embers) {
+        const es = em.s * (1 + gg.beatPulse * 0.48);
+        ctx.globalAlpha = Math.min(1, em.a + gg.beatPulse * 0.32); ctx.fillStyle = em.col;
+        ctx.fillRect(em.x, em.y, es, es);
+      }
+      ctx.globalAlpha = 1;
+      const fTopImg = imgs["gg_tile_floor_top"];
+      if (fTopImg && fTopImg.width) { for (let fx = -200; fx < GG_ARENA_W + 200; fx += 50) ctx.drawImage(fTopImg, fx, GG_FLOOR_Y, 50, 50); }
+      else { ctx.fillStyle = "#170f26"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200); }
+      ctx.fillStyle = "#0f0a1a"; ctx.fillRect(-320, GG_FLOOR_Y + 50, GG_ARENA_W + 640, 200);
+      ctx.strokeStyle = `rgba(242,56,133,${0.14 + gg.musicBass * 0.28})`; ctx.lineWidth = 1 + gg.beatPulse * 0.6;
+      for (let gx = -160; gx < GG_ARENA_W + 200; gx += 48) {
+        ctx.beginPath(); ctx.moveTo(cxR + (gx - cxR) * 0.65, GG_FLOOR_Y); ctx.lineTo(gx, CAM_H); ctx.stroke();
+      }
+      ctx.fillStyle = `rgba(255,${Math.round(71 + gg.beatPulse * 89)},${Math.round(138 + gg.beatPulse * 50)},0.82)`; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 2.5);
+      ctx.fillStyle = `rgba(115,235,255,${0.42 + gg.musicBass * 0.38})`; ctx.fillRect(-320, GG_FLOOR_Y + 2.5, GG_ARENA_W + 640, 1.5);
     }
-    ctx.strokeStyle = `rgba(242,56,133,${0.14 + gg.musicBass * 0.28})`; ctx.lineWidth = 1 + gg.beatPulse * 0.6;
-    for (let gx = -120; gx < CAM_W + 160; gx += 48) {
-      ctx.beginPath(); ctx.moveTo(288 + (gx - 288) * 0.65, GG_FLOOR_Y); ctx.lineTo(gx, CAM_H); ctx.stroke();
-    }
-    ctx.fillStyle = `rgba(255,${Math.round(71 + gg.beatPulse * 89)},${Math.round(138 + gg.beatPulse * 50)},0.82)`; ctx.fillRect(0, GG_FLOOR_Y, CAM_W, 2.5);
-    ctx.fillStyle = `rgba(115,235,255,${0.42 + gg.musicBass * 0.38})`; ctx.fillRect(0, GG_FLOOR_Y + 2.5, CAM_W, 1.5);
 
-    // 4 Tactical Gunsaw tiled platforms
+    // 8 Tactical Gunsaw tiled platforms (classic Rift only — xmas/exe/backrooms draw themed ones above!)
+    if (arena === "rift") {
     const pTopImg = imgs["gg_tile_plat_top"], railImg = imgs["gg_tile_rail"];
     for (const pl of GG_PLATS) {
       ctx.fillStyle = "rgba(10,7,23,0.68)"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
@@ -9112,6 +9439,7 @@
         }
       }
       ctx.fillStyle = "rgba(255,77,148,0.68)"; ctx.fillRect(pl.x + 2, pl.y + pl.h - 1.5, pl.w - 4, 1.5);
+    }
     }
 
     // Persistent yellow overkill surface stains on floor & platforms
@@ -9306,6 +9634,7 @@
     let hBase;
     if (gg.hp <= 0) hBase = "ko";
     else if (gg.kickT > 0) hBase = "dropkick_0";
+    else if (gg.kickCharging) hBase = "crouch";
     else if (!gg.onGround) {
       if (gg.jumpsLeft === 0) hBase = `double_jump_${Math.floor(gg.t * 16) % 4}`;
       else hBase = gg.vy < 0 ? "jump_0" : "fall_0";
@@ -9322,7 +9651,7 @@
       else hKey = imgs["gg_hero_ls_aura_1"] ? (Math.floor(gg.lastStandT * 8) % 2 === 0 ? "ls_aura_1" : "ls_idle_1") : "victory_0";
       const lp = Math.min(1, gg.lastStandT / 0.72);
       const outA = Math.max(0, Math.min(1, (2.45 - gg.lastStandT) / 0.85));
-      ctx.fillStyle = `rgba(16,8,0,${0.42 * outA})`; ctx.fillRect(0, 0, CAM_W, CAM_H);
+      ctx.fillStyle = `rgba(16,8,0,${0.42 * outA})`; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
       const bw = (18 + lp * 44) * (0.85 + 0.15 * Math.sin(gg.lastStandT * 16));
       ctx.fillStyle = `rgba(255,224,87,${0.36 * outA})`; ctx.fillRect(gg.px - bw / 2, 0, bw, gg.py + 24);
       ctx.fillStyle = `rgba(255,250,209,${0.52 * outA})`; ctx.fillRect(gg.px - bw * 0.24, 0, bw * 0.48, gg.py + 24);
@@ -9341,7 +9670,22 @@
       ctx.strokeStyle = "rgba(255,245,158,0.78)"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(gg.px, gg.py, 18, 0, Math.PI * 2); ctx.stroke();
     }
     if (gg.dashT > 0) { ctx.fillStyle = "rgba(115,245,255,0.38)"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 18, 0, Math.PI * 2); ctx.fill(); }
-    if (gg.kickT > 0) { ctx.fillStyle = "rgba(255,97,118,0.34)"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 16, 0, Math.PI * 2); ctx.fill(); }
+    if (gg.kickT > 0) {
+      const kd = gg.kickDmg || 2;
+      ctx.fillStyle = kd === 4 ? "rgba(255,235,61,0.48)" : "rgba(255,97,118,0.34)";
+      ctx.beginPath(); ctx.arc(gg.px, gg.py, 16 + (kd - 2) * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,245,148,0.72)"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(gg.px, gg.py, 17 + (kd - 2) * 2.5, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (gg.kickCharging) {
+      const ch = gg.kickCharge || 0;
+      const cc = ch >= 0.62 ? "#fff047" : ch >= 0.30 ? "#ff9e3d" : "#ff6b80";
+      ctx.fillStyle = cc + "38"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 12 + ch * 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.85)"; ctx.fillRect(gg.px - 16, gg.py - 27, 32, 4.5);
+      ctx.fillStyle = cc; ctx.fillRect(gg.px - 15, gg.py - 26, 30 * ch, 2.5);
+      ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.fillRect(gg.px - 6, gg.py - 27, 1, 4.5); ctx.fillRect(gg.px + 3.6, gg.py - 27, 1, 4.5);
+      if (ch >= 0.62) { ctx.fillStyle = "#fff561"; ctx.font = "bold 7px monospace"; ctx.textAlign = "center"; ctx.fillText("MAX 4!", gg.px, gg.py - 30); }
+    }
     const hAlpha = gg.invuln > 0 && gg.phase === "fight" && Math.floor(gg.t * 20) % 2 === 0 ? 0.42 : 1.0;
     drawGGSpr(ggHeroImg(hKey), gg.px, gg.py, gg.facing < 0, 1.0, hAlpha);
 
@@ -9357,7 +9701,7 @@
     for (const sb of gg.speechBubbles) {
       const sba = Math.max(0, Math.min(1, sb.life / Math.max(0.3, sb.max)));
       const bw = Math.min(156, Math.max(48, sb.txt.length * 4.7 + 12)), bh = 15;
-      const bx = Math.min(CAM_W - bw - 6, Math.max(6, sb.x - bw / 2));
+      const bx = Math.min(GG_ARENA_W - bw - 6, Math.max(6, sb.x - bw / 2));
       const by = Math.min(GG_FLOOR_Y - 38, Math.max(26, sb.y - bh));
       ctx.globalAlpha = sba;
       ctx.fillStyle = "rgba(15,10,30,0.92)"; ctx.fillRect(bx, by, bw, bh);
@@ -9367,16 +9711,20 @@
     }
     ctx.globalAlpha = 1;
 
-    if (gg.frostT > 0) { ctx.strokeStyle = "rgba(140,240,255,0.28)"; ctx.lineWidth = 8; ctx.strokeRect(4, 4, CAM_W - 8, CAM_H - 8); }
-    if (gg.webT > 0) {
-      ctx.strokeStyle = "rgba(242,247,255,0.24)"; ctx.lineWidth = 1.5;
-      for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(0, i * 54); ctx.lineTo(CAM_W, CAM_H - i * 40); ctx.stroke(); }
+    if (arena === "backrooms" && (gg.backroomsDim || 0) > 0.01) {
+      ctx.fillStyle = `rgba(20,15,5,${Math.min(0.62, gg.backroomsDim)})`;
+      ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
     }
 
     ctx.restore(); // pop camera zoom before HUD / vignette!
 
     if (gg.phase === "fight") {
       ctx.filter = "none";
+      if (gg.frostT > 0) { ctx.strokeStyle = "rgba(140,240,255,0.28)"; ctx.lineWidth = 8; ctx.strokeRect(4, 4, CAM_W - 8, CAM_H - 8); }
+      if (gg.webT > 0) {
+        ctx.strokeStyle = "rgba(242,247,255,0.24)"; ctx.lineWidth = 1.5;
+        for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(0, i * 54); ctx.lineTo(CAM_W, CAM_H - i * 40); ctx.stroke(); }
+      }
       if (gg.waveDelayT > 0) {
         ctx.fillStyle = "rgba(255,235,122,0.95)"; ctx.font = "bold 11px monospace"; ctx.textAlign = "center";
         ctx.fillText(`ВОЛНА ${gg.pendingWave} ЧЕРЕЗ ${gg.waveDelayT.toFixed(1)}с`, CAM_W / 2, 62);
@@ -9400,11 +9748,12 @@
       drawMegaManBar(14, 72, gg.hpDisp, GG_MAX_HP, "#fff052", "#ff6b24", "HP");
       drawMegaManBar(32, 72, gg.energy, 100, "#66f5ff", "#337aff", "EN");
       const wLbl = gg.endless && gg.waveNum > GG_TOTAL_WAVES ? `БЕСКОНЕЧНО • ВОЛНА ${gg.waveNum}` : `ВОЛНА ${gg.waveNum} / ${GG_TOTAL_WAVES}`;
-      ctx.fillStyle = "#ffe073"; ctx.font = "bold 10px monospace"; ctx.textAlign = "center";
-      ctx.fillText(`РАЗЛОМ ГАНСО  •  ${wLbl}  •  ОЧКИ: ${gg.score}`, (CAM_W - 124) / 2, 18);
+      ctx.fillStyle = "#ffe073"; ctx.font = "bold 10px monospace"; ctx.textAlign = "left";
+      ctx.fillText(`РАЗЛОМ • ${wLbl} • ${gg.score}`, 10, 18);
+      ctx.textAlign = "center";
       if (gg.combo >= 2) { ctx.fillStyle = "#ff6bb8"; ctx.font = "bold 12px monospace"; ctx.fillText(`КОМБО ×${gg.combo}`, CAM_W - 76, 44); }
-      ctx.fillStyle = "rgba(214,230,255,0.88)"; ctx.font = "bold 7px monospace";
-      ctx.fillText("A/D: Бег • SPACE: Прыжок • ↓+SPACE / C: Дропкик • SHIFT: Рывок/PARRY • Q: OVERDRIVE • G: Глорикиллы • B: Бескон.", CAM_W / 2, 315);
+      ctx.fillStyle = "rgba(214,230,255,0.88)"; ctx.font = "bold 6px monospace";
+      ctx.fillText("A/D: Бег • SPACE: Прыжок • Удерж. C/X/↓+SPACE: Дропкик (до 4) • SHIFT: PARRY • Q: OVERDRIVE • N: Арена • B: Бескон.", CAM_W / 2, 315);
       if (gg.waveBannerT > 0) {
         const a = Math.min(1, gg.waveBannerT);
         ctx.fillStyle = `rgba(0,0,0,${0.76 * a})`; ctx.fillRect(0, 126, CAM_W, 40);
