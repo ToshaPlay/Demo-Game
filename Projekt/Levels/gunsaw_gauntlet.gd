@@ -1424,7 +1424,6 @@ func _update_hero(dt: float) -> void:
 				vy = 0.0
 				on_ground = true
 				jumps_left = 2
-				kick_t = 0.0
 				break
 
 	if py + 15.0 >= FLOOR_Y:
@@ -1432,7 +1431,6 @@ func _update_hero(dt: float) -> void:
 		vy = 0.0
 		on_ground = true
 		jumps_left = 2
-		kick_t = 0.0
 
 	if on_ground and not prev_on_ground:
 		_spawn_particles(Vector2(px, py + 14.0), 6, Color(0.88, 0.62, 0.85), 25.0, 85.0, 180.0, 0.25, 2.0)
@@ -2232,6 +2230,11 @@ func _trigger_glory_kill(sid: String, from_menu: bool = false) -> void:
 	gk_sfx_stage = 0
 	phase = "glory_kill"
 	gk_t = 0.0
+	kick_charging = false
+	kick_charge = 0.0
+	kick_t = 0.0
+	cam_zoom = 1.0
+	cam_focus = Vector2(W * 0.5, H * 0.5)
 	shake = 10.0
 	flash_a = 0.72
 	flash_col = GLORY_KILLS[gk_species]["col"]
@@ -2296,9 +2299,9 @@ func _draw() -> void:
 	_draw_rift_arena()
 
 	if phase == "glory_kill":
-		_draw_glory_kill(font)
 		_cur_off = _view_off
 		draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
+		_draw_glory_kill(font)
 		if flash_a > 0.01:
 			draw_rect(Rect2(0, 0, W, H), Color(flash_col.r, flash_col.g, flash_col.b, flash_a))
 		return

@@ -7986,6 +7986,8 @@
     gg.gkSfxStage = 0;
     gg.phase = "glory_kill";
     gg.gkT = 0;
+    gg.kickCharging = false; gg.kickCharge = 0; gg.kickT = 0;
+    gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2;
     gg.shake = 10;
     gg.flashA = 0.72;
     gg.flashCol = GG_GLORY_KILLS[gg.gkSpecies].col;
@@ -8559,11 +8561,11 @@
     if (gg.vy >= 0 && !dropHeld) {
       for (const pl of GG_PLATS) {
         if (prevY + 15 <= pl.y + 8 && gg.py + 15 >= pl.y && gg.px >= pl.x - 6 && gg.px <= pl.x + pl.w + 6) {
-          gg.py = pl.y - 15; gg.vy = 0; gg.onGround = true; gg.jumpsLeft = 2; gg.kickT = 0; break;
+          gg.py = pl.y - 15; gg.vy = 0; gg.onGround = true; gg.jumpsLeft = 2; break;
         }
       }
     }
-    if (gg.py >= GG_FLOOR_Y - 15) { gg.py = GG_FLOOR_Y - 15; gg.vy = 0; gg.onGround = true; gg.jumpsLeft = 2; gg.kickT = 0; }
+    if (gg.py >= GG_FLOOR_Y - 15) { gg.py = GG_FLOOR_Y - 15; gg.vy = 0; gg.onGround = true; gg.jumpsLeft = 2; }
     if (gg.onGround && !gg.prevOnGround) ggSpawnParticles(gg.px, gg.py + 14, 6, "#e09ed9", 25, 85, 180, 0.25, 2);
 
     let alive = 0;
@@ -9469,10 +9471,10 @@
     ctx.globalAlpha = 1;
 
     if (gg.phase === "glory_kill") {
+      ctx.restore(); // unzoom to pure screen center (0..CAM_W, 0..CAM_H)!
       ctx.filter = "none";
       renderGGGloryKill();
       if (gg.flashA > 0.01) { ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1; }
-      ctx.restore();
       ctx.restore();
       return;
     }
