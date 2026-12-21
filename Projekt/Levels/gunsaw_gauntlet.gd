@@ -2683,7 +2683,7 @@ func _draw_xmas_arena() -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(gtx - tw0, ty), Vector2(gtx + tw0, ty), Vector2(gtx, ty - 56.0)]), Color(0.09, 0.38, 0.22))
 		for bi in range(5):
 			var bx0: float = gtx - tw0 * 0.66 + float(bi) * (tw0 * 0.33)
-			var bcol := [Color(1.0, 0.24, 0.28), Color(1.0, 0.86, 0.24), Color(0.32, 0.92, 1.0), Color(0.98, 0.52, 0.88)][(bi + tier + int(t * 3.0)) % 4]
+			var bcol: Color = [Color(1.0, 0.24, 0.28), Color(1.0, 0.86, 0.24), Color(0.32, 0.92, 1.0), Color(0.98, 0.52, 0.88)][(bi + tier + int(t * 3.0)) % 4]
 			draw_circle(Vector2(bx0, ty - 6.0 + sin(float(bi)) * 4.0), 2.8 + beat_pulse * 1.1, bcol)
 	var st_y := FLOOR_Y - 196.0
 	draw_circle(Vector2(gtx, st_y), 14.0 + beat_pulse * 6.0, Color(1.0, 0.88, 0.28, 0.36))
@@ -2710,7 +2710,7 @@ func _draw_xmas_arena() -> void:
 			var u := float(step) / 8.0
 			var cur := Vector2(float(gi) + u * 160.0, 46.0 + sin(u * PI) * 26.0)
 			draw_line(p_prev, cur, Color(0.14, 0.22, 0.18), 1.6)
-			var lc := [Color(1.0, 0.30, 0.28), Color(1.0, 0.88, 0.30), Color(0.32, 0.96, 0.65), Color(0.38, 0.82, 1.0)][(step + gi / 160 + int(t * 2.0)) % 4]
+			var lc: Color = [Color(1.0, 0.30, 0.28), Color(1.0, 0.88, 0.30), Color(0.32, 0.96, 0.65), Color(0.38, 0.82, 1.0)][(step + gi / 160 + int(t * 2.0)) % 4]
 			draw_circle(cur, 3.2, Color(lc.r, lc.g, lc.b, 0.28))
 			draw_circle(cur, 1.8, lc)
 			p_prev = cur
