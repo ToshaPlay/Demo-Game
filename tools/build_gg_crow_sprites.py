@@ -205,7 +205,7 @@ def draw_scarf(c: C, p, nx, ny, dy_tail=0.0, whip=0.0):
     c.line(nx - 1.5, ny + 1.2, nx + 2.8, ny + 1.2, p["scarf_md"])
 
 
-def draw_head(c: C, p, hx, hy, expr="idle", tilt=0.0):
+def draw_head(c: C, p, hx, hy, expr="idle", tilt=0.0, facing_left=False):
     # Bold swept-back feathered crest plumes + cheek tufts (exact bird silhouette!)
     c.tri(hx - 0.5, hy - 2.0, hx - 7.5, hy - 6.8 + tilt, hx - 3.6, hy + 0.5, p["fe_md"])
     c.tri(hx - 0.5, hy - 2.2, hx - 7.2, hy - 6.5 + tilt, hx - 2.2, hy - 1.2, p["fe_hi"])
@@ -216,13 +216,14 @@ def draw_head(c: C, p, hx, hy, expr="idle", tilt=0.0):
         c.px(hx - 2.8, hy - 8.2 + tilt, EXE_RIM)
     # Main slate-teal bird head
     c.ellipse(hx, hy, 4.9, 4.6, p["fe_md"], p["fe_hi"], p["fe_sh"])
-    # Curved sharp golden beak pointing forward-right!
+    # Curved sharp golden beak pointing forward!
     c.tri(hx + 2.8, hy + 0.2, hx + 8.6, hy + 1.6 + tilt * 0.4, hx + 2.6, hy + 3.0, p["beak_md"])
     c.line(hx + 3.2, hy + 0.4, hx + 8.0, hy + 1.4 + tilt * 0.4, p["beak_hi"])
     c.px(hx + 8.2, hy + 2.2 + tilt * 0.4, p["beak_sh"])
-    # Smirk crease
     c.line(hx + 3.4, hy + 1.8, hx + 6.4, hy + 1.9 + tilt * 0.4, p["out"])
-    # Iconic asymmetric / Low-HP dual-red / EXE weeping eyes!
+    # Anatomically exact asymmetric eyes (matches reference 0cf22551!):
+    #   Character RIGHT eye (seen when facing RIGHT) = WHITE sclera + bright CYAN iris!
+    #   Character LEFT eye  (seen when facing LEFT)  = BLACK socket + glowing RED pupil!
     ex, ey = hx + 2.3, hy - 1.2
     em = p["eye_mode"]
     if expr == "blink":
@@ -233,16 +234,28 @@ def draw_head(c: C, p, hx, hy, expr="idle", tilt=0.0):
         c.px(ex, ey, RED_GLOW)
     elif expr == "wince":
         c.ellipse(ex, ey, 2.1, 1.8, SOCK)
-        c.line(ex - 1.2, ey - 0.8, ex + 1.0, ey, RED_GLOW)
-        c.line(ex - 1.2, ey + 0.8, ex + 1.0, ey, RED_GLOW)
+        c.line(ex - 1.2, ey - 0.8, ex + 1.0, ey, RED_GLOW if facing_left or em != "asym" else CYAN_IRIS)
+        c.line(ex - 1.2, ey + 0.8, ex + 1.0, ey, RED_GLOW if facing_left or em != "asym" else CYAN_IRIS)
     elif em == "asym":
-        # Facing right: front visible eye is black socket + glowing RED dot (signature look!)
-        c.ellipse(ex, ey, 2.0, 2.0, SOCK)
-        c.px(ex + 0.6, ey - 0.1, RED_GLOW)
-        c.px(ex + 0.1, ey - 0.6, RED_CORE)
-        # Tiny peek of white sclera/cyan glint at brow edge suggesting asymmetric left eye!
-        c.px(ex - 2.4, ey - 0.4, EYE_WHT)
-        c.px(ex - 2.4, ey + 0.4, CYAN_IRIS)
+        if not facing_left:
+            # Facing RIGHT -> RIGHT eye in foreground: WHITE sclera + bright CYAN iris!
+            c.ellipse(ex, ey, 2.2, 2.2, EYE_WHT)
+            c.px(round(ex) + 1, round(ey), CYAN_IRIS)
+            c.px(round(ex) + 1, round(ey) + 1, CYAN_IRIS)
+            c.px(round(ex), round(ey), (255, 255, 255, 255))
+            # Subtle brow & peek of far black/red socket!
+            c.line(ex - 1.5, ey - 2.0, ex + 1.8, ey - 1.4, p["out"])
+            c.px(round(ex) - 3, round(ey), SOCK)
+            c.px(round(ex) - 3, round(ey) + 1, RED_GLOW)
+        else:
+            # Facing LEFT -> LEFT eye in foreground: PITCH-BLACK socket + glowing RED pupil!
+            c.ellipse(ex, ey, 2.2, 2.2, SOCK)
+            c.px(round(ex) + 1, round(ey), RED_GLOW)
+            c.px(round(ex) + 1, round(ey) + 1, RED_GLOW)
+            c.px(round(ex), round(ey) - 1, RED_CORE)
+            # Tiny far brow glint of white/cyan right eye!
+            c.px(round(ex) - 3, round(ey), EYE_WHT)
+            c.px(round(ex) - 3, round(ey) + 1, CYAN_IRIS)
     elif em == "both_red":
         # Low HP (< 10): BOTH eyes black sockets + glowing red pupils!
         c.ellipse(ex - 2.2, ey, 1.5, 1.8, SOCK)
@@ -270,12 +283,14 @@ def draw_torso_belt(c: C, p, tx, ty):
     c.px(tx + 1.6, ty + 3.6, p["glove_sh"])
 
 
-def build_pose(pose: str, state: str):
+def build_pose(pose: str, state: str, facing_left: bool = False):
     p = PAL[state]
     c = C()
     expr = "idle"
     sp = p["spark"]
     sp2 = p["spark2"]
+    def dh(hx, hy, ex="idle", ti=0.0):
+        draw_head(c, p, hx, hy, expr=ex, tilt=ti, facing_left=facing_left)
 
     if pose.startswith("idle_"):
         idx = int(pose[-1])
@@ -292,7 +307,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.5, ty - 1.4, tx - 5.2, ty + 2.6, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 3.8, dy_tail=sdy, whip=0.5 if idx == 2 else 0.0)
-        draw_head(c, p, tx + 0.4, ty - 7.8, expr=expr)
+        dh(tx + 0.4, ty - 7.8, ex=expr)
         c.capsule(tx + 2.2, ty - 1.2, tx + 5.2, ty + 2.2, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose.startswith("run_"):
@@ -308,7 +323,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 1.2, tx - 7.5, ty + 0.6, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx - 0.5, ty - 3.8, dy_tail=sdy - 1.0, whip=2.5)
-        draw_head(c, p, tx + 1.4, ty - 7.6, expr=expr, tilt=1.0)
+        dh(tx + 1.4, ty - 7.6, ex=expr, ti=1.0)
         c.capsule(tx + 2.0, ty - 1.0, tx + 6.8, ty + 0.2, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose in ("jump_0", "fall_0"):
@@ -321,7 +336,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 1.5, tx - 7.2, ty - 4.0 if falling else ty + 1.0, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 3.8, dy_tail=-2.2 if falling else 2.0, whip=2.0)
-        draw_head(c, p, tx + 0.6, ty - 7.8, expr=expr, tilt=-1.0 if not falling else 1.0)
+        dh(tx + 0.6, ty - 7.8, ex=expr, ti=-1.0 if not falling else 1.0)
         c.capsule(tx + 2.0, ty - 1.2, tx + 6.8, ty - 4.8 if not falling else ty - 1.5, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose == "crouch":
@@ -333,19 +348,60 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 0.8, tx - 6.0, ty + 1.6, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 3.5, dy_tail=1.0, whip=1.2)
-        draw_head(c, p, tx + 1.0, ty - 7.0, expr=expr, tilt=1.0)
+        dh(tx + 1.0, ty - 7.0, ex=expr, ti=1.0)
         c.capsule(tx + 2.0, ty - 0.5, tx + 5.8, ty + 2.0, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose.startswith("double_jump_"):
+        # Special aerial CROW WING-FLAP vault! (Huge sweeping feathered / demonic EXE wings!)
         idx = int(pose[-1])
-        ang = idx * (math.pi * 0.5)
-        cx, cy = 16.0, 18.0
-        # Spinning crow wing-tuck somersault ring!
-        c.ellipse(cx, cy, 7.6, 7.6, p["fe_md"], p["fe_hi"], p["fe_sh"])
-        c.ellipse(cx + math.cos(ang) * 3.0, cy + math.sin(ang) * 3.0, 3.6, 3.6, p["scarf_md"], p["scarf_hi"], p["scarf_sh"])
-        c.ellipse(cx - math.cos(ang) * 4.2, cy - math.sin(ang) * 4.2, 2.5, 2.5, p["beak_hi"])
-        c.px(cx + math.cos(ang + 1.2) * 8.5, cy + math.sin(ang + 1.2) * 8.5, sp)
-        c.px(cx - math.cos(ang + 1.2) * 8.5, cy - math.sin(ang + 1.2) * 8.5, sp2)
+        is_exe = p["eye_mode"] in ("exe", "exe_rage")
+        wing_hi = EXE_RIM if is_exe else p["fe_hi"]
+        wing_md = (72, 10, 24, 255) if is_exe else p["fe_md"]
+        wing_sh = (24, 4, 12, 255) if is_exe else p["fe_sh"]
+        tx, ty = 15.2, (19.0, 17.6, 16.5, 17.2)[idx]
+        if idx == 0:
+            # Frame 0: Huge lush feathered wings raised high overhead preparing downstroke!
+            c.tri(tx - 1.5, ty - 1.0, 1.5, 5.5, 11.2, 16.5, wing_md)
+            c.tri(tx - 1.5, ty - 1.0, 2.2, 6.2, 8.2, 13.0, wing_hi)
+            c.tri(tx + 1.5, ty - 1.0, 29.8, 5.2, 20.5, 16.8, wing_md)
+            c.tri(tx + 1.5, ty - 1.0, 29.0, 5.8, 23.2, 12.8, wing_hi)
+            c.capsule(12.5, 22.5, 9.8, 28.5, 1.8, p["pants_sh"]); draw_boot(c, p, 9.0, 29.5, tilt=0.8)
+            c.capsule(17.2, 22.5, 20.4, 26.8, 1.85, p["pants_md"], p["pants_hi"], p["pants_sh"]); draw_boot(c, p, 21.4, 27.6, tilt=-0.4)
+        elif idx == 1:
+            # Frame 1: FULL MASSIVE WINGSPAN snap across frame + wind-gust ring!
+            c.tri(tx - 2.0, ty - 1.0, 1.0, 13.5, 6.5, 24.0, wing_md)
+            c.tri(tx - 2.0, ty - 1.5, 1.5, 13.5, 5.0, 19.0, wing_hi)
+            c.tri(tx - 4.0, ty + 0.5, 4.5, 24.2, 9.8, 21.0, wing_sh)
+            c.tri(tx + 2.0, ty - 1.0, 30.5, 13.0, 25.5, 23.8, wing_md)
+            c.tri(tx + 2.0, ty - 1.5, 30.0, 13.2, 26.5, 18.8, wing_hi)
+            c.tri(tx + 4.0, ty + 0.5, 27.2, 24.0, 22.0, 21.0, wing_sh)
+            c.capsule(12.8, 21.0, 9.5, 26.5, 1.8, p["pants_sh"]); draw_boot(c, p, 8.6, 27.6, tilt=1.0)
+            c.capsule(17.2, 21.0, 21.0, 24.2, 1.85, p["pants_md"], p["pants_hi"], p["pants_sh"]); draw_boot(c, p, 22.0, 25.0, tilt=-0.8)
+            for gx in (5, 9, 16, 23, 27):
+                c.px(gx, 29, sp if gx in (9, 23) else sp2)
+                c.px(gx, 31, (255, 255, 255, 255) if gx == 16 else sp)
+        elif idx == 2:
+            # Frame 2: Deep downward wing-flap thrusting Crow upward + falling feathers!
+            c.tri(tx - 2.0, ty - 1.5, 4.0, 26.0, 11.2, 22.8, wing_md)
+            c.tri(tx - 2.0, ty - 1.5, 4.8, 22.5, 9.8, 19.5, wing_hi)
+            c.tri(tx + 2.0, ty - 1.5, 27.8, 25.5, 20.8, 22.5, wing_md)
+            c.tri(tx + 2.0, ty - 1.5, 27.0, 22.0, 22.0, 19.2, wing_hi)
+            c.capsule(13.0, 20.5, 11.2, 26.2, 1.8, p["pants_sh"]); draw_boot(c, p, 10.6, 27.5, tilt=1.2)
+            c.capsule(17.0, 20.5, 19.5, 24.0, 1.85, p["pants_md"], p["pants_hi"], p["pants_sh"]); draw_boot(c, p, 20.5, 25.0, tilt=-0.6)
+            for fx, fy in ((3, 28), (28, 27), (14, 30), (19, 31)):
+                c.px(fx, fy, wing_hi); c.px(fx + 1, fy + 1, sp)
+        else:
+            # Frame 3: Sleek swept-back soaring glide vault + feather trail!
+            c.tri(tx - 1.8, ty - 1.8, 2.2, 16.5, 9.5, 19.5, wing_md)
+            c.tri(tx - 1.8, ty - 2.0, 3.0, 15.8, 8.2, 17.5, wing_hi)
+            c.tri(tx - 0.5, ty - 2.5, 22.5, 11.0, 26.5, 14.5, wing_sh)
+            c.capsule(12.2, 20.8, 7.8, 25.5, 1.8, p["pants_sh"]); draw_boot(c, p, 6.8, 26.5, tilt=1.0)
+            c.capsule(16.8, 20.8, 21.5, 23.8, 1.85, p["pants_md"], p["pants_hi"], p["pants_sh"]); draw_boot(c, p, 22.8, 24.5, tilt=-0.8)
+            c.px(3, 23, sp); c.px(6, 29, sp2); c.px(25, 10, sp)
+        draw_torso_belt(c, p, tx, ty)
+        draw_scarf(c, p, tx, ty - 3.8, dy_tail=(2.5, 1.5, -1.5, -2.5)[idx], whip=2.8)
+        dh(tx + 0.6, ty - 7.8, ex=expr, ti=(-1.2, -0.5, 0.8, -0.6)[idx])
+        c.capsule(tx + 2.0, ty - 1.2, tx + 6.2, ty - (4.2 if idx in (0, 3) else 1.8), 1.5, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose == "dropkick_0":
         # Sweeping horizontal talon strike ("ТЕНЕВОЙ КЛЕВОК"!)
@@ -357,7 +413,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 1.5, tx - 6.8, ty - 4.0, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 3.6, dy_tail=-1.5, whip=3.0)
-        draw_head(c, p, tx - 0.5, ty - 7.4, expr=expr, tilt=-1.0)
+        dh(tx - 0.5, ty - 7.4, ex=expr, ti=-1.0)
         c.capsule(tx + 2.5, ty - 1.0, 21.0, 15.0, 1.6, p["glove_md"], p["glove_hi"], p["glove_sh"])
         # Slash streak on extended boot!
         for dx in range(23, 31):
@@ -377,7 +433,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 1.8, ty - 1.2, tx - 6.8, ty + 0.2, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx - 0.5, ty - 3.6, dy_tail=sdy - 1.0, whip=2.0)
-        draw_head(c, p, tx + 1.0, ty - 6.8, expr=expr, tilt=1.0)
+        dh(tx + 1.0, ty - 6.8, ex=expr, ti=1.0)
         c.capsule(tx + 1.5, ty - 0.5, tx + 5.2, ty + 1.4, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
         c.px(ffx - 1, ffy + 1, sp2); c.px(bfx - 2, bfy - 2, sp)
 
@@ -393,7 +449,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 1.4, tx - 7.0, ty - 2.6, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx - 0.5, ty - 3.6, dy_tail=-1.5 if not falling else -2.8, whip=2.0)
-        draw_head(c, p, tx + 0.6, ty - 7.0, expr=expr, tilt=-1.0 if falling else 0.0)
+        dh(tx + 0.6, ty - 7.0, ex=expr, ti=-1.0 if falling else 0.0)
         c.capsule(tx + 1.8, ty - 0.8, tx + 5.8, ty - 2.0, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
         c.px(fx + 3, fy - 1, sp2); c.px(fx + 4, fy + 2, sp)
 
@@ -417,7 +473,7 @@ def build_pose(pose: str, state: str):
         tx, ty = 15.0 + sx, 18.4 + bob
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 3.8, dy_tail=-1.5 if stage == 0 else 0.5, whip=2.0 if stage == 0 else 0.5)
-        draw_head(c, p, tx - 0.3, ty - 7.6, expr=expr, tilt=-0.8 if stage == 0 else 0.0)
+        dh(tx - 0.3, ty - 7.6, ex=expr, ti=-0.8 if stage == 0 else 0.0)
         # Raised double leather gauntlet shield guard!
         gy = ty + gdy
         c.capsule(tx - 0.8, gy - 1.4, tx + 3.0, gy - 0.4, 1.5, p["glove_sh"])
@@ -435,7 +491,7 @@ def build_pose(pose: str, state: str):
             c.capsule(tx - 2.0, ty - 2.0, tx - 7.5, ty - 4.8, 1.55, p["glove_sh"])
             draw_torso_belt(c, p, tx, ty)
             draw_scarf(c, p, tx, ty - 4.0, dy_tail=-3.0, whip=2.5)
-            draw_head(c, p, tx - 1.2, ty - 8.2, expr="wince", tilt=-2.0)
+            dh(tx - 1.2, ty - 8.2, ex="wince", ti=-2.0)
             c.capsule(tx + 2.2, ty - 1.5, tx + 8.0, ty - 3.6, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
         else:
             c.capsule(13, 23, 11, 29, 1.85, p["pants_sh"]); draw_boot(c, p, 10, 30)
@@ -444,7 +500,7 @@ def build_pose(pose: str, state: str):
             c.capsule(tx - 2.5, ty - 1.5, tx - 6.8, ty + 2.2, 1.5, p["glove_sh"])
             draw_torso_belt(c, p, tx, ty)
             draw_scarf(c, p, tx, ty - 3.8, dy_tail=2.0, whip=1.0)
-            draw_head(c, p, tx + 0.8, ty - 7.4, expr="wince", tilt=1.0)
+            dh(tx + 0.8, ty - 7.4, ex="wince", ti=1.0)
             c.capsule(tx + 2.5, ty - 1.0, tx + 3.0, ty + 1.5, 1.55, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose in ("parry_0", "parry_1"):
@@ -455,7 +511,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 2.0, tx - 6.8, ty + (0.5 if p0 else -5.5), 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 4.0, dy_tail=-2.0 if p0 else 0.0, whip=2.2)
-        draw_head(c, p, tx + (0.5 if p0 else 0.0), ty - 8.0, expr=expr, tilt=-1.0 if p0 else 0.0)
+        dh(tx + (0.5 if p0 else 0.0), ty - 8.0, ex=expr, ti=-1.0 if p0 else 0.0)
         c.capsule(tx + 2.0, ty - 1.8, tx + (9.0 if p0 else 7.2), ty + (-3.5 if p0 else 1.5), 1.65, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose == "ko":
@@ -465,7 +521,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 1.0, tx - 7.5, ty + 3.0, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 3.6, dy_tail=-3.0, whip=2.0)
-        draw_head(c, p, tx - 1.0, ty - 7.8, expr="ko", tilt=-2.0)
+        dh(tx - 1.0, ty - 7.8, ex="ko", ti=-2.0)
         c.capsule(tx + 2.0, ty - 1.0, tx + 7.5, ty - 3.8, 1.5, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
     elif pose in ("victory_0", "victory_1"):
@@ -476,7 +532,7 @@ def build_pose(pose: str, state: str):
         c.capsule(tx - 2.0, ty - 1.2, tx - 5.5, ty + 2.4, 1.5, p["glove_sh"])
         draw_torso_belt(c, p, tx, ty)
         draw_scarf(c, p, tx, ty - 3.8, dy_tail=-1.5 if v1 else 0.5, whip=2.2)
-        draw_head(c, p, tx + 0.4, ty - 7.8, expr=expr)
+        dh(tx + 0.4, ty - 7.8, ex=expr)
         # Fist raised proudly skyward!
         c.capsule(tx + 2.0, ty - 1.2, tx + 6.5, ty - (9.5 if v1 else 7.2), 1.6, p["glove_md"], p["glove_hi"], p["glove_sh"])
 
@@ -510,7 +566,11 @@ def build_pose(pose: str, state: str):
         for gx, gy in ((5, 12), (26, 19), (7, 25)):
             if c.get(gx, gy) is None:
                 c.px(gx, gy, EXE_RIM)
-    return c.to_grid()
+    grid = c.to_grid()
+    if facing_left:
+        # Mirror geometry horizontally AFTER painting the true anatomical LEFT eye!
+        grid = [row[::-1] for row in grid]
+    return grid
 
 
 def build_aura(frame=0):
@@ -527,7 +587,11 @@ def build_aura(frame=0):
 
 
 def build_crow_face(key: str):
-    """24x24 RGBA HUD mugshot portrait for Crow across ALL 27 states!"""
+    """24x24 RGBA HUD mugshot portrait for Crow across ALL 27 states!
+    Blink frames (idle_1 / low_1 / ls_1) remain calm/static; ALL action icons
+    (hurt, block, parry, kick, heal, ko) feature dynamic head tilts, guards,
+    speed-lines, flying feathers, open battle-cry beaks & energy slashes!
+    """
     if key == "ko":
         state, expr = "low_", "ko"
     elif key == "ls_low":
@@ -548,61 +612,147 @@ def build_crow_face(key: str):
     for y in range(24):
         for x in range(24):
             c.px(x, y, bg_d if y % 2 else bg)
-    # Shoulders, dark tunic & crimson scarf
-    c.ellipse(12.0, 21.8, 9.5, 4.0, p["tunic_md"], p["tunic_hi"], p["tunic_sh"])
-    c.capsule(5.0, 19.2, 19.0, 19.2, 2.0, p["scarf_md"], p["scarf_hi"], p["scarf_sh"])
-    # Bold swept bird crest tufts & head
-    c.tri(6.2, 8.8, 1.8, 2.2, 10.6, 7.6, p["fe_hi"])
-    c.tri(13.4, 7.6, 21.8, 2.2, 17.8, 8.8, p["fe_hi"])
-    c.ellipse(12.0, 11.6, 7.2, 6.6, p["fe_md"], p["fe_hi"], p["fe_sh"])
-    # Sharp front golden beak (center-right)
-    c.tri(10.0, 12.6, 14.5, 12.6, 12.2, 16.4, p["beak_md"])
-    c.line(10.5, 12.8, 13.8, 12.8, p["beak_hi"])
-    c.px(12.2, 16.2, p["beak_sh"])
-    # Eyes matching state & expression!
-    em = p["eye_mode"]
-    if expr == "ko":
-        for ex in (8.8, 15.2):
-            c.line(ex - 1.6, 9.6, ex + 1.6, 12.6, SOCK)
-            c.line(ex + 1.6, 9.6, ex - 1.6, 12.6, SOCK)
-            c.px(ex, 11.1, RED_GLOW)
-    elif expr == "hurt":
-        for ex in (8.8, 15.2):
-            c.ellipse(ex, 10.8, 2.1, 2.0, SOCK)
-            c.line(ex - 1.4, 9.8, ex + 1.2, 10.8, RED_GLOW)
-            c.line(ex - 1.4, 11.8, ex + 1.2, 10.8, RED_GLOW)
-    elif expr in ("heal", "idle_1") and state == "normal":
-        # Happy squint / blink!
-        c.line(7.2, 10.8, 10.4, 10.8, EYE_WHT if expr == "heal" else p["out"])
-        c.line(13.6, 10.8, 16.8, 10.8, RED_GLOW if expr == "heal" else p["out"])
-    elif em == "asym":
-        # Iconic asymmetric face: left white+cyan iris, right black socket+red dot!
-        c.ellipse(8.8, 10.8, 2.1, 2.3, EYE_WHT)
-        c.px(9.2, 10.8, CYAN_IRIS); c.px(9.2, 11.4, CYAN_IRIS)
-        c.ellipse(15.2, 10.8, 2.1, 2.3, SOCK)
-        c.px(15.2, 10.8, RED_GLOW); c.px(15.0, 10.2, RED_CORE)
-    else:
-        # Low HP: BOTH eyes black hollow sockets + glowing scarlet dots; EXE adds weeping blood streaks!
-        for ex in (8.8, 15.2):
-            c.ellipse(ex, 10.8, 2.1, 2.3, SOCK)
-            c.px(ex, 10.8, RED_GLOW)
-            if em == "exe_rage":
-                c.px(ex, 10.0, RED_CORE)
-            if p["tear"] is not None:
-                c.line(ex, 12.6, ex, 16.4, p["tear"])
-    # Expression accents (parry flash, block steel, kick spark, heal emerald +)
-    if expr == "heal":
-        for px, py in ((20, 4), (20, 6), (19, 5), (21, 5)):
-            c.px(px, py, (98, 255, 184, 255))
-        c.px(4, 14, (98, 255, 184, 255)); c.px(19, 14, (98, 255, 184, 255))
-    elif expr == "parry":
-        for dy in range(-5, 6):
-            c.px(21, 10 + dy, (255, 255, 255, 255) if abs(dy) <= 2 else p["spark"])
-    elif expr == "block":
-        c.line(3, 19, 21, 19, p["buckle"])
-        c.rect(19, 12, 21, 19, p["glove_hi"])
+    # Dynamic backdrop speed/impact streaks for action portraits!
+    if expr == "parry":
+        for yy, x0, x1 in ((3, 0, 14), (7, 2, 18), (15, 0, 12), (20, 4, 17)):
+            c.line(x0, yy, x1, yy, p["spark"])
     elif expr == "kick":
-        c.px(20, 5, p["spark2"]); c.px(21, 6, p["spark2"]); c.px(19, 7, p["spark"])
+        for i in range(-1, 4):
+            c.line(0, 18 - i * 4, 10 + i * 2, 6 - i, p["spark2"] if i % 2 else p["spark"])
+    elif expr == "heal":
+        for rx in (4, 8, 12, 16, 20):
+            c.line(rx, 23, rx + (1 if rx % 8 else -1), 11, (38, 108, 92, 255) if state == "normal" else (112, 22, 42, 255))
+    elif expr == "hurt":
+        # Jagged shock burst lines radiating behind head
+        for x0, y0, x1, y1 in ((0, 2, 5, 6), (23, 2, 18, 6), (0, 17, 5, 14), (23, 16, 19, 13)):
+            c.line(x0, y0, x1, y1, (255, 198, 72, 255) if state == "normal" else RED_GLOW)
+    # Dynamic head offset & shoulder posture per action!
+    hx, hy, sy = 12.0, 11.6, 21.8
+    if expr == "hurt":
+        hx, hy, sy = 10.6, 12.0, 22.4
+    elif expr == "block":
+        hx, hy, sy = 11.2, 12.8, 21.0
+    elif expr == "parry":
+        hx, hy, sy = 12.8, 11.2, 21.5
+    elif expr == "kick":
+        hx, hy, sy = 13.0, 10.8, 22.2
+    elif expr == "heal":
+        hx, hy, sy = 12.0, 10.8, 22.2
+    elif expr == "ko":
+        hx, hy, sy = 11.2, 13.8, 23.2
+    # Shoulders, dark tunic & billowing crimson scarf
+    c.ellipse(12.0, sy, 9.5, 4.0, p["tunic_md"], p["tunic_hi"], p["tunic_sh"])
+    if expr == "kick":
+        # Scarf whipping dramatically up-left during dive!
+        c.capsule(1.5, 13.5, 18.5, 18.8, 2.1, p["scarf_md"], p["scarf_hi"], p["scarf_sh"])
+        c.line(1.0, 12.5, 9.0, 16.2, p["scarf_hi"])
+    elif expr == "hurt":
+        c.capsule(3.5, 19.6, 20.5, 18.2, 2.1, p["scarf_md"], p["scarf_hi"], p["scarf_sh"])
+    else:
+        c.capsule(5.0, sy - 2.6, 19.0, sy - 2.6, 2.0, p["scarf_md"], p["scarf_hi"], p["scarf_sh"])
+    # Bold swept bird crest tufts & head (tilted on recoil / lunge / KO!)
+    if expr == "ko":
+        c.tri(5.2, 12.2, 1.0, 9.5, 9.6, 10.2, p["fe_sh"])
+        c.tri(13.2, 9.8, 20.8, 11.8, 16.8, 13.4, p["fe_sh"])
+    elif expr == "hurt":
+        c.tri(4.8, 9.4, 0.5, 4.2, 9.2, 8.2, p["fe_hi"])
+        c.tri(11.8, 7.6, 19.6, 0.8, 16.2, 9.2, p["fe_hi"])
+    elif expr == "kick":
+        c.tri(6.0, 7.6, 0.8, 1.2, 10.8, 6.4, p["fe_hi"])
+        c.tri(13.6, 6.8, 22.6, 3.2, 18.0, 8.4, p["fe_hi"])
+    else:
+        c.tri(hx - 5.8, hy - 2.8, hx - 10.2, hy - 9.4, hx - 1.4, hy - 4.0, p["fe_hi"])
+        c.tri(hx + 1.4, hy - 4.0, hx + 9.8, hy - 9.4, hx + 5.8, hy - 2.8, p["fe_hi"])
+    c.ellipse(hx, hy, 7.2, 6.4 if expr != "ko" else 5.8, p["fe_md"], p["fe_hi"], p["fe_sh"])
+    # Sharp golden beak (open screaming/battle-cry on hurt & kick!)
+    bx, by = hx, hy + 1.0
+    if expr == "hurt":
+        c.tri(bx - 2.4, by - 0.4, bx + 2.4, by - 0.4, bx + 0.2, by + 2.2, p["beak_hi"])
+        c.ellipse(bx, by + 2.8, 2.0, 1.6, (58, 12, 22, 255))
+        c.tri(bx - 2.0, by + 3.2, bx + 2.0, by + 3.2, bx, by + 5.4, p["beak_md"])
+    elif expr == "kick":
+        c.tri(bx - 1.8, by - 0.6, bx + 3.4, by + 0.2, bx + 0.6, by + 2.4, p["beak_hi"])
+        c.ellipse(bx + 0.6, by + 2.4, 1.6, 1.2, (58, 12, 22, 255))
+        c.tri(bx - 1.6, by + 3.2, bx + 2.4, by + 2.8, bx + 0.8, by + 5.0, p["beak_md"])
+    else:
+        c.tri(bx - 2.0, by, bx + 2.5, by, bx + 0.2, by + 3.8, p["beak_md"])
+        c.line(bx - 1.5, by + 0.2, bx + 1.8, by + 0.2, p["beak_hi"])
+        c.px(bx + 0.2, by + 3.6, p["beak_sh"])
+    # Eyes matching state & expression! (BLINK idle_1/low_1/ls_1 kept calm/unchanged!)
+    em = p["eye_mode"]
+    el, er, ey = hx - 3.2, hx + 3.2, hy - 0.8
+    if expr == "ko":
+        for ex in (el, er):
+            c.line(ex - 1.6, ey - 1.2, ex + 1.6, ey + 1.8, SOCK)
+            c.line(ex + 1.6, ey - 1.2, ex - 1.6, ey + 1.8, SOCK)
+            c.px(ex, ey + 0.3, RED_GLOW)
+            c.px(ex, ey + 3.0, (212, 18, 42, 255))
+    elif expr == "hurt":
+        # Wide jolted recoil >< eyes + scattered cyan/teal feathers!
+        for ex in (el, er):
+            c.ellipse(ex, ey, 2.2, 2.1, SOCK)
+            c.line(ex - 1.4, ey - 1.1, ex + 1.2, ey, RED_GLOW)
+            c.line(ex - 1.4, ey + 1.1, ex + 1.2, ey, RED_GLOW)
+        c.px(2, 11, p["fe_hi"]); c.px(3, 12, p["fe_md"])
+        c.px(21, 7, p["fe_hi"]); c.px(20, 8, p["fe_md"])
+    elif expr == "idle_1" and state == "normal":
+        c.line(el - 1.6, ey, el + 1.6, ey, p["out"])
+        c.line(er - 1.6, ey, er + 1.6, ey, p["out"])
+    elif expr == "heal":
+        # Refreshed glowing upward-curved squint + shimmering sparkles!
+        c.line(el - 1.6, ey + 0.4, el, ey - 0.8, EYE_WHT if em == "asym" else RED_GLOW)
+        c.line(el, ey - 0.8, el + 1.6, ey + 0.4, EYE_WHT if em == "asym" else RED_GLOW)
+        c.line(er - 1.6, ey + 0.4, er, ey - 0.8, RED_GLOW)
+        c.line(er, ey - 0.8, er + 1.6, ey + 0.4, RED_GLOW)
+        if p["tear"] is not None:
+            c.line(el, ey + 1.4, el, ey + 4.8, p["tear"]); c.line(er, ey + 1.4, er, ey + 4.8, p["tear"])
+    elif em == "asym":
+        # Viewer LEFT = character RIGHT eye (white + cyan); viewer RIGHT = character LEFT eye (black + red)!
+        c.ellipse(el, ey, 2.1, 2.3, EYE_WHT)
+        c.px(el + 0.4, ey, CYAN_IRIS); c.px(el + 0.4, ey + 0.6, CYAN_IRIS)
+        c.ellipse(er, ey, 2.1, 2.3, SOCK)
+        c.px(er, ey, RED_GLOW); c.px(er - 0.2, ey - 0.6, RED_CORE)
+    else:
+        for ex in (el, er):
+            c.ellipse(ex, ey, 2.1, 2.3, SOCK)
+            c.px(ex, ey, RED_GLOW)
+            if em == "exe_rage":
+                c.px(ex, ey - 0.8, RED_CORE)
+            if p["tear"] is not None:
+                c.line(ex, ey + 1.8, ex, ey + 5.6, p["tear"])
+    # Fierce angled brow glare for kick & parry & block!
+    if expr in ("kick", "parry"):
+        c.line(el - 2.0, ey - 2.6, el + 1.8, ey - 1.2, p["out"])
+        c.line(er + 2.0, ey - 2.6, er - 1.8, ey - 1.2, p["out"])
+    elif expr == "block":
+        c.line(el - 1.8, ey - 2.0, el + 1.6, ey - 1.4, p["out"])
+        c.line(er + 1.8, ey - 2.0, er - 1.6, ey - 1.4, p["out"])
+    # Bold foreground action overlays!
+    if expr == "heal":
+        for px, py in ((20, 4), (20, 6), (19, 5), (21, 5), (4, 8), (4, 10), (3, 9), (5, 9)):
+            c.px(px, py, (98, 255, 184, 255) if state == "normal" else p["spark2"])
+        c.px(19, 15, (180, 255, 224, 255)); c.px(5, 17, (180, 255, 224, 255))
+    elif expr == "parry":
+        # Glowing curved crescent parry slash + blazing eye flare!
+        for dy in range(-6, 7):
+            cx_s = 20 + (1 if abs(dy) <= 3 else 0)
+            c.px(cx_s, 10 + dy, (255, 255, 255, 255) if abs(dy) <= 2 else p["spark"])
+            if abs(dy) <= 4:
+                c.px(cx_s - 1, 10 + dy, p["spark"])
+        c.px(22, 3, p["spark2"]); c.px(22, 17, p["spark2"])
+        # Horizontal red/cyan glint across active eye!
+        c.line(er - 3, ey, er + 3, ey, RED_GLOW)
+    elif expr == "block":
+        # Bold angled leather-gauntlet forearm raised across chin/beak + shield edge sparks!
+        c.capsule(15.5, 22.0, 19.5, 11.5, 2.2, p["glove_md"], p["glove_hi"], p["glove_sh"])
+        c.line(2.5, 19.5, 21.5, 19.5, p["buckle"])
+        c.line(21.5, 10.0, 21.5, 19.5, p["spark"])
+        c.px(22, 13, (255, 255, 255, 255)); c.px(22, 16, p["spark2"])
+    elif expr == "kick":
+        # Golden dive sparks & sharp red wing-slash!
+        c.line(18, 2, 23, 7, p["spark2"])
+        c.line(19, 4, 23, 9, p["spark"])
+        c.px(22, 2, (255, 255, 255, 255))
     if state in ("ls_", "ls_low_"):
         for gx, gy in ((2, 4), (21, 18)):
             c.px(gx, gy, EXE_RIM)
@@ -628,12 +778,16 @@ def main():
     for state in ("normal", "low_", "ls_", "ls_low_"):
         pfx = "" if state == "normal" else state
         for pose in poses:
-            write_png(SPR / f"gg_crow_{pfx}{pose}.png", W, H, build_pose(pose, state))
-            count += 1
-    write_png(SPR / "gg_crow_ls_aura_0.png", W, H, build_aura(0))
-    write_png(SPR / "gg_crow_ls_aura_1.png", W, H, build_aura(1))
-    count += 2
-    print(f"wrote {count} gg_crow_*.png hero sprites (32x34 RGBA)")
+            write_png(SPR / f"gg_crow_{pfx}{pose}.png", W, H, build_pose(pose, state, facing_left=False))
+            write_png(SPR / f"gg_crow_l_{pfx}{pose}.png", W, H, build_pose(pose, state, facing_left=True))
+            count += 2
+    a0, a1 = build_aura(0), build_aura(1)
+    write_png(SPR / "gg_crow_ls_aura_0.png", W, H, a0)
+    write_png(SPR / "gg_crow_ls_aura_1.png", W, H, a1)
+    write_png(SPR / "gg_crow_l_ls_aura_0.png", W, H, [r[::-1] for r in a0])
+    write_png(SPR / "gg_crow_l_ls_aura_1.png", W, H, [r[::-1] for r in a1])
+    count += 4
+    print(f"wrote {count} gg_crow_*.png + gg_crow_l_*.png hero sprites (32x34 RGBA)")
 
     face_keys = [
         "idle_0", "idle_1", "hurt", "block", "parry", "kick", "heal",

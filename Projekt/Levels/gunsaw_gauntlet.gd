@@ -86,20 +86,22 @@ const DIALOGUE_CROW := [
 	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.78, 0.28), "txt": "Стой ровно, Ворон. Двадцать волн... и постарайся не будить то, что спит в твоём глазу."},
 ]
 
-const ENDLESS_BTN_RECT := Rect2(442, 6, 126, 20)
-const ARENA_BTN_RECT := Rect2(314, 6, 122, 20)
-const SKIN_BTN_RECT := Rect2(198, 6, 110, 20)
+const SETUP_SKIN_RECT := Rect2(202, 108, 240, 28)
+const SETUP_ARENA_RECT := Rect2(202, 144, 240, 28)
+const SETUP_ENDLESS_RECT := Rect2(202, 180, 240, 28)
+const SETUP_START_RECT := Rect2(134, 224, 308, 36)
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
 
 var hero_tex := {}
 var crow_tex := {}
+var crow_l_tex := {}
 var gs_tex := {}
 var gk_scene_tex := {}
 var env_tex := {}
 var orange_tex: Texture2D = null
 
-var phase := "cutscene"  # cutscene | fight | glory_kill | gk_menu | win | gameover
+var phase := "setup"  # setup | cutscene | fight | glory_kill | gk_menu | win | gameover | roza_ending
 var t := 0.0
 var hit_stop := 0.0
 var shake := 0.0
@@ -398,6 +400,9 @@ func _load_textures() -> void:
 		var cw_path := "res://Assets/Sprites/gg_crow_%s.png" % hk
 		if ResourceLoader.exists(cw_path):
 			crow_tex[hk] = load(cw_path)
+		var cwl_path := "res://Assets/Sprites/gg_crow_l_%s.png" % hk
+		if ResourceLoader.exists(cwl_path):
+			crow_l_tex[hk] = load(cwl_path)
 
 	for sid in GunsawData.ORDER:
 		var d := {}
@@ -592,6 +597,28 @@ func _max_jumps() -> int:
 	return 3 if hero_skin == "crow" else 2
 
 
+func _draw_hero_spr(k: String, pos: Vector2, flip_h: bool, sc: float, mod: Color) -> void:
+	if hero_skin == "crow" and flip_h and crow_l_tex.has(k):
+		_draw_spr(crow_l_tex[k], pos, false, sc, mod)
+	else:
+		_draw_spr(_active_htex()[k], pos, flip_h, sc, mod)
+
+
+func _draw_hero_spr_rot(k: String, pos: Vector2, flip_h: bool, sc: float, rot: float, mod: Color) -> void:
+	if hero_skin == "crow" and flip_h and crow_l_tex.has(k):
+		_draw_spr_rot(crow_l_tex[k], pos, false, sc, rot, mod)
+	else:
+		_draw_spr_rot(_active_htex()[k], pos, flip_h, sc, rot, mod)
+
+
+func _start_cutscene_from_setup() -> void:
+	phase = "cutscene"
+	dlg_idx = 0
+	dlg_chars = 0.0
+	AudioManager.play_sfx("click", 1.15)
+	queue_redraw()
+
+
 func _toggle_hero_skin() -> void:
 	if not _crow_unlocked():
 		AudioManager.play_sfx("hurt", 0.72)
@@ -633,18 +660,20 @@ func _exit_gauntlet() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var mp: Vector2 = _screen_to_game(event.position)
-		if mp.x >= ENDLESS_BTN_RECT.position.x and mp.x <= ENDLESS_BTN_RECT.end.x and mp.y >= ENDLESS_BTN_RECT.position.y and mp.y <= ENDLESS_BTN_RECT.end.y:
-			if phase != "glory_kill" and phase != "gk_menu":
-				_toggle_endless()
-				return
-		if mp.x >= ARENA_BTN_RECT.position.x and mp.x <= ARENA_BTN_RECT.end.x and mp.y >= ARENA_BTN_RECT.position.y and mp.y <= ARENA_BTN_RECT.end.y:
-			if phase != "glory_kill" and phase != "gk_menu":
-				_cycle_arena()
-				return
-		if mp.x >= SKIN_BTN_RECT.position.x and mp.x <= SKIN_BTN_RECT.end.x and mp.y >= SKIN_BTN_RECT.position.y and mp.y <= SKIN_BTN_RECT.end.y:
-			if phase != "glory_kill" and phase != "gk_menu":
+		if phase == "setup":
+			if SETUP_SKIN_RECT.has_point(mp):
 				_toggle_hero_skin()
 				return
+			if SETUP_ARENA_RECT.has_point(mp):
+				_cycle_arena()
+				return
+			if SETUP_ENDLESS_RECT.has_point(mp):
+				_toggle_endless()
+				return
+			if SETUP_START_RECT.has_point(mp):
+				_start_cutscene_from_setup()
+				return
+			return
 		if phase == "cutscene":
 			_advance_dialogue()
 		elif phase == "win_cutscene":
@@ -669,17 +698,18 @@ func _input(event: InputEvent) -> void:
 	var k: int = event.keycode if event.keycode != 0 else event.physical_keycode
 	var is_esc: bool = (k == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE or event.is_action_pressed("ui_cancel"))
 
-	if k == KEY_N and phase != "glory_kill" and phase != "gk_menu":
-		_cycle_arena()
-		return
-	if k == KEY_H and phase != "glory_kill" and phase != "gk_menu":
-		_toggle_hero_skin()
-		return
-
-	if k == KEY_TAB or k == KEY_B:
-		if phase != "glory_kill" and phase != "gk_menu":
+	if phase == "setup":
+		if is_esc:
+			_exit_gauntlet()
+		elif k == KEY_H:
+			_toggle_hero_skin()
+		elif k == KEY_N:
+			_cycle_arena()
+		elif k == KEY_B or k == KEY_TAB:
 			_toggle_endless()
-			return
+		elif k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
+			_start_cutscene_from_setup()
+		return
 
 	if phase == "glory_kill":
 		if is_esc or k == KEY_SPACE or k == KEY_ENTER:
@@ -806,7 +836,7 @@ func _input(event: InputEvent) -> void:
 			on_ground = false
 			var jcol := Color(0.28, 0.62, 0.72) if (is_crow_j and not last_stand_active) else (Color(0.95, 0.16, 0.26) if is_crow_j else Color(0.75, 0.88, 1.0))
 			_spawn_particles(Vector2(px, py + 12.0), 9 if is_crow_j else 7, jcol, 30.0, 105.0, 180.0, 0.30, 2.1)
-			if jumps_left == 0:
+			if jumps_left < _max_jumps() - 1:
 				_spawn_ring(Vector2(px, py + 12.0), Color(0.95, 0.24, 0.32, 0.78) if is_crow_j else Color(0.45, 0.92, 1.0, 0.72), 26.0, 150.0, 2.2)
 			AudioManager.play_sfx("jump" if jumps_left >= _max_jumps() - 1 else "double_jump", 0.92 if is_crow_j else 1.0)
 
@@ -1285,6 +1315,10 @@ func _process(delta: float) -> void:
 
 	_update_music_fx(dt)
 	_update_vfx(dt)
+
+	if phase == "setup":
+		queue_redraw()
+		return
 
 	if phase == "cutscene":
 		var dlgs := _active_dlg()
@@ -2859,8 +2893,8 @@ func _hero_anim_key() -> String:
 		else:
 			base_k = "crouch"
 	elif not on_ground:
-		if jumps_left == 0:
-			base_k = "double_jump_%d" % (int(t * 16.0) % 4)
+		if jumps_left < _max_jumps() - 1:
+			base_k = "double_jump_%d" % (int(t * (12.0 if hero_skin == "crow" else 16.0)) % 4)
 		else:
 			base_k = "jump_0" if vy < 0.0 else "fall_0"
 	elif absf(vx) > 8.0:
@@ -2917,7 +2951,7 @@ func _draw() -> void:
 		if _active_htex().has(k):
 			var al: float = (af["life"] / af["max"]) * 0.55
 			var c: Color = af["col"]
-			_draw_spr(_active_htex()[k], Vector2(af["x"], af["y"]), af["flip"], 1.0, Color(c.r, c.g, c.b, al))
+			_draw_hero_spr(k, Vector2(af["x"], af["y"]), af["flip"], 1.0, Color(c.r, c.g, c.b, al))
 
 	# Capsules
 	for c in capsules:
@@ -3116,7 +3150,7 @@ func _draw() -> void:
 			draw_arc(Vector2(px + facing * 6.0, py - 2.0), b_rad, -PI * 0.45 if facing >= 0.0 else PI * 0.55, PI * 0.45 if facing >= 0.0 else PI * 1.45, 12, bc_col, 2.8 if block_hit_t > 0.0 else 1.8)
 		var hurt_jx: float = (sin(t * 70.0) * 1.4) if hero_hurt_t > 0.0 else 0.0
 		var hero_mod := Color(1.16, 0.86, 0.88, blink_a) if (hero_hurt_t > 0.0 and int(t * 24.0) % 2 == 0) else Color(1.0, 1.0, 1.0, blink_a)
-		_draw_spr(_active_htex()[h_key], Vector2(px + web_wiggle + hurt_jx, py), facing < 0.0, 1.0, hero_mod)
+		_draw_hero_spr(h_key, Vector2(px + web_wiggle + hurt_jx, py), facing < 0.0, 1.0, hero_mod)
 		# Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
 		if web_t > 0.0 and phase == "fight":
 			var wx: float = px + web_wiggle
@@ -3181,7 +3215,8 @@ func _draw() -> void:
 		_draw_hud(font)
 		if wave_delay_t > 0.0:
 			draw_string(font, Vector2(0, 62), "ВОЛНА %d ЧЕРЕЗ %.1fс" % [pending_wave, wave_delay_t], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.92, 0.48, 0.95))
-		_draw_endless_btn(font)
+	elif phase == "setup":
+		_draw_setup_overlay(font)
 	elif phase == "last_stand":
 		var txt_ls: String = "ПОСЛЕДНИЙ СТЕНД!" if last_stand_t >= 0.72 else "СВЯТОЙ АПЕЛЬСИН..."
 		draw_string(font, Vector2(0, 52), txt_ls, HORIZONTAL_ALIGNMENT_CENTER, W, 16, Color(1.0, 0.90, 0.32))
@@ -3189,16 +3224,12 @@ func _draw() -> void:
 			draw_string(font, Vector2(0, 72), "HP ВОССТАНОВЛЕНО  •  НЕУЯЗВИМОСТЬ 3с", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.98, 0.80))
 	elif phase == "cutscene":
 		_draw_cutscene(font)
-		_draw_endless_btn(font)
 	elif phase == "win":
 		_draw_win(font)
-		_draw_endless_btn(font)
 	elif phase == "gameover":
 		_draw_gameover(font)
-		_draw_endless_btn(font)
 	elif phase == "roza_ending":
 		_draw_roza_ending(font)
-		_draw_endless_btn(font)
 	elif phase == "gk_menu":
 		_draw_gk_menu(font)
 
@@ -3604,25 +3635,62 @@ func _draw_low_hp_fx(font: Font) -> void:
 		draw_string(font, Vector2(8, 254), "КРИТ. HP!", HORIZONTAL_ALIGNMENT_LEFT, 68, 7, Color(1.0, 0.28, 0.34, 0.55 + hb * 0.45))
 
 
-func _draw_endless_btn(font: Font) -> void:
+func _draw_setup_overlay(font: Font) -> void:
+	# Clean translucent pre-launch setup window before entering the Rift!
+	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.02, 0.06, 0.56))
+	var panel := Rect2(106, 42, 364, 240)
+	var is_crow := hero_skin == "crow"
 	var c_un := _crow_unlocked()
-	var sbg := Color(0.28, 0.08, 0.12, 0.94) if hero_skin == "crow" else (Color(0.10, 0.24, 0.30, 0.90) if c_un else Color(0.12, 0.10, 0.16, 0.86))
-	var sbd := Color(1.0, 0.24, 0.34) if hero_skin == "crow" else (Color(0.38, 0.86, 0.96) if c_un else Color(0.45, 0.36, 0.48))
-	var stxt := "ГЕРОЙ: ВОРОН [H]" if hero_skin == "crow" else ("ГЕРОЙ: РИФТ [H]" if c_un else "ВОРОН [EXE LOCK]")
-	draw_rect(SKIN_BTN_RECT, sbg)
-	draw_rect(SKIN_BTN_RECT, sbd, false, 1.5)
-	draw_string(font, SKIN_BTN_RECT.position + Vector2(0, 13), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SKIN_BTN_RECT.size.x), 7, Color(1.0, 0.82, 0.86) if hero_skin == "crow" else (Color(0.84, 0.98, 1.0) if c_un else Color(0.72, 0.64, 0.76)))
-	var abg := Color(0.18, 0.24, 0.14, 0.92) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.92) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.92) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.26, 0.88)))
+	var frame_col := Color(1.0, 0.24, 0.36) if is_crow else Color(0.45, 0.88, 1.0)
+	draw_rect(Rect2(panel.position + Vector2(3, 3), panel.size), Color(0, 0, 0, 0.62))
+	draw_rect(panel, Color(0.06, 0.05, 0.11, 0.95))
+	draw_rect(panel, frame_col, false, 2.2)
+	draw_rect(Rect2(panel.position.x + 6, panel.position.y + 6, panel.size.x - 12, 28), Color(0.14, 0.09, 0.20, 0.92))
+	draw_string(font, Vector2(panel.position.x, panel.position.y + 24), "ПОДГОТОВКА К РАЗЛОМУ", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 13, Color(1.0, 0.90, 0.48))
+
+	# Portrait preview card (left side)
+	var pbox := Rect2(126, 108, 66, 66)
+	draw_rect(pbox, Color(0.04, 0.03, 0.08, 0.95))
+	var fk_prev := "idle_1" if fmod(t, 3.6) > 3.38 else "idle_0"
+	if _active_ftex().has(fk_prev):
+		draw_texture_rect(_active_ftex()[fk_prev], Rect2(pbox.position + Vector2(3, 3), Vector2(60, 60)), false, Color.WHITE)
+	draw_rect(pbox, frame_col, false, 2.0)
+	draw_string(font, Vector2(118, 190), "ВОРОН" if is_crow else "РИФТ", HORIZONTAL_ALIGNMENT_CENTER, 82, 9, frame_col)
+	draw_string(font, Vector2(118, 202), "3 прыжка • Стая" if is_crow else "2 прыжка • Волна", HORIZONTAL_ALIGNMENT_CENTER, 82, 6, Color(0.84, 0.88, 0.96))
+
+	# 1. Character button
+	var sbg := Color(0.28, 0.08, 0.12, 0.96) if is_crow else (Color(0.10, 0.24, 0.30, 0.92) if c_un else Color(0.13, 0.11, 0.17, 0.90))
+	var sbd := Color(1.0, 0.28, 0.40) if is_crow else (Color(0.42, 0.88, 1.0) if c_un else Color(0.48, 0.38, 0.50))
+	var stxt := "ПЕРСОНАЖ: ВОРОН  [H]" if is_crow else ("ПЕРСОНАЖ: РИФТ  [H]" if c_un else "ВОРОН ЗАКРЫТ  [EXE LOCK]")
+	draw_rect(SETUP_SKIN_RECT, sbg)
+	draw_rect(SETUP_SKIN_RECT, sbd, false, 1.8)
+	draw_string(font, SETUP_SKIN_RECT.position + Vector2(0, 18), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SKIN_RECT.size.x), 9, Color(1.0, 0.86, 0.90) if is_crow else (Color(0.86, 0.98, 1.0) if c_un else Color(0.75, 0.66, 0.78)))
+
+	# 2. Arena button
+	var abg := Color(0.18, 0.26, 0.14, 0.94) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.94) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.94) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.28, 0.94)))
 	var abd := Color(0.55, 0.96, 0.72) if cur_arena == "xmas" else (Color(1.0, 0.28, 0.34) if cur_arena == "exe" else (Color(0.95, 0.86, 0.42) if cur_arena == "backrooms" else Color(0.72, 0.46, 0.92)))
-	draw_rect(ARENA_BTN_RECT, abg)
-	draw_rect(ARENA_BTN_RECT, abd, false, 1.5)
-	draw_string(font, ARENA_BTN_RECT.position + Vector2(0, 13), "АРЕНА: %s [N]" % ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), HORIZONTAL_ALIGNMENT_CENTER, int(ARENA_BTN_RECT.size.x), 7, Color(1.0, 0.96, 0.88))
-	var bg := Color(0.10, 0.38, 0.48, 0.92) if endless_mode else Color(0.18, 0.12, 0.24, 0.86)
-	var bd := Color(0.42, 0.96, 1.0) if endless_mode else Color(0.62, 0.42, 0.68)
-	draw_rect(ENDLESS_BTN_RECT, bg)
-	draw_rect(ENDLESS_BTN_RECT, bd, false, 1.5)
-	var txt := "БЕСКОН: ВКЛ [B]" if endless_mode else "БЕСКОН: ВЫКЛ [B]"
-	draw_string(font, ENDLESS_BTN_RECT.position + Vector2(0, 13), txt, HORIZONTAL_ALIGNMENT_CENTER, int(ENDLESS_BTN_RECT.size.x), 8, Color(0.75, 1.0, 1.0) if endless_mode else Color(0.86, 0.78, 0.95))
+	draw_rect(SETUP_ARENA_RECT, abg)
+	draw_rect(SETUP_ARENA_RECT, abd, false, 1.8)
+	draw_string(font, SETUP_ARENA_RECT.position + Vector2(0, 18), "АРЕНА: %s  [N]" % ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ARENA_RECT.size.x), 9, Color(1.0, 0.96, 0.88))
+
+	# 3. Endless button
+	var ebg := Color(0.10, 0.38, 0.48, 0.94) if endless_mode else Color(0.18, 0.12, 0.24, 0.92)
+	var ebd := Color(0.42, 0.96, 1.0) if endless_mode else Color(0.62, 0.42, 0.68)
+	draw_rect(SETUP_ENDLESS_RECT, ebg)
+	draw_rect(SETUP_ENDLESS_RECT, ebd, false, 1.8)
+	draw_string(font, SETUP_ENDLESS_RECT.position + Vector2(0, 18), "БЕСКОНЕЧНО: ВКЛ  [B]" if endless_mode else "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ENDLESS_RECT.size.x), 8, Color(0.78, 1.0, 1.0) if endless_mode else Color(0.88, 0.80, 0.96))
+
+	# Big Start CTA button
+	var pulse := 0.5 + 0.5 * sin(t * 5.0)
+	draw_rect(SETUP_START_RECT, Color(0.16 + pulse * 0.08, 0.46 + pulse * 0.10, 0.26, 0.98))
+	draw_rect(SETUP_START_RECT, Color(0.62, 1.0, 0.72), false, 2.2)
+	draw_string(font, SETUP_START_RECT.position + Vector2(0, 23), "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_START_RECT.size.x), 12, Color(0.95, 1.0, 0.96))
+
+	# Subtle footer hint & inline toast message when locked/toggled
+	if not popups.is_empty():
+		var lp_p: Dictionary = popups[popups.size() - 1]
+		draw_string(font, Vector2(panel.position.x, panel.position.y - 8), String(lp_p["txt"]), HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 8, lp_p["col"])
+	draw_string(font, Vector2(panel.position.x, panel.end.y - 8), "Клик или H / N / B  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 7, Color(0.74, 0.78, 0.88))
 
 
 func _draw_hero_portrait() -> void:
@@ -3680,7 +3748,7 @@ func _draw_hud(font: Font) -> void:
 	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 296, 10, Color(1.0, 0.88, 0.45))
 	if combo >= 2:
 		draw_string(font, Vector2(W - 140, 44), "КОМБО ×%d" % combo, HORIZONTAL_ALIGNMENT_CENTER, 128, 12, Color(1.0, 0.42, 0.72))
-	draw_string(font, Vector2(0, 315), "A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • H: Герой • N: Арена • B: Бескон.", HORIZONTAL_ALIGNMENT_CENTER, W, 6, Color(0.84, 0.90, 1.0, 0.88))
+	draw_string(font, Vector2(0, 315), "A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • ESC: Выход", HORIZONTAL_ALIGNMENT_CENTER, W, 6, Color(0.84, 0.90, 1.0, 0.88))
 	if wave_banner_t > 0.0:
 		var a := minf(1.0, wave_banner_t)
 		draw_rect(Rect2(0, 126, W, 40), Color(0, 0, 0, 0.76 * a))
@@ -4312,7 +4380,7 @@ func _draw_glory_kill(font: Font) -> void:
 	var gk_pfx: String = "ls_low_" if last_stand_active else "low_"
 	var gk_hk: String = (gk_pfx + h_key) if _active_htex().has(gk_pfx + h_key) else h_key
 	if h_vis and _active_htex().has(gk_hk):
-		_draw_spr_rot(_active_htex()[gk_hk], Vector2(hx, hy), h_flip, sc_h, h_rot, h_mod)
+		_draw_hero_spr_rot(gk_hk, Vector2(hx, hy), h_flip, sc_h, h_rot, h_mod)
 	var a_dict: Dictionary = gs_tex.get(gk_species, {})
 	var a_tex: Texture2D = a_dict.get(a_st, a_dict.get("idle", null))
 	if a_tex != null:

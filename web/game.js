@@ -432,9 +432,10 @@
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
       .flatMap((id) => ["idle","idle_1","idle_2","idle_3","alert","move","move_1","move_2","move_3","jump_0","jump_1","attack","hurt_0","hurt_1","death","panic_0","panic_1","panic_idle_0","panic_idle_1","panic_idle_2","panic_idle_3","panic_move_0","panic_move_1","panic_move_2","panic_move_3"].map((st) => `gunsaw_${id}_${st}`)),
     ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","kick_charge_walk_0","kick_charge_walk_1","kick_charge_walk_2","kick_charge_walk_3","kick_charge_air_0","kick_charge_air_1","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1"]
-      .flatMap((k) => [`gg_hero_${k}`, `gg_hero_low_${k}`, `gg_hero_ls_${k}`, `gg_hero_ls_low_${k}`, `gg_crow_${k}`, `gg_crow_low_${k}`, `gg_crow_ls_${k}`, `gg_crow_ls_low_${k}`]),
+      .flatMap((k) => [`gg_hero_${k}`, `gg_hero_low_${k}`, `gg_hero_ls_${k}`, `gg_hero_ls_low_${k}`, `gg_crow_${k}`, `gg_crow_low_${k}`, `gg_crow_ls_${k}`, `gg_crow_ls_low_${k}`, `gg_crow_l_${k}`, `gg_crow_l_low_${k}`, `gg_crow_l_ls_${k}`, `gg_crow_l_ls_low_${k}`]),
     "gg_hero_ls_aura_0", "gg_hero_ls_aura_1",
     "gg_crow_ls_aura_0", "gg_crow_ls_aura_1",
+    "gg_crow_l_ls_aura_0", "gg_crow_l_ls_aura_1",
     ...["idle_0","idle_1","ketchup_0","ketchup_1","ketchup_2","bottle"].map((k) => `gg_watcher_${k}`),
     ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].flatMap((k) => [`gg_face_${k}`, `gg_crow_face_${k}`]),
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
@@ -6491,16 +6492,13 @@
       const rc = canvas.getBoundingClientRect();
       const mx = ((e.clientX - rc.left) / rc.width) * CAM_W;
       const my = ((e.clientY - rc.top) / rc.height) * CAM_H;
-      if (mx >= 442 && mx <= 568 && my >= 6 && my <= 26 && gg.phase !== "glory_kill" && gg.phase !== "gk_menu") {
-        toggleGGEndless();
-        return;
-      }
-      if (mx >= 314 && mx <= 436 && my >= 6 && my <= 26 && gg.phase !== "glory_kill" && gg.phase !== "gk_menu") {
-        cycleGGArena();
-        return;
-      }
-      if (mx >= 198 && mx <= 308 && my >= 6 && my <= 26 && gg.phase !== "glory_kill" && gg.phase !== "gk_menu") {
-        toggleGGHeroSkin();
+      if (gg.phase === "setup") {
+        if (mx >= 202 && mx <= 442 && my >= 108 && my <= 136) { toggleGGHeroSkin(); return; }
+        if (mx >= 202 && mx <= 442 && my >= 144 && my <= 172) { cycleGGArena(); return; }
+        if (mx >= 202 && mx <= 442 && my >= 180 && my <= 208) { toggleGGEndless(); return; }
+        if (mx >= 134 && mx <= 442 && my >= 224 && my <= 260) {
+          gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return;
+        }
         return;
       }
       if (gg.phase === "cutscene" || gg.phase === "win_cutscene") {
@@ -7706,6 +7704,20 @@
     if (gg && gg.heroSkin === "crow" && imgs[`gg_crow_${hk}`]) return imgs[`gg_crow_${hk}`];
     return imgs[`gg_hero_${hk}`] || skinImg(imgs[`hero_${hk}`]);
   }
+  function drawGGHeroSpr(hk, x, y, flip, sc = 1.0, alpha = 1.0) {
+    if (gg && gg.heroSkin === "crow" && flip && imgs[`gg_crow_l_${hk}`]) {
+      drawGGSpr(imgs[`gg_crow_l_${hk}`], x, y, false, sc, alpha);
+    } else {
+      drawGGSpr(ggHeroImg(hk), x, y, flip, sc, alpha);
+    }
+  }
+  function drawGGHeroSprRot(hk, x, y, flip, sc, rot, alpha = 1.0) {
+    if (gg && gg.heroSkin === "crow" && flip && imgs[`gg_crow_l_${hk}`]) {
+      drawGGSprRot(imgs[`gg_crow_l_${hk}`], x, y, false, sc, rot, alpha);
+    } else {
+      drawGGSprRot(ggHeroImg(hk), x, y, flip, sc, rot, alpha);
+    }
+  }
   function ggFaceImg(fk) {
     if (gg && gg.heroSkin === "crow" && imgs[`gg_crow_face_${fk}`]) return imgs[`gg_crow_face_${fk}`];
     return imgs[`gg_face_${fk}`];
@@ -7829,7 +7841,7 @@
       col: Math.random() < 0.5 ? "#ff528c" : "#ff9b42",
     }));
     gg = {
-      phase: "cutscene", t: 0, dlgIdx: 0, dlgChars: 0, heroSkin: "rift",
+      phase: "setup", t: 0, dlgIdx: 0, dlgChars: 0, heroSkin: "rift",
       hitStop: 0, shake: 0, flashA: 0, flashCol: "#ffffff",
       px: 110, py: GG_FLOOR_Y - 16, vx: 0, vy: 0, facing: 1,
       onGround: true, prevOnGround: true, jumpsLeft: ggMaxJumps(),
@@ -8464,10 +8476,13 @@
       else if (code === "Escape" || code === "KeyG") gg.phase = gg.gkPrevPhase || "fight";
       return;
     }
-    if (code === "KeyN" && gg.phase !== "glory_kill" && gg.phase !== "gk_menu") { cycleGGArena(); return; }
-    if (code === "KeyH" && gg.phase !== "glory_kill" && gg.phase !== "gk_menu") { toggleGGHeroSkin(); return; }
-    if (code === "Tab" || code === "KeyB") {
-      if (gg.phase !== "glory_kill" && gg.phase !== "gk_menu") { toggleGGEndless(); return; }
+    if (gg.phase === "setup") {
+      if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
+      if (code === "KeyH") { toggleGGHeroSkin(); return; }
+      if (code === "KeyN") { cycleGGArena(); return; }
+      if (code === "KeyB" || code === "Tab") { toggleGGEndless(); return; }
+      if (code === "Space" || code === "Enter") { gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return; }
+      return;
     }
     if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
     if (code === "KeyR" && ["fight", "gameover", "win", "roza_ending"].includes(gg.phase)) { playSfx("click", 1.1); startGGFight(); return; }
@@ -8553,7 +8568,7 @@
         gg.jumpsLeft -= 1; gg.onGround = false;
         const jCol = isCrowJ ? (gg.lastStandActive ? "#f22942" : "#479eb8") : "#bfe0ff";
         ggSpawnParticles(gg.px, gg.py + 12, isCrowJ ? 9 : 7, jCol, 30, 105, 180, 0.30, 2.1);
-        if (gg.jumpsLeft === 0) ggSpawnRing(gg.px, gg.py + 12, isCrowJ ? "#f23d52" : "#73ebff", 26, 150, 2.2);
+        if (gg.jumpsLeft < ggMaxJumps() - 1) ggSpawnRing(gg.px, gg.py + 12, isCrowJ ? "#f23d52" : "#73ebff", 26, 150, 2.2);
         playSfx(gg.jumpsLeft >= ggMaxJumps() - 1 ? "jump" : "double_jump", isCrowJ ? 0.92 : 1.0);
       }
     }
@@ -8628,6 +8643,8 @@
         }
       }
     }
+
+    if (gg.phase === "setup") return;
 
     if (gg.phase === "cutscene") {
       const txt = ggActiveDlg()[gg.dlgIdx].txt;
@@ -9455,7 +9472,7 @@
 
     const gkPfx = gg.lastStandActive ? "ls_low_" : "low_";
     const gkHk = imgs[`gg_hero_${gkPfx}${hKey}`] ? `${gkPfx}${hKey}` : hKey;
-    if (hVis) drawGGSprRot(ggHeroImg(gkHk), hx, hy, hFlip, scH, hRot, hAlpha);
+    if (hVis) drawGGHeroSprRot(gkHk, hx, hy, hFlip, scH, hRot, hAlpha);
     drawGGSprRot(imgs[`gunsaw_${sid}_${aSt}`] || imgs[`gunsaw_${sid}`], ax, ay, aFlip, scA, aRot, aAlpha);
 
     if (isPost && reactIcon) {
@@ -9494,40 +9511,69 @@
     ctx.fillText(lbl, x + bw / 2, y - 5);
   }
 
-  function drawGGEndlessBtn() {
-    const cUn = isGGCrowUnlocked();
+  function drawGGSetupOverlay() {
+    ctx.fillStyle = "rgba(8,5,15,0.56)";
+    ctx.fillRect(0, 0, CAM_W, CAM_H);
     const isCrow = gg.heroSkin === "crow";
-    ctx.fillStyle = isCrow ? "rgba(71,20,31,0.94)" : cUn ? "rgba(26,61,77,0.90)" : "rgba(31,26,41,0.86)";
-    ctx.fillRect(198, 6, 110, 20);
-    ctx.strokeStyle = isCrow ? "#ff3d57" : cUn ? "#61dbf5" : "#735c7a";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(198, 6, 110, 20);
-    ctx.fillStyle = isCrow ? "#ffd1db" : cUn ? "#d6faff" : "#b8a3c2";
-    ctx.font = "bold 7px monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(isCrow ? "ГЕРОЙ: ВОРОН [H]" : cUn ? "ГЕРОЙ: РИФТ [H]" : "ВОРОН [EXE LOCK]", 253, 19);
+    const cUn = isGGCrowUnlocked();
+    const frameCol = isCrow ? "#ff3d5c" : "#73e0ff";
+    const px = 106, py = 42, pw = 364, ph = 240;
+    ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(px + 3, py + 3, pw, ph);
+    ctx.fillStyle = "rgba(15,13,28,0.95)"; ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = frameCol; ctx.lineWidth = 2.2; ctx.strokeRect(px, py, pw, ph);
+    ctx.fillStyle = "rgba(36,23,51,0.92)"; ctx.fillRect(px + 6, py + 6, pw - 12, 28);
+    ctx.textAlign = "center"; ctx.fillStyle = "#ffe67a"; ctx.font = "bold 13px monospace";
+    ctx.fillText("ПОДГОТОВКА К РАЗЛОМУ", px + pw / 2, py + 24);
 
+    // Portrait preview card
+    ctx.fillStyle = "rgba(10,8,20,0.95)"; ctx.fillRect(126, 108, 66, 66);
+    const fkPrev = (gg.t % 3.6) > 3.38 ? "idle_1" : "idle_0";
+    const pFim = ggFaceImg(fkPrev);
+    if (pFim && pFim.naturalWidth) ctx.drawImage(pFim, 129, 111, 60, 60);
+    ctx.strokeStyle = frameCol; ctx.lineWidth = 2; ctx.strokeRect(126, 108, 66, 66);
+    ctx.fillStyle = frameCol; ctx.font = "bold 9px monospace"; ctx.fillText(isCrow ? "ВОРОН" : "РИФТ", 159, 190);
+    ctx.fillStyle = "#d6e0f5"; ctx.font = "6px monospace"; ctx.fillText(isCrow ? "3 прыжка • Стая" : "2 прыжка • Волна", 159, 202);
+
+    // 1. Character button
+    ctx.fillStyle = isCrow ? "rgba(71,20,31,0.96)" : cUn ? "rgba(26,61,77,0.92)" : "rgba(33,28,43,0.90)";
+    ctx.fillRect(202, 108, 240, 28);
+    ctx.strokeStyle = isCrow ? "#ff4766" : cUn ? "#6be0ff" : "#7a6180"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 108, 240, 28);
+    ctx.fillStyle = isCrow ? "#ffdbe6" : cUn ? "#dbfaff" : "#bfa8c7"; ctx.font = "bold 9px monospace";
+    ctx.fillText(isCrow ? "ПЕРСОНАЖ: ВОРОН  [H]" : cUn ? "ПЕРСОНАЖ: РИФТ  [H]" : "ВОРОН ЗАКРЫТ  [EXE LOCK]", 322, 126);
+
+    // 2. Arena button
     const ca = gg.curArena || "rift";
-    ctx.fillStyle = ca === "xmas" ? "rgba(46,61,36,0.92)" : ca === "exe" ? "rgba(82,20,31,0.92)" : ca === "backrooms" ? "rgba(87,77,36,0.92)" : "rgba(46,31,66,0.88)";
-    ctx.fillRect(314, 6, 122, 20);
+    ctx.fillStyle = ca === "xmas" ? "rgba(46,66,36,0.94)" : ca === "exe" ? "rgba(82,20,31,0.94)" : ca === "backrooms" ? "rgba(87,77,36,0.94)" : "rgba(46,31,71,0.94)";
+    ctx.fillRect(202, 144, 240, 28);
     ctx.strokeStyle = ca === "xmas" ? "#8cf5b8" : ca === "exe" ? "#ff4757" : ca === "backrooms" ? "#f2db6b" : "#b875eb";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(314, 6, 122, 20);
-    ctx.fillStyle = "#fff5e0";
-    ctx.font = "bold 7px monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"} [N]`, 375, 19);
+    ctx.lineWidth = 1.8; ctx.strokeRect(202, 144, 240, 28);
+    ctx.fillStyle = "#fff5e0"; ctx.font = "bold 9px monospace";
+    ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"}  [N]`, 322, 162);
 
+    // 3. Endless button
     const on = gg.endless;
-    ctx.fillStyle = on ? "rgba(26,97,122,0.92)" : "rgba(46,31,61,0.86)";
-    ctx.fillRect(442, 6, 126, 20);
-    ctx.strokeStyle = on ? "#6bf5ff" : "#9e6bad";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(442, 6, 126, 20);
-    ctx.fillStyle = on ? "#bfffff" : "#dbc7f2";
-    ctx.font = "bold 8px monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(on ? "БЕСКОН: ВКЛ [B]" : "БЕСКОН: ВЫКЛ [B]", 505, 19);
+    ctx.fillStyle = on ? "rgba(26,97,122,0.94)" : "rgba(46,31,61,0.92)";
+    ctx.fillRect(202, 180, 240, 28);
+    ctx.strokeStyle = on ? "#6bf5ff" : "#9e6bad"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 180, 240, 28);
+    ctx.fillStyle = on ? "#c7ffff" : "#e0ccf5"; ctx.font = "bold 8px monospace";
+    ctx.fillText(on ? "БЕСКОНЕЧНО: ВКЛ  [B]" : "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", 322, 198);
+
+    // Start CTA button
+    const pulse = 0.5 + 0.5 * Math.sin(gg.t * 5.0);
+    ctx.fillStyle = `rgba(${Math.round(41 + pulse * 20)},${Math.round(117 + pulse * 26)},66,0.98)`;
+    ctx.fillRect(134, 224, 308, 36);
+    ctx.strokeStyle = "#9effb8"; ctx.lineWidth = 2.2; ctx.strokeRect(134, 224, 308, 36);
+    ctx.fillStyle = "#f2fff5"; ctx.font = "bold 12px monospace";
+    ctx.fillText("▶ НАЧАТЬ РАЗЛОМ  [SPACE]", 288, 247);
+
+    // Toast feedback (e.g. locked message!)
+    if (gg.popups && gg.popups.length) {
+      const lp = gg.popups[gg.popups.length - 1];
+      ctx.fillStyle = lp.col || "#fff"; ctx.font = "bold 8px monospace";
+      ctx.fillText(lp.txt, px + pw / 2, py - 8);
+    }
+    ctx.fillStyle = "#bdc7e0"; ctx.font = "7px monospace";
+    ctx.fillText("Клик или H / N / B  •  ESC — выход", px + pw / 2, py + ph - 8);
   }
 
   function renderGunsawGauntlet() {
@@ -9947,7 +9993,7 @@
     }
 
     for (const af of gg.afterimages) {
-      drawGGSpr(ggHeroImg(af.hk), af.x, af.y, af.flip, 1.0, (af.life / af.max) * 0.45);
+      drawGGHeroSpr(af.hk, af.x, af.y, af.flip, 1.0, (af.life / af.max) * 0.45);
     }
 
     for (const c of gg.capsules) {
@@ -10085,7 +10131,7 @@
       else hBase = "crouch";
     }
     else if (!gg.onGround) {
-      if (gg.jumpsLeft === 0) hBase = `double_jump_${Math.floor(gg.t * 16) % 4}`;
+      if (gg.jumpsLeft < ggMaxJumps() - 1) hBase = `double_jump_${Math.floor(gg.t * (gg.heroSkin === "crow" ? 12 : 16)) % 4}`;
       else hBase = gg.vy < 0 ? "jump_0" : "fall_0";
     } else if (Math.abs(gg.vx) > 8) {
       hBase = `run_${Math.floor(gg.t * 11) % 4}`;
@@ -10183,7 +10229,7 @@
     const hAlpha = gg.invuln > 0 && gg.phase === "fight" && Math.floor(gg.t * 20) % 2 === 0 ? 0.42 : 1.0;
     ctx.save();
     if ((gg.heroHurtT || 0) > 0 && Math.floor(gg.t * 24) % 2 === 0) ctx.filter = "brightness(1.14) saturate(1.2)";
-    drawGGSpr(ggHeroImg(hKey), wx + hurtJx, gg.py, gg.facing < 0, 1.0, hAlpha);
+    drawGGHeroSpr(hKey, wx + hurtJx, gg.py, gg.facing < 0, 1.0, hAlpha);
     ctx.restore();
     // Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
     if (gg.webT > 0 && gg.phase === "fight") {
@@ -10315,7 +10361,7 @@
       ctx.textAlign = "center";
       if (gg.combo >= 2) { ctx.fillStyle = "#ff6bb8"; ctx.font = "bold 12px monospace"; ctx.fillText(`КОМБО ×${gg.combo}`, CAM_W - 76, 44); }
       ctx.fillStyle = "rgba(214,230,255,0.88)"; ctx.font = "bold 6px monospace";
-      ctx.fillText("A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • H: Герой • N: Арена • B: Бескон.", CAM_W / 2, 315);
+      ctx.fillText("A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • ESC: Выход", CAM_W / 2, 315);
       if (gg.waveBannerT > 0) {
         const a = Math.min(1, gg.waveBannerT);
         ctx.fillStyle = `rgba(0,0,0,${0.76 * a})`; ctx.fillRect(0, 126, CAM_W, 40);
@@ -10325,7 +10371,10 @@
         ctx.fillText(gg.waveBannerTxt, CAM_W / 2, 152);
         ctx.globalAlpha = 1;
       }
-      drawGGEndlessBtn();
+    }
+
+    if (gg.phase === "setup") {
+      drawGGSetupOverlay();
     }
 
     if (gg.phase === "cutscene") {
@@ -10345,7 +10394,6 @@
       }
       ctx.fillText(line, 124, ly);
       ctx.fillStyle = "#bfcce8"; ctx.font = "7px monospace"; ctx.fillText("SPACE / клик — далее   •   ESC — выход", 340, CAM_H - 20);
-      drawGGEndlessBtn();
     }
 
     if (gg.phase === "last_stand") {
@@ -10366,7 +10414,6 @@
       ctx.textAlign = "center"; ctx.fillStyle = "#ffeb59"; ctx.font = "bold 22px monospace"; ctx.fillText("РАЗЛОМ ГАНСО ЗАКРЫТ!", CAM_W / 2, 186);
       ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.fillText(`Все 20 волн пройдены!  Счёт: ${gg.score}  •  Рекорд волны: ${gg.bestWave}`, CAM_W / 2, 214);
       ctx.fillStyle = "#d9e6ff"; ctx.font = "9px monospace"; ctx.fillText("R — заново  •  B — Бесконечный режим  •  G — глорикиллы  •  ESC — выход", CAM_W / 2, 246);
-      drawGGEndlessBtn();
     }
 
     if (gg.phase === "gameover") {
@@ -10504,7 +10551,6 @@
       ctx.fillStyle = "rgba(214,224,250,0.88)"; ctx.font = "8px monospace";
       ctx.fillText("R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", cx, 310);
       ctx.globalAlpha = 1;
-      drawGGEndlessBtn();
     }
 
     if (gg.phase === "roza_ending") {
@@ -10724,7 +10770,6 @@
         ctx.fillStyle = "#d6e0fa"; ctx.font = "8px monospace"; ctx.fillText("R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", cx, 310);
         ctx.restore();
       }
-      drawGGEndlessBtn();
     }
 
     if (gg.phase === "gk_menu") {
