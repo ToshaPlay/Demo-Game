@@ -432,6 +432,81 @@ def build_block_hit_frame(stage=0):
     return c.to_grid()
 
 
+def build_kick_charge_walk(phase=0):
+    """4-frame low coiled prowling shuffle while charging the dropkick on the ground!
+    Trailing spark glows brighter cyan/gold/white across the cycle right off the lead heel!
+    """
+    c = HeroCanvas()
+    # (back_knee, back_foot, back_fy, front_knee, front_foot, front_fy, bob, scarf_dy)
+    poses = [
+        (11.0, 8.0, 30.0, 18.5, 21.5, 29.5, 2.2, -0.5),
+        (13.8, 12.2, 30.0, 16.5, 17.8, 28.5, 3.1, 0.8),
+        (18.0, 20.8, 29.5, 11.2, 8.5, 30.0, 2.2, -0.4),
+        (15.8, 17.2, 28.5, 13.6, 12.4, 30.0, 2.9, 0.6),
+    ]
+    bx, bfx, bfy, fx, ffx, ffy, bob, sdy = poses[phase % 4]
+    if phase in (0, 1):
+        c.capsule(13.5, 22.0 + bob, bx, bfy - 1.4, 1.85, LEG_L)
+        c.shoe(bfx, bfy)
+        c.capsule(16.5, 22.0 + bob, fx, ffy - 1.4, 1.9, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+        c.shoe(ffx, ffy, tilt=-0.6 if phase == 0 else 0)
+    else:
+        c.capsule(16.5, 22.0 + bob, bx, bfy - 1.4, 1.9, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+        c.shoe(bfx, bfy, tilt=-0.6 if phase == 2 else 0)
+        c.capsule(13.5, 22.0 + bob, fx, ffy - 1.4, 1.85, LEG_L)
+        c.shoe(ffx, ffy)
+    # Hunched coiled torso tilted forward!
+    tx, ty = 15.8, 18.8 + bob
+    c.ellipse(tx, ty, 4.4, 4.3, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.5, ty + 0.5, GOLD if phase in (0, 2) else CYAN_CORE)
+    # Back arm swept behind for spring tension
+    c.capsule(tx - 1.8, ty - 1.2, tx - 6.8, ty + 0.2, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    draw_scarf(c, tx - 0.5, ty - 3.6, dy_tail=sdy - 1.0, whip=2)
+    # Low tucked head peering fiercely ahead
+    draw_head(c, tx + 1.0, ty - 6.8, eye_mode="focus", tilt=1)
+    # Front clenched fist coiled near chest/knee
+    c.capsule(tx + 1.5, ty - 0.5, tx + 5.2, ty + 1.4, 1.55, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.outline()
+    # Dynamic charging energy sparks off lead heel & back!
+    sc = GOLD if phase in (0, 2) else (255, 255, 230, 255)
+    c.px(int(ffx - 1), int(ffy + 1), sc)
+    c.px(int(bfx - 2), int(bfy - 2), CYAN_CORE)
+    c.px(int(tx - 4 + (phase % 2) * 2), int(ty - 10), sc)
+    return c.to_grid()
+
+
+def build_kick_charge_air(falling=False):
+    """2-frame mid-air coiled spring pose while charging dropkick in flight!
+    rising: knees tucked ultra-tight up to chest
+    falling: front red boot cocked ready to blast straight forward horizontally!
+    """
+    c = HeroCanvas()
+    dy = 0.8 if falling else -0.8
+    # Back dark leg tucked behind hip
+    c.capsule(13.0, 20.5 + dy, 8.8, 25.0 + dy, 1.85, LEG_L)
+    c.shoe(7.5, 26.2 + dy, tilt=0.8)
+    # Front crimson leg coiled tight (high knee) -> cocked forward slightly when descending
+    if falling:
+        c.capsule(16.0, 20.0 + dy, 21.0, 23.0 + dy, 1.9, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+        c.shoe(22.5, 24.0 + dy, tilt=0.5)
+    else:
+        c.capsule(15.5, 20.0 + dy, 19.5, 19.8 + dy, 1.9, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+        c.shoe(20.5, 22.8 + dy, tilt=-0.8)
+    tx, ty = 14.5, 16.5 + dy
+    c.ellipse(tx, ty, 4.3, 4.4, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.5, ty + 0.5, GOLD)
+    c.capsule(tx - 2.0, ty - 1.4, tx - 7.0, ty - 2.6, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    draw_scarf(c, tx - 0.5, ty - 3.6, dy_tail=-1.5 if not falling else -2.8, whip=2)
+    draw_head(c, tx + 0.6, ty - 7.0, eye_mode="focus", tilt=-1 if falling else 0)
+    c.capsule(tx + 1.8, ty - 0.8, tx + 5.8, ty - 2.0, 1.55, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.outline()
+    # Mid-air dropkick charge spark halo around cocked red boot!
+    bx, by = (23, 24) if falling else (21, 23)
+    for sx, sy, col in ((bx + 2, by - 2, GOLD), (bx + 3, by + 1, (255, 255, 235, 255)), (bx, by + 3, CYAN_CORE), (10, 10, GOLD)):
+        c.px(sx, sy, col)
+    return c.to_grid()
+
+
 def main():
     base_poses = {
         "block": build_block(hit=False),
@@ -443,6 +518,12 @@ def main():
         "block_walk_1": build_block_walk(1),
         "block_walk_2": build_block_walk(2),
         "block_walk_3": build_block_walk(3),
+        "kick_charge_walk_0": build_kick_charge_walk(0),
+        "kick_charge_walk_1": build_kick_charge_walk(1),
+        "kick_charge_walk_2": build_kick_charge_walk(2),
+        "kick_charge_walk_3": build_kick_charge_walk(3),
+        "kick_charge_air_0": build_kick_charge_air(falling=False),
+        "kick_charge_air_1": build_kick_charge_air(falling=True),
         "hurt_0": build_hurt_0(),
         "hurt_1": build_hurt_1(),
         "parry_0": build_parry_0(),

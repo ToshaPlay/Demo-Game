@@ -430,9 +430,10 @@
     "gunsaw_crystal", "gunsaw_velvet", "gunsaw_icke", "gunsaw_shelly", "gunsaw_dune",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
       .flatMap((id) => ["idle","idle_1","idle_2","idle_3","alert","move","move_1","move_2","move_3","jump_0","jump_1","attack","hurt_0","hurt_1","death","panic_0","panic_1","panic_idle_0","panic_idle_1","panic_idle_2","panic_idle_3","panic_move_0","panic_move_1","panic_move_2","panic_move_3"].map((st) => `gunsaw_${id}_${st}`)),
-    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1"]
+    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","kick_charge_walk_0","kick_charge_walk_1","kick_charge_walk_2","kick_charge_walk_3","kick_charge_air_0","kick_charge_air_1","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1"]
       .flatMap((k) => [`gg_hero_${k}`, `gg_hero_low_${k}`, `gg_hero_ls_${k}`, `gg_hero_ls_low_${k}`]),
     "gg_hero_ls_aura_0", "gg_hero_ls_aura_1",
+    ...["idle_0","idle_1","ketchup_0","ketchup_1","ketchup_2","bottle"].map((k) => `gg_watcher_${k}`),
     ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].map((k) => `gg_face_${k}`),
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
     "gg_bg_far", "gg_bg_mid", "gg_bg_near",
@@ -7448,6 +7449,7 @@
   const ggKeys = new Set();
   const GG_ARENA_W = 960;
   const GG_FLOOR_Y = 274;
+  const GG_WATCHER_POS = { x: 332, y: 68 };
   const GG_MAX_HP = 20;
   const GG_GRAV = 860;
   const GG_TOTAL_WAVES = 20;
@@ -7787,6 +7789,7 @@
       blockT: 0, blockHitT: 0, blocking: false, parryT: 0, healT: 0, heroHurtT: 0, heroBlood: [],
       goT: 0, goTimer: 15.0, goZeroT: 0, goThud: false, goDust: [],
       rozaT: 0, rozaStep: 0, rozaPetals: [],
+      watcherCheckT: 0, watcherKetchupT: 0, watcherTossed: false, watcherGulped: false, watcherBottles: [],
       waveR: -1, waveX: 0, waveY: 0,
       combo: 0, comboT: 0, score: 0,
       waveNum: 1, waveBannerT: 0, waveBannerTxt: "", waveBannerCol: "#ff618f",
@@ -7819,6 +7822,7 @@
     gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.parryT = 0; gg.healT = 0; gg.heroHurtT = 0; gg.heroBlood = [];
     gg.goT = 0; gg.goTimer = 15.0; gg.goZeroT = 0; gg.goThud = false; gg.goDust = [];
     gg.rozaT = 0; gg.rozaStep = 0; gg.rozaPetals = [];
+    gg.watcherCheckT = 0; gg.watcherKetchupT = 0; gg.watcherTossed = false; gg.watcherGulped = false; gg.watcherBottles = [];
     gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.waveDelayT = 0; gg.pendingWave = 0; gg.pendingSpawns = [];
@@ -8695,6 +8699,49 @@
     gg.parryT = Math.max(0, (gg.parryT || 0) - dt);
     gg.healT = Math.max(0, (gg.healT || 0) - dt);
     gg.heroHurtT = Math.max(0, (gg.heroHurtT || 0) - dt);
+    // Easter-egg skeleton watcher: 5% chance every 5s to drink ketchup and toss empty bottle!
+    if ((gg.watcherKetchupT || 0) > 0) {
+      gg.watcherKetchupT = Math.max(0, gg.watcherKetchupT - dt);
+      const wEl = 2.6 - gg.watcherKetchupT;
+      if (wEl >= 0.85 && !gg.watcherGulped) { gg.watcherGulped = true; playSfx("tick", 0.78); }
+      if (wEl >= 1.65 && !gg.watcherTossed) {
+        gg.watcherTossed = true;
+        const tDir = gg.px >= GG_WATCHER_POS.x ? -1 : 1;
+        gg.watcherBottles.push({
+          x: GG_WATCHER_POS.x + tDir * 12,
+          y: GG_WATCHER_POS.y - 26,
+          vx: tDir * (76 + Math.random() * 28),
+          vy: -(112 + Math.random() * 36),
+          rot: 0,
+          rv: tDir * (380 + Math.random() * 160),
+          bounced: false,
+          life: 3.4,
+        });
+      }
+    } else {
+      gg.watcherCheckT = (gg.watcherCheckT || 0) + dt;
+      if (gg.watcherCheckT >= 5.0) {
+        gg.watcherCheckT -= 5.0;
+        if (Math.random() < 0.05) {
+          gg.watcherKetchupT = 2.6;
+          gg.watcherTossed = false;
+          gg.watcherGulped = false;
+        }
+      }
+    }
+    gg.watcherBottles = (gg.watcherBottles || []).filter((wb) => {
+      wb.life -= dt; wb.vy += 620 * dt; wb.x += wb.vx * dt; wb.y += wb.vy * dt; wb.rot += wb.rv * dt;
+      if (wb.y >= GG_FLOOR_Y - 5) {
+        wb.y = GG_FLOOR_Y - 5;
+        if (!wb.bounced) {
+          wb.bounced = true;
+          wb.vy = -Math.abs(wb.vy) * 0.36; wb.vx *= 0.56; wb.rv *= 0.45;
+          wb.life = Math.min(wb.life, 1.35);
+          playSfx("tick", 1.35);
+        } else { wb.vy = 0; wb.vx *= 0.85; }
+      }
+      return wb.life > 0 && wb.x > -20 && wb.x < GG_ARENA_W + 20;
+    });
     if (gg.webT > 0) {
       gg.webT = Math.max(0, gg.webT - dt);
       gg.webWiggle = (gg.webWiggle || 0) * Math.max(0, 1 - dt * 16);
@@ -9776,6 +9823,30 @@
     }
 
     // Afterimages
+    // Easter-egg skeleton watcher on decorative UNREACHABLE floating ledge (not in GG_PLATS!)
+    {
+      const wx = GG_WATCHER_POS.x, wy = GG_WATCHER_POS.y;
+      ctx.fillStyle = "rgba(36,31,56,0.96)"; ctx.fillRect(wx - 24, wy, 48, 9);
+      ctx.fillStyle = "rgba(20,18,36,0.92)"; ctx.fillRect(wx - 22, wy + 9, 44, 4);
+      ctx.fillStyle = "rgba(122,77,219,0.85)"; ctx.fillRect(wx - 24, wy, 48, 2);
+      ctx.strokeStyle = "rgba(71,46,122,0.65)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(wx - 16, wy + 9); ctx.lineTo(wx - 10, wy + 16);
+      ctx.moveTo(wx + 16, wy + 9); ctx.lineTo(wx + 10, wy + 16); ctx.stroke();
+      let wk = Math.floor(gg.t * 2.1) % 2 === 0 ? "idle_0" : "idle_1";
+      if ((gg.watcherKetchupT || 0) > 0) {
+        const wEl = 2.6 - gg.watcherKetchupT;
+        wk = wEl < 0.55 ? "ketchup_0" : wEl < 1.65 ? "ketchup_1" : wEl < 2.05 ? "ketchup_2" : "idle_0";
+      }
+      const wim = imgs[`gg_watcher_${wk}`];
+      if (wim && wim.naturalWidth) drawGGSpr(wim, wx, wy - 19, gg.px < wx, 1.0);
+      const bim = imgs.gg_watcher_bottle;
+      if (bim && bim.naturalWidth) {
+        for (const wb of (gg.watcherBottles || [])) {
+          drawGGSprRot(bim, wb.x, wb.y, false, 1.0, wb.rot, Math.max(0, Math.min(1, wb.life / 0.8)));
+        }
+      }
+    }
+
     for (const af of gg.afterimages) {
       drawGGSpr(ggHeroImg(af.hk), af.x, af.y, af.flip, 1.0, (af.life / af.max) * 0.45);
     }
@@ -9909,7 +9980,11 @@
       }
     }
     else if (gg.kickT > 0) hBase = "dropkick_0";
-    else if (gg.kickCharging) hBase = "crouch";
+    else if (gg.kickCharging) {
+      if (!gg.onGround) hBase = gg.vy < 0 ? "kick_charge_air_0" : "kick_charge_air_1";
+      else if (Math.abs(gg.vx) > 8) hBase = `kick_charge_walk_${Math.floor(gg.t * 9) % 4}`;
+      else hBase = "crouch";
+    }
     else if (!gg.onGround) {
       if (gg.jumpsLeft === 0) hBase = `double_jump_${Math.floor(gg.t * 16) % 4}`;
       else hBase = gg.vy < 0 ? "jump_0" : "fall_0";

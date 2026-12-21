@@ -232,8 +232,16 @@ var _cur_scale := 2.0
 var zeike_tex: Dictionary = {}
 var proj_tex: Dictionary = {}
 var gib_tex: Dictionary = {}
+const WATCHER_POS := Vector2(332.0, 68.0)
+
 var face_tex: Dictionary = {}
 var lamp_tex: Texture2D = null
+var watcher_tex: Dictionary = {}
+var watcher_check_t := 0.0
+var watcher_ketchup_t := 0.0
+var watcher_tossed := false
+var watcher_gulped := false
+var watcher_bottles: Array = []
 
 # Music-reactive visualizer (BGM bus ONLY) + HP distortion + low-HP state
 var spec_inst: AudioEffectSpectrumAnalyzerInstance = null
@@ -348,6 +356,10 @@ func _load_textures() -> void:
 		"ls_block_walk_0", "ls_block_walk_1", "ls_block_walk_2", "ls_block_walk_3", "ls_hurt_0", "ls_hurt_1",
 		"ls_low_block", "ls_low_block_hit", "ls_low_block_hit_0", "ls_low_block_hit_1", "ls_low_block_hit_2",
 		"ls_low_block_walk_0", "ls_low_block_walk_1", "ls_low_block_walk_2", "ls_low_block_walk_3", "ls_low_hurt_0", "ls_low_hurt_1",
+		"kick_charge_walk_0", "kick_charge_walk_1", "kick_charge_walk_2", "kick_charge_walk_3", "kick_charge_air_0", "kick_charge_air_1",
+		"low_kick_charge_walk_0", "low_kick_charge_walk_1", "low_kick_charge_walk_2", "low_kick_charge_walk_3", "low_kick_charge_air_0", "low_kick_charge_air_1",
+		"ls_kick_charge_walk_0", "ls_kick_charge_walk_1", "ls_kick_charge_walk_2", "ls_kick_charge_walk_3", "ls_kick_charge_air_0", "ls_kick_charge_air_1",
+		"ls_low_kick_charge_walk_0", "ls_low_kick_charge_walk_1", "ls_low_kick_charge_walk_2", "ls_low_kick_charge_walk_3", "ls_low_kick_charge_air_0", "ls_low_kick_charge_air_1",
 		"idle_2", "idle_3", "parry_0", "parry_1",
 		"low_idle_2", "low_idle_3", "low_parry_0", "low_parry_1",
 		"ls_idle_2", "ls_idle_3", "ls_parry_0", "ls_parry_1",
@@ -416,6 +428,10 @@ func _load_textures() -> void:
 			face_tex[fk] = load(fp)
 	if ResourceLoader.exists("res://Assets/Sprites/hanging_lamp.png"):
 		lamp_tex = load("res://Assets/Sprites/hanging_lamp.png")
+	for wk in ["idle_0", "idle_1", "ketchup_0", "ketchup_1", "ketchup_2", "bottle"]:
+		var wp: String = "res://Assets/Sprites/gg_watcher_%s.png" % wk
+		if ResourceLoader.exists(wp):
+			watcher_tex[wk] = load(wp)
 
 
 func _init_embers() -> void:
@@ -900,6 +916,11 @@ func _start_fight() -> void:
 	roza_t = 0.0
 	roza_step = 0
 	roza_petals.clear()
+	watcher_check_t = 0.0
+	watcher_ketchup_t = 0.0
+	watcher_tossed = false
+	watcher_gulped = false
+	watcher_bottles.clear()
 	wave_r = -1.0
 	combo = 0
 	combo_t = 0.0
@@ -1356,6 +1377,56 @@ func _process(delta: float) -> void:
 	parry_t = maxf(0.0, parry_t - dt)
 	heal_t = maxf(0.0, heal_t - dt)
 	hero_hurt_t = maxf(0.0, hero_hurt_t - dt)
+	# Easter-egg skeleton watcher: 5% chance every 5s to drink ketchup and toss empty bottle!
+	if watcher_ketchup_t > 0.0:
+		watcher_ketchup_t = maxf(0.0, watcher_ketchup_t - dt)
+		var w_el: float = 2.6 - watcher_ketchup_t
+		if w_el >= 0.85 and not watcher_gulped:
+			watcher_gulped = true
+			AudioManager.play_sfx("tick", 0.78)
+		if w_el >= 1.65 and not watcher_tossed:
+			watcher_tossed = true
+			var toss_dir: float = -1.0 if px >= WATCHER_POS.x else 1.0
+			watcher_bottles.append({
+				"x": WATCHER_POS.x + toss_dir * 12.0,
+				"y": WATCHER_POS.y - 26.0,
+				"vx": toss_dir * rng.randf_range(76.0, 104.0),
+				"vy": rng.randf_range(-148.0, -112.0),
+				"rot": 0.0,
+				"rv": toss_dir * rng.randf_range(380.0, 540.0),
+				"bounced": false,
+				"life": 3.4,
+			})
+	else:
+		watcher_check_t += dt
+		if watcher_check_t >= 5.0:
+			watcher_check_t -= 5.0
+			if rng.randf() < 0.05:
+				watcher_ketchup_t = 2.6
+				watcher_tossed = false
+				watcher_gulped = false
+	var alive_wb: Array = []
+	for wb in watcher_bottles:
+		wb["life"] = float(wb["life"]) - dt
+		wb["vy"] = float(wb["vy"]) + 620.0 * dt
+		wb["x"] = float(wb["x"]) + float(wb["vx"]) * dt
+		wb["y"] = float(wb["y"]) + float(wb["vy"]) * dt
+		wb["rot"] = float(wb["rot"]) + float(wb["rv"]) * dt
+		if float(wb["y"]) >= FLOOR_Y - 5.0:
+			wb["y"] = FLOOR_Y - 5.0
+			if not bool(wb["bounced"]):
+				wb["bounced"] = true
+				wb["vy"] = -absf(float(wb["vy"])) * 0.36
+				wb["vx"] = float(wb["vx"]) * 0.56
+				wb["rv"] = float(wb["rv"]) * 0.45
+				wb["life"] = minf(float(wb["life"]), 1.35)
+				AudioManager.play_sfx("tick", 1.35)
+			else:
+				wb["vy"] = 0.0
+				wb["vx"] = float(wb["vx"]) * 0.85
+		if float(wb["life"]) > 0.0 and float(wb["x"]) > -20.0 and float(wb["x"]) < ARENA_W + 20.0:
+			alive_wb.append(wb)
+	watcher_bottles = alive_wb
 	if web_t > 0.0:
 		web_t = maxf(0.0, web_t - dt)
 		web_wiggle = lerpf(web_wiggle, 0.0, minf(1.0, dt * 16.0))
@@ -2660,7 +2731,12 @@ func _hero_anim_key() -> String:
 	elif kick_t > 0.0:
 		base_k = "dropkick_0"
 	elif kick_charging:
-		base_k = "crouch"
+		if not on_ground:
+			base_k = "kick_charge_air_0" if vy < 0.0 else "kick_charge_air_1"
+		elif absf(vx) > 8.0:
+			base_k = "kick_charge_walk_%d" % (int(t * 9.0) % 4)
+		else:
+			base_k = "crouch"
 	elif not on_ground:
 		if jumps_left == 0:
 			base_k = "double_jump_%d" % (int(t * 16.0) % 4)
@@ -2711,6 +2787,8 @@ func _draw() -> void:
 		if flash_a > 0.01:
 			draw_rect(Rect2(0, 0, W, H), Color(flash_col.r, flash_col.g, flash_col.b, flash_a))
 		return
+
+	_draw_watcher()
 
 	# Afterimages
 	for af in afterimages:
@@ -4254,6 +4332,35 @@ func _draw_gameover(font: Font) -> void:
 	draw_string(font, Vector2(0, 272), "Волна: %d  •  Рекорд: %d  •  Счёт: %d  •  %s: %s" % [wave_num, best_wave, score, gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.88, 0.56, ui_a))
 	draw_string(font, Vector2(0, 289), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.95, 0.95, 1.0, 0.90 * ui_a))
 	draw_string(font, Vector2(0, 310), "R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.84, 0.88, 0.98, 0.88 * ui_a))
+
+
+func _draw_watcher() -> void:
+	# Decorative UNREACHABLE floating ledge (NOT in PLATS — player can never stand on it!)
+	var wx: float = WATCHER_POS.x
+	var wy: float = WATCHER_POS.y
+	draw_rect(Rect2(wx - 24.0, wy, 48.0, 9.0), Color(0.14, 0.12, 0.22, 0.96))
+	draw_rect(Rect2(wx - 22.0, wy + 9.0, 44.0, 4.0), Color(0.08, 0.07, 0.14, 0.92))
+	draw_rect(Rect2(wx - 24.0, wy, 48.0, 2.0), Color(0.48, 0.30, 0.86, 0.85))
+	draw_line(Vector2(wx - 16.0, wy + 9.0), Vector2(wx - 10.0, wy + 16.0), Color(0.28, 0.18, 0.48, 0.65), 1.5)
+	draw_line(Vector2(wx + 16.0, wy + 9.0), Vector2(wx + 10.0, wy + 16.0), Color(0.28, 0.18, 0.48, 0.65), 1.5)
+	var wk: String = "idle_0" if (int(t * 2.1) % 2 == 0) else "idle_1"
+	if watcher_ketchup_t > 0.0:
+		var w_el: float = 2.6 - watcher_ketchup_t
+		if w_el < 0.55:
+			wk = "ketchup_0"
+		elif w_el < 1.65:
+			wk = "ketchup_1"
+		elif w_el < 2.05:
+			wk = "ketchup_2"
+		else:
+			wk = "idle_0"
+	if watcher_tex.has(wk):
+		var flip_w: bool = px < wx
+		_draw_spr(watcher_tex[wk], Vector2(wx, wy - 19.0), flip_w, 1.0, Color.WHITE)
+	if watcher_tex.has("bottle"):
+		for wb in watcher_bottles:
+			var ba: float = clampf(float(wb["life"]) / 0.8, 0.0, 1.0)
+			_draw_spr_rot(watcher_tex["bottle"], Vector2(float(wb["x"]), float(wb["y"])), false, 1.0, float(wb["rot"]), Color(1.0, 1.0, 1.0, ba))
 
 
 func _draw_px_heart(pos: Vector2, s: float, col: Color) -> void:
