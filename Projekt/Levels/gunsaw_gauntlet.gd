@@ -125,6 +125,7 @@ var web_wiggle := 0.0
 var block_t := 0.0
 var block_hit_t := 0.0
 var blocking := false
+var parry_t := 0.0
 var hero_hurt_t := 0.0
 var hero_blood: Array = []
 var wave_r := -1.0
@@ -222,6 +223,7 @@ var _cur_scale := 2.0
 var zeike_tex: Dictionary = {}
 var proj_tex: Dictionary = {}
 var gib_tex: Dictionary = {}
+var face_tex: Dictionary = {}
 
 # Music-reactive visualizer (BGM bus ONLY) + HP distortion + low-HP state
 var spec_inst: AudioEffectSpectrumAnalyzerInstance = null
@@ -332,6 +334,10 @@ func _load_textures() -> void:
 		"low_block", "low_block_hit", "low_hurt_0", "low_hurt_1",
 		"ls_block", "ls_block_hit", "ls_hurt_0", "ls_hurt_1",
 		"ls_low_block", "ls_low_block_hit", "ls_low_hurt_0", "ls_low_hurt_1",
+		"idle_2", "idle_3", "parry_0", "parry_1",
+		"low_idle_2", "low_idle_3", "low_parry_0", "low_parry_1",
+		"ls_idle_2", "ls_idle_3", "ls_parry_0", "ls_parry_1",
+		"ls_low_idle_2", "ls_low_idle_3", "ls_low_parry_0", "ls_low_parry_1",
 	]
 	for hk in h_keys:
 		var gg_path := "res://Assets/Sprites/gg_hero_%s.png" % hk
@@ -347,7 +353,7 @@ func _load_textures() -> void:
 			var sp_path: String = GunsawData.get_state_sprite_path(sid, st)
 			if ResourceLoader.exists(sp_path):
 				d[st] = load(sp_path)
-		for pst in ["idle_1", "move_1", "jump_0", "jump_1", "hurt_0", "hurt_1", "panic_0", "panic_1"]:
+		for pst in ["idle_1", "idle_2", "idle_3", "move_1", "move_2", "move_3", "jump_0", "jump_1", "hurt_0", "hurt_1", "panic_0", "panic_1"]:
 			var pp: String = "res://Assets/Sprites/gunsaw_%s_%s.png" % [sid, pst]
 			if ResourceLoader.exists(pp):
 				d[pst] = load(pp)
@@ -383,6 +389,10 @@ func _load_textures() -> void:
 			var pp_res: String = "res://Assets/Sprites/gg_proj_%s.png" % pkey
 			if ResourceLoader.exists(pp_res):
 				proj_tex[pkey] = load(pp_res)
+	for fk in ["idle_0", "idle_1", "low_0", "low_1", "hurt", "block", "parry", "kick", "ls_0", "ls_1", "ls_low", "ko"]:
+		var fp: String = "res://Assets/Sprites/gg_face_%s.png" % fk
+		if ResourceLoader.exists(fp):
+			face_tex[fk] = load(fp)
 
 
 func _init_embers() -> void:
@@ -823,6 +833,7 @@ func _start_fight() -> void:
 	block_t = 0.0
 	block_hit_t = 0.0
 	blocking = false
+	parry_t = 0.0
 	hero_hurt_t = 0.0
 	hero_blood.clear()
 	wave_r = -1.0
@@ -1047,6 +1058,7 @@ func _trigger_last_stand() -> void:
 	block_t = 0.0
 	block_hit_t = 0.0
 	blocking = false
+	parry_t = 0.0
 	hero_hurt_t = 0.0
 	cam_focus = Vector2(px, py - 10.0)
 	projs.clear()
@@ -1206,6 +1218,7 @@ func _process(delta: float) -> void:
 	frost_t = maxf(0.0, frost_t - dt)
 	block_t = maxf(0.0, block_t - dt)
 	block_hit_t = maxf(0.0, block_hit_t - dt)
+	parry_t = maxf(0.0, parry_t - dt)
 	hero_hurt_t = maxf(0.0, hero_hurt_t - dt)
 	if web_t > 0.0:
 		web_t = maxf(0.0, web_t - dt)
@@ -2020,7 +2033,26 @@ func _update_enemies(dt: float) -> void:
 								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 175.0 * pmult_m, "vy": d_m.rotated(a).y * 175.0 * pmult_m, "col": sp["color"], "r": 4.6, "src": sid, "fx": "none", "life": 2.3, "parried": false})
 
 		if Vector2(px - float(e["x"]), py - float(e["y"])).length() < 20.0 and dash_t <= 0.0 and kick_t <= 0.0 and vy <= 40.0:
-			_damage_hero(sid, 2 if sp["trait"] == "rage" else 1, e["x"])
+			if blocking:
+				var away_b: float = 1.0 if px >= float(e["x"]) else -1.0
+				vx = away_b * 225.0
+				vy = -125.0
+				e["vx"] = -away_b * 245.0
+				e["vy"] = -135.0
+				e["hurt_t"] = 0.22
+				e["flash"] = 0.12
+				block_hit_t = 0.18
+				invuln = maxf(invuln, 0.24)
+				energy = minf(100.0, energy + 6.0)
+				hit_stop = maxf(hit_stop, 0.032)
+				shake = maxf(shake, 3.5)
+				var mid_b := Vector2((px + float(e["x"])) * 0.5, (py + float(e["y"])) * 0.5)
+				_spawn_ring(mid_b, Color(0.55, 0.96, 1.0, 0.92), 34.0, 210.0, 2.8)
+				_spawn_particles(mid_b, 12, Color(0.72, 0.98, 1.0), 55.0, 175.0, 90.0, 0.28, 2.2)
+				_popup(Vector2(px, py - 24.0), "ОТТОЛКНУЛ!", Color(0.55, 0.98, 1.0))
+				AudioManager.play_sfx("parry", 1.22)
+			else:
+				_damage_hero(sid, 2 if sp["trait"] == "rage" else 1, e["x"])
 
 		alive_list.append(e)
 	enemies = alive_list
@@ -2101,23 +2133,27 @@ func _update_projectiles(dt: float) -> void:
 				continue
 			if dp < p["r"] + 16.0 and dash_t > 0.0:
 				p["parried"] = true
+				parry_t = 0.28
 				p["vx"] = -p["vx"] * 1.65
 				p["vy"] = -p["vy"] * 1.65
 				p["col"] = Color(0.45, 0.96, 1.0)
 				energy = minf(100.0, energy + 24.0)
 				hit_stop = 0.05
 				shake = 5.5
-				flash_a = 0.3
+				flash_a = 0.22
 				flash_col = Color(0.45, 0.96, 1.0)
 				_spawn_ring(Vector2(p["x"], p["y"]), Color(0.45, 0.96, 1.0), 44.0, 250.0, 3.5)
 				_spawn_particles(Vector2(p["x"], p["y"]), 14, Color(0.55, 0.98, 1.0), 60.0, 190.0, 90.0, 0.35, 2.4)
 				_popup(Vector2(px, py - 24.0), "PARRY!", Color(0.45, 0.98, 1.0))
 				AudioManager.play_sfx("parry", 1.1)
-			elif dp < p["r"] + 12.0 and blocking:
+			elif dp < p["r"] + 12.0 and blocking and ((float(p["x"]) - px) * facing >= -5.0 and float(p["vx"]) * facing <= 10.0):
 				_handle_hero_block(float(p["x"]), Vector2(p["x"], p["y"]))
 				continue
 			elif dp < p["r"] + 10.0:
+				var was_back: bool = blocking
 				var dmg := 2 if p["fx"] == "heavy" else 1
+				if was_back:
+					_popup(Vector2(px, py - 34.0), "В СПИНУ!", Color(1.0, 0.42, 0.46))
 				if p["fx"] == "frost":
 					frost_t = 2.6
 					_popup(Vector2(px, py - 26.0), "ЗАМОРОЗКА!", Color(0.65, 0.96, 1.0))
@@ -2397,7 +2433,7 @@ func _handle_hero_block(src_x: float, hit_pos: Vector2) -> void:
 func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	if invuln > 0.0 or dash_t > 0.0 or kick_t > 0.0 or phase != "fight":
 		return
-	if blocking:
+	if blocking and (src_x - px) * facing >= -6.0:
 		_handle_hero_block(src_x, Vector2(px + facing * 8.0, py))
 		return
 	kick_charging = false
@@ -2407,9 +2443,9 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	hero_hurt_t = 0.36
 	hp = maxi(0, hp - dmg)
 	invuln = 0.72
-	shake = 7.5
-	flash_a = 0.42
-	flash_col = Color(1.0, 0.18, 0.24)
+	shake = 6.2
+	flash_a = 0.15
+	flash_col = Color(0.95, 0.16, 0.22)
 	vx = (1.0 if px >= src_x else -1.0) * 168.0
 	vy = -178.0
 	_spawn_hero_blood(Vector2(px, py), src_x)
@@ -2475,6 +2511,8 @@ func _hero_anim_key() -> String:
 		base_k = "ko"
 	elif hero_hurt_t > 0.0:
 		base_k = "hurt_%d" % (int(hero_hurt_t * 16.0) % 2)
+	elif parry_t > 0.0:
+		base_k = "parry_0" if parry_t > 0.13 else "parry_1"
 	elif blocking:
 		base_k = "block_hit" if block_hit_t > 0.0 else "block"
 	elif kick_t > 0.0:
@@ -2491,7 +2529,7 @@ func _hero_anim_key() -> String:
 	elif Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
 		base_k = "crouch"
 	else:
-		base_k = "idle_%d" % (int(t * 5.0) % 2)
+		base_k = "idle_%d" % (int(t * 5.2) % 4)
 	var sk: String = pfx + base_k
 	if pfx != "" and hero_tex.has(sk):
 		return sk
@@ -2579,9 +2617,11 @@ func _draw() -> void:
 		elif String(e["state"]) == "alert":
 			st = "alert"
 		elif absf(float(e["vx"])) > 10.0:
-			st = "move" if int(t * 8.0 + float(e["x"]) * 0.05) % 2 == 0 else "move_1"
+			var m_idx: int = int(t * 10.0 + float(e["x"]) * 0.05) % 4
+			st = "move" if m_idx == 0 else ("move_%d" % m_idx)
 		else:
-			st = "idle" if int(t * 3.2 + float(e["x"]) * 0.07) % 2 == 0 else "idle_1"
+			var i_idx: int = int(t * 4.2 + float(e["x"]) * 0.07) % 4
+			st = "idle" if i_idx == 0 else ("idle_%d" % i_idx)
 		var tex_dict: Dictionary = gs_tex.get(sid, {})
 		var tex: Texture2D = tex_dict.get(st, tex_dict.get("idle", null))
 		if tex != null:
@@ -2727,7 +2767,7 @@ func _draw() -> void:
 			var bc_col := Color(0.75, 0.98, 1.0, 0.55 if block_hit_t > 0.0 else 0.30)
 			draw_arc(Vector2(px + facing * 6.0, py - 2.0), 14.0 if block_hit_t > 0.0 else 12.0, -PI * 0.45 if facing >= 0.0 else PI * 0.55, PI * 0.45 if facing >= 0.0 else PI * 1.45, 12, bc_col, 2.6 if block_hit_t > 0.0 else 1.8)
 		var hurt_jx: float = (sin(t * 70.0) * 1.4) if hero_hurt_t > 0.0 else 0.0
-		var hero_mod := Color(1.35, 0.82, 0.86, blink_a) if (hero_hurt_t > 0.0 and int(t * 28.0) % 2 == 0) else Color(1.0, 1.0, 1.0, blink_a)
+		var hero_mod := Color(1.16, 0.86, 0.88, blink_a) if (hero_hurt_t > 0.0 and int(t * 24.0) % 2 == 0) else Color(1.0, 1.0, 1.0, blink_a)
 		_draw_spr(hero_tex[h_key], Vector2(px + web_wiggle + hurt_jx, py), facing < 0.0, 1.0, hero_mod)
 		# Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
 		if web_t > 0.0 and phase == "fight":
@@ -3210,7 +3250,7 @@ func _draw_low_hp_fx(font: Font) -> void:
 	draw_polygon(PackedVector2Array([Vector2(0, H), Vector2(cs, H), Vector2(0, H - cs)]), PackedColorArray([c_corner, c_mid, c_mid]))
 	draw_polygon(PackedVector2Array([Vector2(W, H), Vector2(W - cs, H), Vector2(W, H - cs)]), PackedColorArray([c_corner, c_mid, c_mid]))
 	if is_crit:
-		draw_string(font, Vector2(8, 212), "КРИТ. HP!", HORIZONTAL_ALIGNMENT_LEFT, 68, 7, Color(1.0, 0.28, 0.34, 0.55 + hb * 0.45))
+		draw_string(font, Vector2(8, 254), "КРИТ. HP!", HORIZONTAL_ALIGNMENT_LEFT, 68, 7, Color(1.0, 0.28, 0.34, 0.55 + hb * 0.45))
 
 
 func _draw_endless_btn(font: Font) -> void:
@@ -3227,9 +3267,53 @@ func _draw_endless_btn(font: Font) -> void:
 	draw_string(font, ENDLESS_BTN_RECT.position + Vector2(0, 13), txt, HORIZONTAL_ALIGNMENT_CENTER, int(ENDLESS_BTN_RECT.size.x), 8, Color(0.75, 1.0, 1.0) if endless_mode else Color(0.86, 0.78, 0.95))
 
 
+func _draw_hero_portrait() -> void:
+	var fk: String = "idle_0"
+	var border_c := Color(0.42, 0.82, 1.0, 0.92)
+	var jx := 0.0
+	var jy := 0.0
+	if hp <= 0:
+		fk = "ko"
+		border_c = Color(0.58, 0.20, 0.26, 0.92)
+	elif hero_hurt_t > 0.0:
+		fk = "hurt"
+		border_c = Color(1.0, 0.26, 0.32, 0.96)
+		jx = sin(t * 72.0) * 1.8
+		jy = cos(t * 58.0) * 1.0
+	elif parry_t > 0.0:
+		fk = "parry"
+		border_c = Color(0.45, 1.0, 1.0, 1.0)
+	elif blocking:
+		fk = "block"
+		border_c = Color(0.65, 0.98, 1.0, 0.98) if block_hit_t > 0.0 else Color(0.38, 0.88, 1.0, 0.92)
+	elif kick_t > 0.0 or kick_charging:
+		fk = "kick"
+		border_c = Color(1.0, 0.82, 0.28, 0.96)
+	elif last_stand_active and hp < 10:
+		fk = "ls_low"
+		border_c = Color(1.0, 0.36, 0.22, 0.96)
+	elif last_stand_active:
+		fk = "ls_0" if int(t * 4.5) % 2 == 0 else "ls_1"
+		border_c = Color(1.0, 0.88, 0.30, 0.98)
+	elif hp < 10:
+		fk = "low_1" if fmod(t, 3.2) > 2.95 else "low_0"
+		var lp: float = 0.5 + 0.5 * sin(t * 7.5)
+		border_c = Color(0.95, 0.20 + lp * 0.22, 0.28, 0.92)
+	else:
+		fk = "idle_1" if fmod(t, 3.8) > 3.58 else "idle_0"
+	var fr := Rect2(10.0, 206.0, 36.0, 36.0)
+	draw_rect(Rect2(fr.position.x - 1.5, fr.position.y - 1.5, fr.size.x + 3.0, fr.size.y + 3.0), Color(0, 0, 0, 0.90))
+	draw_rect(fr, Color(0.06, 0.05, 0.12, 0.94))
+	if face_tex.has(fk):
+		draw_texture_rect(face_tex[fk], Rect2(fr.position.x + 2.0 + jx, fr.position.y + 2.0 + jy, 32.0, 32.0), false, Color.WHITE)
+	draw_rect(fr, border_c, false, 1.8)
+	draw_rect(Rect2(fr.position.x + 2.0, fr.position.y + 2.0, fr.size.x - 4.0, 1.5), Color(1, 1, 1, 0.22))
+
+
 func _draw_hud(font: Font) -> void:
 	_draw_mm_bar(Vector2(14, 72), hp_disp, float(MAX_HP), Color(1.0, 0.94, 0.32), Color(1.0, 0.42, 0.14), "HP", font)
 	_draw_mm_bar(Vector2(32, 72), energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN", font)
+	_draw_hero_portrait()
 	var w_lbl := ("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES])
 	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 296, 10, Color(1.0, 0.88, 0.45))
 	if combo >= 2:

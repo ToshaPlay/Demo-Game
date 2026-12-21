@@ -285,11 +285,25 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
     panic = state in ("panic_0", "panic_1")
 
     if state == "idle_1":
-        # Subtle breathing frame (chest sinks slightly, arms ease inward, head nods)
+        # 4-frame breathing idle cycle: 0 neutral -> 1 inhale slightly down -> 2 deepest exhale -> 3 rise + blink!
         lean = 0.0
-        bob = 1.0
-        arm_f = (3.1, 2.2)
+        bob = 0.9
+        arm_f = (3.2, 2.2)
         arm_b = (-2.6, 2.4)
+        leg_f = (1.6, 0.0)
+        leg_b = (-1.6, 0.0)
+    elif state == "idle_2":
+        lean = 0.4
+        bob = 1.6
+        arm_f = (2.8, 2.8)
+        arm_b = (-2.3, 2.9)
+        leg_f = (1.6, 0.0)
+        leg_b = (-1.6, 0.0)
+    elif state == "idle_3":
+        lean = -0.3
+        bob = 0.5
+        arm_f = (3.8, 1.1)
+        arm_b = (-3.3, 1.4)
         leg_f = (1.6, 0.0)
         leg_b = (-1.6, 0.0)
     elif state == "alert":
@@ -298,6 +312,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
         arm_f = (4.8, -1.6)
         arm_b = (-4.8, -2.0)
     elif state == "move":
+        # 4-frame Genesis walk/run cycle: 0 contact R -> 1 passing low -> 2 contact L -> 3 passing high!
         lean = 1.8
         bob = -0.8
         arm_f = (5.2, -0.4)
@@ -305,13 +320,26 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
         leg_f = (4.2, -1.8)
         leg_b = (-4.0, -0.6)
     elif state == "move_1":
-        # Opposite alternating stride crossing mid-step for silky walk/run loop!
-        lean = 1.2
-        bob = 0.9
-        arm_f = (-3.8, 1.4)
-        arm_b = (4.4, -0.4)
-        leg_f = (-3.6, -1.2)
-        leg_b = (4.0, -0.8)
+        lean = 1.0
+        bob = 0.8
+        arm_f = (1.0, 2.0)
+        arm_b = (-0.8, 2.2)
+        leg_f = (0.8, -0.4)
+        leg_b = (-0.8, -1.6)
+    elif state == "move_2":
+        lean = 1.9
+        bob = -0.9
+        arm_f = (-4.8, 1.2)
+        arm_b = (5.0, -0.5)
+        leg_f = (-4.0, -0.8)
+        leg_b = (4.2, -1.8)
+    elif state == "move_3":
+        lean = 1.3
+        bob = 0.2
+        arm_f = (-1.4, 2.0)
+        arm_b = (1.2, 1.4)
+        leg_f = (-1.2, -1.8)
+        leg_b = (1.0, -0.2)
     elif state == "jump_0":
         # Rising airborne leap: tucked knees, arms pumping upward, streamlined body
         lean = 1.4
@@ -411,8 +439,8 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
     hx = cx + lean * 1.15
     hy = head_y + bob
 
-    # Tail vertical animation offset so idle/walk/jump/hurt feel super alive!
-    t_dy = 1.6 if state in ("idle_1", "move_1", "jump_0") else (-2.0 if state in ("jump_1", "hurt_0") else (-0.8 if state == "move" else 0.0))
+    # Tail vertical animation offset so 4-frame idle/walk/jump/hurt feel super alive!
+    t_dy = 1.6 if state in ("idle_1", "move_1", "jump_0") else (2.4 if state == "idle_2" else (-1.6 if state in ("idle_3", "move_2") else (-2.0 if state in ("jump_1", "hurt_0") else (-0.8 if state in ("move", "move_3") else 0.0))))
     hip_t = hip_y + t_dy
 
     # ---------------- 1. BACK APPENDAGES / TAIL / WINGS ----------------
@@ -473,7 +501,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
 
     # Extra back appendages (Velvet's 4 spider legs / Chik's wings / Milky & Chompy dorsal fins)
     if spec.get("spider_legs"):
-        sl_sway = 12 if state in ("panic_1", "hurt_0", "jump_1") else (-8 if state in ("jump_0", "idle_1") else (6 if state == "move_1" else 0))
+        sl_sway = 12 if state in ("panic_1", "hurt_0", "jump_1") else (-8 if state in ("jump_0", "idle_1", "idle_3") else (10 if state in ("move_1", "idle_2") else (-6 if state == "move_2" else (4 if state == "move_3" else 0))))
         for ang_d, l_s in [(-168, 9.5), (-145, 10.5), (-122, 9.5), (-102, 8.0)]:
             ar = math.radians(ang_d + sl_sway)
             mx = tx - 2.0 + math.cos(ar) * 5.2
@@ -483,7 +511,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
             s.capsule(tx - 1.5, ty - 2, mx, my, 0.85, fur)
             s.capsule(mx, my, ex0, ey0, 0.72, acc)
     if spec.get("wings"):
-        wf = -3.8 if state in ("jump_0", "panic_0", "hurt_0") else (-2.2 if state in ("move", "attack") else (1.8 if state in ("move_1", "idle_1", "jump_1") else 0.0))
+        wf = -3.8 if state in ("jump_0", "panic_0", "hurt_0") else (-2.4 if state in ("move", "attack", "idle_3") else (2.2 if state in ("move_1", "idle_2", "jump_1") else (1.0 if state in ("idle_1", "move_3") else (-1.4 if state == "move_2" else 0.0))))
         # Upper & lower moth-bird wings!
         s.tri(tx - 2, ty - 2, tx - 11, ty - 9 + wf, tx - 10, ty - 1 + wf, belly)
         s.tri(tx - 2, ty - 2, tx - 11, ty - 9 + wf, tx - 7, ty - 2 + wf, fur)
@@ -683,6 +711,20 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
             s.px(sx_h + 2, sy_h - 2, (255, 228, 72, 255))
             s.px(sx_h + 2, sy_h + 2, (255, 228, 72, 255))
             s.px(sx_h + 3, sy_h, (255, 168, 42, 255))
+    elif state == "idle_3":
+        # Natural gentle blink frame on frame 4 of idle cycle!
+        if spec.get("four_eyes"):
+            s.ellipse(ex_f, ey_f - 0.2, 2.4, 2.0, sclera, cel=False)
+            s.line(ex_f - 1.5, ey_f - 0.8, ex_f + 1.5, ey_f - 0.8, iris)
+            s.line(ex_f - 1.5, ey_f + 0.8, ex_f + 1.5, ey_f + 0.8, iris)
+        elif spec.get("six_eyes"):
+            s.ellipse(ex_f, ey_f, 2.0, 1.4, sclera, cel=False)
+            s.line(ex_f - 1.4, ey_f, ex_f + 1.4, ey_f, iris)
+            for ox, oy in [(-2.4, -2.0), (-2.0, 1.0), (1.0, -2.8), (2.8, -1.8)]:
+                s.px(ex_f + ox, ey_f + oy, iris)
+        else:
+            s.ellipse(ex_f, ey_f, 1.9, 1.2, shade(fur, 0.72), cel=False)
+            s.line(ex_f - 1.4, ey_f, ex_f + 1.4, ey_f, iris if sid in ("milky", "voyager", "baron", "dune") else (28, 14, 24, 255))
     else:
         if spec.get("four_eyes"):
             # Shelly's 4 glowing green visor eyes!
@@ -744,7 +786,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    extra_states = ("idle_1", "alert", "move", "move_1", "jump_0", "jump_1", "attack", "hurt_0", "hurt_1", "death", "panic_0", "panic_1")
+    extra_states = ("idle_1", "idle_2", "idle_3", "alert", "move", "move_1", "move_2", "move_3", "jump_0", "jump_1", "attack", "hurt_0", "hurt_1", "death", "panic_0", "panic_1")
     total = 0
     for sid, spec in SPECIES.items():
         idle_sp = render_species_state(sid, spec, "idle")

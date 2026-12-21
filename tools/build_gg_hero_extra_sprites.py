@@ -249,19 +249,111 @@ def build_hurt_1():
     return c.to_grid()
 
 
+def build_parry_0():
+    """Explosive outstretched forearm deflect swipe with blazing white-cyan parry crescent!"""
+    c = HeroCanvas()
+    # Dynamic forward lunge stance
+    c.capsule(12, 22, 7, 29, 1.85, LEG_L)
+    c.shoe(6, 30)
+    c.capsule(16, 22, 21, 29, 1.85, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+    c.shoe(22, 30)
+    # Torso twisted forward
+    tx, ty = 15.5, 18.0
+    c.ellipse(tx, ty, 4.3, 4.7, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.5, ty + 0.5, CYAN_CORE)
+    # Back arm drawn back for torque
+    c.capsule(tx - 2.0, ty - 2.0, tx - 6.8, ty + 0.5, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    # Whipping scarf flaring behind
+    draw_scarf(c, tx, ty - 4.0, dy_tail=-2, whip=2)
+    # Focused head leaning slightly into parry
+    draw_head(c, tx + 0.5, ty - 8.0, eye_mode="focus", tilt=-1)
+    # Outstretched armored front arm & open palm deflect!
+    c.capsule(tx + 2.0, ty - 2.0, tx + 9.0, ty - 3.5, 1.65, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.ellipse(tx + 9.8, ty - 3.6, 1.8, 2.0, ARMOR_HI, EYE_WHT, CYAN_CORE)
+    c.outline()
+    # Blazing curved Sega Genesis cyan-white slash crescent right in front of palm!
+    for dy in range(-7, 8):
+        curve = int(round(2.4 - (dy * dy) * 0.08))
+        sx = int(tx + 10.5 + curve)
+        sy = int(ty - 3.5 + dy)
+        c.px(sx, sy, (255, 255, 255, 255) if abs(dy) <= 3 else CYAN_CORE)
+        c.px(sx - 1, sy, CYAN_CORE)
+    c.px(tx + 13.5, ty - 8.5, GOLD); c.px(tx + 13.5, ty + 1.5, GOLD)
+    return c.to_grid()
+
+
+def build_parry_1():
+    """Follow-through parry sweep stance with trailing cyan-gold sparks!"""
+    c = HeroCanvas()
+    c.capsule(13, 22, 10, 29, 1.85, LEG_L)
+    c.shoe(9, 30)
+    c.capsule(16, 22, 20, 29, 1.85, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+    c.shoe(21, 30)
+    tx, ty = 15.0, 18.5
+    c.ellipse(tx, ty, 4.3, 4.7, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.2, ty + 0.5, CYAN_CORE)
+    # Back arm raised high
+    c.capsule(tx - 2.0, ty - 2.5, tx - 5.8, ty - 5.8, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    draw_scarf(c, tx, ty - 4.0, dy_tail=0, whip=1)
+    draw_head(c, tx, ty - 8.0, eye_mode="focus", tilt=0)
+    # Front arm swept down-forward in cool follow-through arc
+    c.capsule(tx + 2.0, ty - 1.5, tx + 7.2, ty + 1.5, 1.6, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.outline()
+    # Trailing spark dots curving downward
+    for sx, sy, col in ((25, 10, CYAN_CORE), (27, 13, (255, 255, 255, 255)), (26, 17, GOLD), (24, 21, CYAN_CORE)):
+        c.px(sx, sy, col)
+    return c.to_grid()
+
+
+def build_idle_variant(src_grid, shift_dy=1, scarf_dy=0, blink=False):
+    """Derive pixel-identical idle_2 / idle_3 breathing & blinking frames directly from gg_hero_idle_0/1."""
+    out = hst.empty(W, H)
+    for y in range(H):
+        for x in range(W):
+            col = src_grid[y][x]
+            if col[3] < 10:
+                continue
+            r, gg, b, a = col
+            nx, ny = x, y
+            # Breathe upper torso & head smoothly while keeping feet planted on floor!
+            if y < 22:
+                ny = max(0, min(H - 1, y + shift_dy))
+            # Ripple flowing scarf tail on left (x < 10)
+            if x < 10 and 10 <= y <= 19:
+                ny = max(0, min(H - 1, ny + scarf_dy))
+            out[ny][nx] = (r, gg, b, a)
+    if blink:
+        # Subtle eye blink: replace bright white eye pixels inside head zone with dark eyelid line!
+        for y in range(6, 14):
+            for x in range(16, 22):
+                r, gg, b, a = out[y][x]
+                if a > 200 and r > 220 and gg > 220 and b > 220:
+                    out[y][x] = (34, 88, 164, 255) if y < 10 else (20, 13, 29, 255)
+    return out
+
+
 def main():
     base_poses = {
         "block": build_block(hit=False),
         "block_hit": build_block(hit=True),
         "hurt_0": build_hurt_0(),
         "hurt_1": build_hurt_1(),
+        "parry_0": build_parry_0(),
+        "parry_1": build_parry_1(),
     }
     count = 0
+    # Add true 4-frame idle cycle (idle_2 & idle_3) across ALL 4 hero states!
+    _, _, idle0 = hst.read_png_rgba(str(SPR / "gg_hero_idle_0.png"))
+    _, _, idle1 = hst.read_png_rgba(str(SPR / "gg_hero_idle_1.png"))
+    base_poses["idle_2"] = build_idle_variant(idle1, shift_dy=1, scarf_dy=1, blink=False)
+    base_poses["idle_3"] = build_idle_variant(idle0, shift_dy=0, scarf_dy=-1, blink=True)
+
     for idx, (k, g) in enumerate(base_poses.items()):
+        tkey = "hurt" if k.startswith("hurt") else (k if k.startswith("idle") else "crouch")
         hst.write_png_rgba(str(SPR / f"gg_hero_{k}.png"), g)
-        hst.write_png_rgba(str(SPR / f"gg_hero_low_{k}.png"), hst.make_low(g, "hurt" if k.startswith("hurt") else "crouch"))
-        hst.write_png_rgba(str(SPR / f"gg_hero_ls_{k}.png"), hst.make_last_stand(g, "hurt" if k.startswith("hurt") else "crouch", idx))
-        hst.write_png_rgba(str(SPR / f"gg_hero_ls_low_{k}.png"), hst.make_ls_low(g, "hurt" if k.startswith("hurt") else "crouch", idx))
+        hst.write_png_rgba(str(SPR / f"gg_hero_low_{k}.png"), hst.make_low(g, tkey))
+        hst.write_png_rgba(str(SPR / f"gg_hero_ls_{k}.png"), hst.make_last_stand(g, tkey, idx))
+        hst.write_png_rgba(str(SPR / f"gg_hero_ls_low_{k}.png"), hst.make_ls_low(g, tkey, idx))
         count += 4
         print(f"wrote gg_hero_[low_/ls_/ls_low_]{k}.png (4 files)")
 
@@ -272,7 +364,7 @@ def main():
     hst.write_png_rgba(str(SPR / "gg_hero_ls_hurt.png"), hst.make_last_stand(h0, "hurt", 0))
     hst.write_png_rgba(str(SPR / "gg_hero_ls_low_hurt.png"), hst.make_ls_low(h0, "hurt", 0))
     count += 4
-    print(f"DONE: {count} hero block & hurt sprites written (32x34 RGBA)!")
+    print(f"DONE: {count} hero block, hurt, parry & idle sprites written (32x34 RGBA)!")
 
 
 if __name__ == "__main__":
