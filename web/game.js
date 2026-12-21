@@ -429,8 +429,8 @@
     "gunsaw_chompy", "gunsaw_roza", "gunsaw_voyager", "gunsaw_baron", "gunsaw_chik",
     "gunsaw_crystal", "gunsaw_velvet", "gunsaw_icke", "gunsaw_shelly", "gunsaw_dune",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"]
-      .flatMap((id) => ["idle","alert","move","attack","death","panic_0","panic_1"].map((st) => `gunsaw_${id}_${st}`)),
-    ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","ko","victory_0","victory_1"]
+      .flatMap((id) => ["idle","idle_1","alert","move","move_1","jump_0","jump_1","attack","hurt_0","hurt_1","death","panic_0","panic_1"].map((st) => `gunsaw_${id}_${st}`)),
+    ...["idle_0","idle_1","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","hurt","hurt_0","hurt_1","block","block_hit","ko","victory_0","victory_1"]
       .flatMap((k) => [`gg_hero_${k}`, `gg_hero_low_${k}`, `gg_hero_ls_${k}`, `gg_hero_ls_low_${k}`]),
     "gg_hero_ls_aura_0", "gg_hero_ls_aura_1",
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
@@ -7782,7 +7782,9 @@
       hp: GG_MAX_HP, hpDisp: GG_MAX_HP, energy: 50,
       invuln: 0, dashT: 0, dashCd: 0, dashDir: 1, kickT: 0, kickDir: 1,
       kickCharging: false, kickCharge: 0, kickChargeKey: "", kickDmg: 2,
-      frostT: 0, webT: 0, webBreak: 0, webLastDir: 0, webWiggle: 0, waveR: -1, waveX: 0, waveY: 0,
+      frostT: 0, webT: 0, webBreak: 0, webLastDir: 0, webWiggle: 0,
+      blockT: 0, blockHitT: 0, blocking: false, heroHurtT: 0, heroBlood: [],
+      waveR: -1, waveX: 0, waveY: 0,
       combo: 0, comboT: 0, score: 0,
       waveNum: 1, waveBannerT: 0, waveBannerTxt: "", waveBannerCol: "#ff618f",
       waveDelayT: 0, pendingWave: 0, pendingSpawns: [],
@@ -7810,7 +7812,9 @@
     gg.hp = GG_MAX_HP; gg.hpDisp = GG_MAX_HP; gg.energy = 50;
     gg.invuln = 0; gg.dashT = 0; gg.dashCd = 0; gg.kickT = 0;
     gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = ""; gg.kickDmg = 2;
-    gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0; gg.waveR = -1;
+    gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
+    gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.heroHurtT = 0; gg.heroBlood = [];
+    gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.waveDelayT = 0; gg.pendingWave = 0; gg.pendingSpawns = [];
     gg.lastStandUsed = false; gg.lastStandActive = false; gg.lastStandT = 0; gg.lastStandStage = 0;
@@ -7907,7 +7911,7 @@
         burst: 0, burstT: 0, flash: 0, dead: false, deadT: 0,
         tongueT: 0, tongueLen: 0, rage: false,
         jumpCd: 0.6 + Math.random() * 1.2, dodgeCd: 0.8 + Math.random() * 1.4, dropT: 0, sayCd: 1.2 + Math.random() * 1.8,
-        aliveT: 0, longAliveSaid: false, lastOneSaid: false, waveMulti: n >= 2, panicT: 0,
+        aliveT: 0, longAliveSaid: false, lastOneSaid: false, waveMulti: n >= 2, panicT: 0, hurtT: 0, grounded: false,
       });
       if (i === 0 || (n >= 4 && i === n - 1)) ggEnemySay(gg.enemies[gg.enemies.length - 1], "spawn", true);
       ggSpawnRing(sx, sy, sp.color, 36, 175, 2.5);
@@ -7932,6 +7936,7 @@
     gg.hp = 1;
     gg.vx = 0; gg.vy = 0; gg.kickT = 0; gg.kickCharging = false; gg.kickCharge = 0; gg.dashT = 0;
     gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
+    gg.blockT = 0; gg.blockHitT = 0; gg.blocking = false; gg.heroHurtT = 0;
     gg.camFocusX = gg.px; gg.camFocusY = gg.py - 10;
     gg.projs = [];
     gg.shake = 0; gg.flashA = 0.45; gg.flashCol = "#ffe673";
@@ -8098,6 +8103,7 @@
     e.hp -= dmg;
     e.flash = 0.22;
     if (e.sp.trait === "rage" && e.hp > 0) e.rage = true;
+    if (e.hp > 0) e.hurtT = 0.28;
     if (!isWave) gg.energy = Math.min(100, gg.energy + 14);
     else if (e.hp > 0) e.panicT = Math.max(e.panicT || 0, 1.6);
     gg.hitStop = 0.032;
@@ -8146,9 +8152,47 @@
     }
   }
 
+  function spawnGGHeroBlood(x, y, srcX) {
+    if (!gg.heroBlood) gg.heroBlood = [];
+    const dirAway = x >= srcX ? 1 : -1;
+    const pal = ["#f21f33", "#cc0f24", "#ff4757", "#9e0a1a"];
+    for (let i = 0; i < 11; i++) {
+      if (gg.heroBlood.length >= 64) gg.heroBlood.shift();
+      gg.heroBlood.push({
+        x: x + (Math.random() * 8 - 4), y: y + (Math.random() * 9 - 6),
+        vx: dirAway * (55 + Math.random() * 130) + (Math.random() * 84 - 42),
+        vy: -(55 + Math.random() * 140),
+        s: 1.6 + Math.random() * 1.1,
+        col: pal[Math.floor(Math.random() * pal.length)],
+        life: 0.32 + Math.random() * 0.26, max: 0.58,
+      });
+    }
+  }
+
+  function handleGGHeroBlock(srcX, hx, hy) {
+    gg.blockHitT = 0.16;
+    gg.energy = Math.min(100, gg.energy + 5);
+    gg.vx = (gg.px >= srcX ? 1 : -1) * 110;
+    gg.hitStop = Math.max(gg.hitStop, 0.026);
+    gg.shake = Math.max(gg.shake, 2.8);
+    const sx = (hx + (gg.px + gg.facing * 8)) * 0.5;
+    const sy = (hy + (gg.py - 2)) * 0.5;
+    ggSpawnRing(sx, sy, "#8cf5ff", 26, 195, 2.4);
+    ggSpawnParticles(sx, sy, 9, "#bffaff", 45, 155, 90, 0.24, 2.0);
+    ggSpawnParticles(sx, sy, 4, "#ffe65c", 35, 130, 60, 0.22, 1.8);
+    ggPopup(gg.px, gg.py - 24, "БЛОК!", "#8cfaff");
+    playSfx("parry", 1.38);
+  }
+
   function damageGGHero(srcId, dmg, srcX) {
     if (gg.invuln > 0 || gg.dashT > 0 || gg.kickT > 0 || gg.phase !== "fight") return;
+    if (gg.blocking) {
+      handleGGHeroBlock(srcX, gg.px + gg.facing * 8, gg.py);
+      return;
+    }
     gg.kickCharging = false; gg.kickCharge = 0;
+    gg.blocking = false; gg.blockT = 0;
+    gg.heroHurtT = 0.36;
     gg.hp = Math.max(0, gg.hp - dmg);
     gg.invuln = 0.72;
     gg.shake = 6.5;
@@ -8156,6 +8200,8 @@
     gg.flashCol = "#ff2e3d";
     gg.vx = (gg.px >= srcX ? 1 : -1) * 165;
     gg.vy = -175;
+    spawnGGHeroBlood(gg.px, gg.py, srcX);
+    ggSpawnParticles(gg.px, gg.py, 8, "#ff475c", 45, 160, 180, 0.34, 2.2);
     playSfx("hurt", 1.0);
     if (gg.hp <= 0) {
       if (!gg.lastStandUsed) triggerGGLastStand();
@@ -8366,9 +8412,17 @@
         ggSpawnParticles(gg.px, gg.py, 10, "#73f5ff", 40, 140, 80, 0.28, 2.2);
         playSfx("double_jump", 1.35);
       } else if ((["KeyC", "KeyX"].includes(code) || (isJump && downHeld)) && gg.kickT <= 0 && !gg.kickCharging) {
+        gg.blocking = false; gg.blockT = 0;
         gg.kickCharging = true; gg.kickCharge = 0; gg.kickChargeKey = code;
         playSfx("tick", 0.78);
-      } else if (["KeyQ", "KeyF"].includes(code) && gg.energy >= 100) {
+      } else if (code === "KeyF") {
+        if (gg.dashT <= 0 && gg.kickT <= 0 && (gg.heroHurtT || 0) <= 0.22) {
+          gg.kickCharging = false; gg.kickCharge = 0;
+          gg.blocking = true; gg.blockT = Math.max(gg.blockT || 0, 0.20);
+          playSfx("tick", 0.90);
+        }
+      } else if (code === "KeyQ" && gg.energy >= 100) {
+        gg.blocking = false; gg.blockT = 0;
         gg.energy = 0; gg.waveR = 8; gg.waveX = gg.px; gg.waveY = gg.py;
         gg.shake = 12; gg.hitStop = 0.06; gg.flashA = 0.65; gg.flashCol = "#ffdb40"; gg.projs = [];
         ggSpawnRing(gg.px, gg.py, "#ffe047", 240, 560, 6);
@@ -8407,6 +8461,23 @@
       const pt = gg.particles[i];
       pt.life -= dt; pt.vy += pt.g * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
       if (pt.life <= 0) gg.particles.splice(i, 1);
+    }
+    // Small flying red hero blood droplets (strictly NEVER stain floors/walls/platforms!)
+    if (gg.heroBlood && gg.heroBlood.length) {
+      for (let i = gg.heroBlood.length - 1; i >= 0; i--) {
+        const bd = gg.heroBlood[i];
+        bd.life -= dt;
+        const prevBy = bd.y;
+        bd.vy += 520 * dt;
+        bd.x += bd.vx * dt; bd.y += bd.vy * dt;
+        let hitS = bd.y >= GG_FLOOR_Y || bd.x <= 4 || bd.x >= GG_ARENA_W - 4;
+        if (!hitS && bd.vy > 0) {
+          for (const pl of GG_PLATS) {
+            if (bd.x >= pl.x && bd.x <= pl.x + pl.w && prevBy <= pl.y && bd.y >= pl.y) { hitS = true; break; }
+          }
+        }
+        if (bd.life <= 0 || hitS) gg.heroBlood.splice(i, 1);
+      }
     }
     for (let i = gg.afterimages.length - 1; i >= 0; i--) {
       gg.afterimages[i].life -= dt;
@@ -8530,6 +8601,9 @@
     gg.invuln = Math.max(0, gg.invuln - dt);
     gg.dashCd = Math.max(0, gg.dashCd - dt);
     gg.frostT = Math.max(0, gg.frostT - dt);
+    gg.blockT = Math.max(0, (gg.blockT || 0) - dt);
+    gg.blockHitT = Math.max(0, (gg.blockHitT || 0) - dt);
+    gg.heroHurtT = Math.max(0, (gg.heroHurtT || 0) - dt);
     if (gg.webT > 0) {
       gg.webT = Math.max(0, gg.webT - dt);
       gg.webWiggle = (gg.webWiggle || 0) * Math.max(0, 1 - dt * 16);
@@ -8584,17 +8658,23 @@
     const moveIn = (ggKeys.has("ArrowRight") || ggKeys.has("KeyD") ? 1 : 0) - (ggKeys.has("ArrowLeft") || ggKeys.has("KeyA") ? 1 : 0);
     const spMult = gg.frostT > 0 ? 0.68 : gg.webT > 0 ? 0.60 : 1.0;
     gg.afterCd -= dt;
+    const fHeld = ggKeys.has("KeyF");
+    gg.blocking = (fHeld || (gg.blockT || 0) > 0) && gg.webT <= 0 && gg.dashT <= 0 && gg.kickT <= 0 && !gg.kickCharging && (gg.heroHurtT || 0) <= 0.22 && gg.hp > 0;
     if (gg.webT > 0) {
+      gg.blocking = false; gg.blockT = 0;
       gg.vx += (0 - gg.vx) * Math.min(1, dt * 22);
       gg.vy += GG_GRAV * dt;
       gg.dashT = 0; gg.kickT = 0; gg.kickCharging = false;
     } else if (gg.dashT > 0) {
+      gg.blocking = false;
       gg.dashT -= dt; gg.vx = gg.dashDir * 440; gg.vy = 0;
       if (gg.afterCd <= 0) { gg.afterCd = 0.032; ggSpawnAfter("jump_0", "#61f5ff"); }
     } else if (gg.kickT > 0) {
+      gg.blocking = false;
       gg.kickT -= dt; gg.vx = gg.kickDir * (420 + (gg.kickDmg - 2) * 65); gg.vy = 0;
       if (gg.afterCd <= 0) { gg.afterCd = 0.028; ggSpawnAfter("dropkick_0", gg.kickDmg === 4 ? "#ffeb47" : "#ff5770"); }
     } else if (gg.kickCharging) {
+      gg.blocking = false;
       gg.kickCharge = Math.min(1, (gg.kickCharge || 0) + dt * 1.15);
       if (moveIn !== 0) gg.facing = moveIn;
       gg.vx = moveIn * 218 * spMult * 0.38;
@@ -8603,6 +8683,13 @@
         const sc = gg.kickCharge >= 0.62 ? "#fff047" : gg.kickCharge >= 0.30 ? "#ff9e3d" : "#ff6b80";
         ggSpawnParticles(gg.px + (Math.random() * 20 - 10), gg.py + (Math.random() * 18 - 8), 1, sc, 25, 75, -40, 0.22, 1.8);
       }
+    } else if (gg.blocking) {
+      if (moveIn !== 0) gg.facing = moveIn;
+      gg.vx = moveIn * 218 * spMult * 0.28;
+      gg.vy += GG_GRAV * dt;
+    } else if ((gg.heroHurtT || 0) > 0.14) {
+      gg.vx += (0 - gg.vx) * Math.min(1, dt * 3.5);
+      gg.vy += GG_GRAV * dt;
     } else {
       gg.vx = moveIn * 218 * spMult; if (moveIn !== 0) gg.facing = moveIn;
       gg.vy += GG_GRAV * dt;
@@ -8628,6 +8715,7 @@
     const livingCount = gg.enemies.reduce((s, le) => s + (le.dead ? 0 : 1), 0);
     for (const e of gg.enemies) {
       if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+      e.hurtT = Math.max(0, (e.hurtT || 0) - dt);
       e.panicT = Math.max(0, (e.panicT || 0) - dt);
       if (e.dead) { e.deadT += dt; e.vy += GG_GRAV * dt; e.y = Math.min(GG_FLOOR_Y - 12, e.y + e.vy * dt); continue; }
       alive++;
@@ -8692,6 +8780,7 @@
         }
       }
       if (e.y >= GG_FLOOR_Y - 14) { e.y = GG_FLOOR_Y - 14; e.vy = 0; eGround = true; }
+      e.grounded = eGround;
       if (eGround) {
         let threat = false;
         if ((gg.kickT > 0 || gg.dashT > 0) && distH < 86 && Math.abs(gg.py - e.y) < 46) {
@@ -8770,6 +8859,9 @@
           gg.hitStop = 0.045; gg.shake = 4.5;
           playSfx("parry", 1.1);
           ggPopup(p.x, p.y - 6, "PARRY!", "#73faff");
+        } else if (gg.blocking) {
+          handleGGHeroBlock(p.x, p.x, p.y);
+          gg.projs.splice(i, 1);
         } else {
           if (p.kind === "frost") gg.frostT = 2.0;
           else if (p.kind === "web") {
@@ -9607,11 +9699,24 @@
       if (e.gibsBurst) continue;
       const isStoic = e.id === "baron" || e.id === "shelly";
       const isPanicking = !e.dead && ((e.panicT || 0) > 0 || (e.hp === 1 && e.maxHp >= 2 && !isStoic));
-      const st = e.dead ? "death" : (isPanicking ? `panic_${Math.floor(gg.t * 10) % 2}` : e.state);
+      const eHurt = e.hurtT || 0;
+      const eGrounded = e.grounded !== undefined ? e.grounded : true;
+      let st;
+      if (e.dead) st = "death";
+      else if (eHurt > 0) st = `hurt_${Math.floor(eHurt * 16) % 2}`;
+      else if (isPanicking) st = `panic_${Math.floor(gg.t * 10) % 2}`;
+      else if (!eGrounded) st = e.vy < 0 ? "jump_0" : "jump_1";
+      else if (e.state === "attack") st = "attack";
+      else if (e.state === "alert") st = "alert";
+      else if (Math.abs(e.vx) > 10) st = Math.floor(gg.t * 8 + e.x * 0.05) % 2 === 0 ? "move" : "move_1";
+      else st = Math.floor(gg.t * 3.2 + e.x * 0.07) % 2 === 0 ? "idle" : "idle_1";
       const im = imgs[`gunsaw_${e.id}_${st}`] || imgs[`gunsaw_${e.id}_idle`] || imgs[`gunsaw_${e.id}`];
       const al = e.sp.trait === "cloak" ? 0.52 + 0.36 * Math.sin(gg.t * 4.5) : 1.0;
-      const jx = (isPanicking && !isStoic) ? Math.sin(gg.t * 58 + e.x * 0.13) * 1.15 : 0;
+      const jx = eHurt > 0 ? Math.sin(gg.t * 72 + e.x) * 2.2 : ((isPanicking && !isStoic) ? Math.sin(gg.t * 58 + e.x * 0.13) * 1.15 : 0);
+      ctx.save();
+      if (e.flash > 0 && Math.floor(gg.t * 30) % 2 === 0) ctx.filter = "brightness(2.0)";
       drawGGSpr(im, e.x + jx, e.y, e.dir < 0, 1.0, al);
+      ctx.restore();
       if (isPanicking) {
         const swY = e.y - 12 + ((gg.t * 24 + e.x * 0.17) % 10);
         ctx.fillStyle = "rgba(140,235,255,0.88)";
@@ -9675,6 +9780,8 @@
     const hPfx = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
     let hBase;
     if (gg.hp <= 0) hBase = "ko";
+    else if ((gg.heroHurtT || 0) > 0) hBase = `hurt_${Math.floor(gg.heroHurtT * 16) % 2}`;
+    else if (gg.blocking) hBase = (gg.blockHitT || 0) > 0 ? "block_hit" : "block";
     else if (gg.kickT > 0) hBase = "dropkick_0";
     else if (gg.kickCharging) hBase = "crouch";
     else if (!gg.onGround) {
@@ -9760,8 +9867,22 @@
       if (ch >= 0.62) { ctx.fillStyle = "#fff561"; ctx.font = "bold 7px monospace"; ctx.textAlign = "center"; ctx.fillText("MAX 4!", gg.px, gg.py - 30); }
     }
     const wx = gg.px + (gg.webWiggle || 0);
+    if (gg.blocking) {
+      const bHit = (gg.blockHitT || 0) > 0;
+      ctx.save();
+      ctx.strokeStyle = bHit ? "rgba(191,250,255,0.68)" : "rgba(140,245,255,0.34)";
+      ctx.lineWidth = bHit ? 2.6 : 1.8;
+      ctx.beginPath();
+      ctx.arc(gg.px + gg.facing * 6, gg.py - 2, bHit ? 14 : 12, gg.facing >= 0 ? -Math.PI * 0.45 : Math.PI * 0.55, gg.facing >= 0 ? Math.PI * 0.45 : Math.PI * 1.45);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const hurtJx = (gg.heroHurtT || 0) > 0 ? Math.sin(gg.t * 70) * 1.4 : 0;
     const hAlpha = gg.invuln > 0 && gg.phase === "fight" && Math.floor(gg.t * 20) % 2 === 0 ? 0.42 : 1.0;
-    drawGGSpr(ggHeroImg(hKey), wx, gg.py, gg.facing < 0, 1.0, hAlpha);
+    ctx.save();
+    if ((gg.heroHurtT || 0) > 0 && Math.floor(gg.t * 28) % 2 === 0) ctx.filter = "brightness(1.35) saturate(1.4)";
+    drawGGSpr(ggHeroImg(hKey), wx + hurtJx, gg.py, gg.facing < 0, 1.0, hAlpha);
+    ctx.restore();
     // Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
     if (gg.webT > 0 && gg.phase === "fight") {
       ctx.strokeStyle = "rgba(242,245,255,0.92)"; ctx.lineWidth = 1.8;
@@ -9784,10 +9905,16 @@
       ctx.fillStyle = !fl ? "#fff56b" : "#a6a6b8"; ctx.fillText("D→", wx + 16, gg.py - 33);
     }
 
-    // Particles
+    // Particles & small flying red hero blood droplets (never stain surfaces!)
     for (const pt of gg.particles) {
       ctx.globalAlpha = Math.max(0, pt.life / pt.max); ctx.fillStyle = pt.col;
       ctx.fillRect(pt.x - pt.s / 2, pt.y - pt.s / 2, pt.s, pt.s);
+    }
+    if (gg.heroBlood && gg.heroBlood.length) {
+      for (const bd of gg.heroBlood) {
+        ctx.globalAlpha = Math.max(0, bd.life / bd.max); ctx.fillStyle = bd.col;
+        ctx.fillRect(bd.x - bd.s / 2, bd.y - bd.s / 2, bd.s, bd.s);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -9848,7 +9975,7 @@
       ctx.textAlign = "center";
       if (gg.combo >= 2) { ctx.fillStyle = "#ff6bb8"; ctx.font = "bold 12px monospace"; ctx.fillText(`КОМБО ×${gg.combo}`, CAM_W - 76, 44); }
       ctx.fillStyle = "rgba(214,230,255,0.88)"; ctx.font = "bold 6px monospace";
-      ctx.fillText("A/D: Бег • SPACE: Прыжок • Удерж. C/X/↓+SPACE: Дропкик (до 4) • SHIFT: PARRY • Q: OVERDRIVE • N: Арена • B: Бескон.", CAM_W / 2, 315);
+      ctx.fillText("A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик (до 4) • SHIFT: PARRY • Q: OVERDRIVE • N: Арена • B: Бескон.", CAM_W / 2, 315);
       if (gg.waveBannerT > 0) {
         const a = Math.min(1, gg.waveBannerT);
         ctx.fillStyle = `rgba(0,0,0,${0.76 * a})`; ctx.fillRect(0, 126, CAM_W, 40);

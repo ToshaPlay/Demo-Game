@@ -284,7 +284,15 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
     leg_b = (-1.6, 0.0)
     panic = state in ("panic_0", "panic_1")
 
-    if state == "alert":
+    if state == "idle_1":
+        # Subtle breathing frame (chest sinks slightly, arms ease inward, head nods)
+        lean = 0.0
+        bob = 1.0
+        arm_f = (3.1, 2.2)
+        arm_b = (-2.6, 2.4)
+        leg_f = (1.6, 0.0)
+        leg_b = (-1.6, 0.0)
+    elif state == "alert":
         lean = -0.8
         bob = -1.6
         arm_f = (4.8, -1.6)
@@ -296,6 +304,46 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
         arm_b = (-5.2, 1.2)
         leg_f = (4.2, -1.8)
         leg_b = (-4.0, -0.6)
+    elif state == "move_1":
+        # Opposite alternating stride crossing mid-step for silky walk/run loop!
+        lean = 1.2
+        bob = 0.9
+        arm_f = (-3.8, 1.4)
+        arm_b = (4.4, -0.4)
+        leg_f = (-3.6, -1.2)
+        leg_b = (4.0, -0.8)
+    elif state == "jump_0":
+        # Rising airborne leap: tucked knees, arms pumping upward, streamlined body
+        lean = 1.4
+        bob = -2.2
+        arm_f = (5.0, -4.4)
+        arm_b = (-4.4, 2.6)
+        leg_f = (3.4, -3.6)
+        leg_b = (-2.6, -1.4)
+    elif state == "jump_1":
+        # Falling anticipation: splayed limbs catching air, arms raised for balance
+        lean = -0.6
+        bob = -1.0
+        arm_f = (5.4, -3.2)
+        arm_b = (-5.2, -3.0)
+        leg_f = (2.8, -1.8)
+        leg_b = (-3.0, -2.4)
+    elif state == "hurt_0":
+        # Sharp backward recoil flinch frame!
+        lean = -3.0
+        bob = -1.2
+        arm_f = (5.8, -3.4)
+        arm_b = (-5.4, -2.2)
+        leg_f = (3.4, -1.8)
+        leg_b = (-1.6, 0.0)
+    elif state == "hurt_1":
+        # Stagger rebound crouched defensive recovery frame!
+        lean = -1.3
+        bob = 1.4
+        arm_f = (2.6, 0.6)
+        arm_b = (-2.4, 1.0)
+        leg_f = (2.0, 0.0)
+        leg_b = (-2.4, -0.6)
     elif state == "attack":
         lean = 2.6
         bob = 0.8
@@ -363,66 +411,71 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
     hx = cx + lean * 1.15
     hy = head_y + bob
 
+    # Tail vertical animation offset so idle/walk/jump/hurt feel super alive!
+    t_dy = 1.6 if state in ("idle_1", "move_1", "jump_0") else (-2.0 if state in ("jump_1", "hurt_0") else (-0.8 if state == "move" else 0.0))
+    hip_t = hip_y + t_dy
+
     # ---------------- 1. BACK APPENDAGES / TAIL / WINGS ----------------
     tail = spec.get("tail")
     if tail == "bushy_tip":
-        s.capsule(tx - 3, hip_y - 1, tx - 9, hip_y - 4, 2.4, fur)
-        s.ellipse(tx - 10, hip_y - 5, 2.4, 2.0, acc)
+        s.capsule(tx - 3, hip_y - 1, tx - 9, hip_t - 4, 2.4, fur)
+        s.ellipse(tx - 10, hip_t - 5, 2.4, 2.0, acc)
     elif tail in ("fluffy", "fluffy_big"):
         rr = 3.2 if tail == "fluffy_big" else 2.6
-        s.capsule(tx - 3, hip_y, tx - 8, hip_y - 4, rr, fur)
-        s.ellipse(tx - 9, hip_y - 5, rr * 0.9, rr * 0.9, belly)
+        s.capsule(tx - 3, hip_y, tx - 8, hip_t - 4, rr, fur)
+        s.ellipse(tx - 9, hip_t - 5, rr * 0.9, rr * 0.9, belly)
     elif tail == "leaf2":
-        s.capsule(tx - 2, hip_y - 1, tx - 9, hip_y - 6, 2.1, acc)
-        s.capsule(tx - 2, hip_y + 1, tx - 10, hip_y + 1, 1.9, fur)
-        s.line(tx - 4, hip_y - 3, tx - 10, hip_y - 6, shade(acc, 0.72))
+        s.capsule(tx - 2, hip_y - 1, tx - 9, hip_t - 6, 2.1, acc)
+        s.capsule(tx - 2, hip_y + 1, tx - 10, hip_t + 1, 1.9, fur)
+        s.line(tx - 4, hip_y - 3, tx - 10, hip_t - 6, shade(acc, 0.72))
     elif tail == "shark":
-        s.capsule(tx - 3, hip_y, tx - 10, hip_y + 2, 2.9, fur)
-        s.tri(tx - 9, hip_y + 2, tx - 13, hip_y - 4, tx - 12, hip_y + 2, fur)
-        s.tri(tx - 9, hip_y + 2, tx - 13, hip_y + 6, tx - 12, hip_y + 2, acc)
+        s.capsule(tx - 3, hip_y, tx - 10, hip_t + 2, 2.9, fur)
+        s.tri(tx - 9, hip_t + 2, tx - 13, hip_t - 4, tx - 12, hip_t + 2, fur)
+        s.tri(tx - 9, hip_t + 2, tx - 13, hip_t + 6, tx - 12, hip_t + 2, acc)
     elif tail == "finned":
-        s.capsule(tx - 3, hip_y, tx - 10, hip_y - 2, 2.6, fur)
-        s.tri(tx - 7, hip_y - 3, tx - 11, hip_y - 7, tx - 10, hip_y - 2, acc)
-        s.tri(tx - 9, hip_y + 1, tx - 12, hip_y + 4, tx - 11, hip_y, acc)
+        s.capsule(tx - 3, hip_y, tx - 10, hip_t - 2, 2.6, fur)
+        s.tri(tx - 7, hip_t - 3, tx - 11, hip_t - 7, tx - 10, hip_t - 2, acc)
+        s.tri(tx - 9, hip_t + 1, tx - 12, hip_t + 4, tx - 11, hip_t, acc)
     elif tail == "spurred_thin":
-        s.line(tx - 3, hip_y, tx - 10, hip_y - 3, fur)
-        s.line(tx - 3, hip_y + 1, tx - 10, hip_y - 2, fur)
-        s.tri(tx - 8, hip_y - 2, tx - 10, hip_y - 6, tx - 6, hip_y - 3, acc)
-        s.px(tx - 11, hip_y - 4, acc)
+        s.line(tx - 3, hip_y, tx - 10, hip_t - 3, fur)
+        s.line(tx - 3, hip_y + 1, tx - 10, hip_t - 2, fur)
+        s.tri(tx - 8, hip_t - 2, tx - 10, hip_t - 6, tx - 6, hip_t - 3, acc)
+        s.px(tx - 11, hip_t - 4, acc)
     elif tail == "scorpion":
         # Massive curved glowing radioactive tail!
-        pts = [(tx - 3, hip_y), (tx - 9, hip_y - 4), (tx - 11, hip_y - 12), (tx - 6, hip_y - 19),
-               (tx + (3 if state == "attack" else -1), hip_y - (18 if state == "attack" else 20))]
+        pts = [(tx - 3, hip_y), (tx - 9, hip_t - 4), (tx - 11, hip_t - 12), (tx - 6, hip_t - 19),
+               (tx + (3 if state == "attack" else -1), hip_t - (18 if state == "attack" else 20))]
         for i in range(len(pts) - 1):
             s.capsule(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 2.1 - i * 0.15, fur)
             s.px(pts[i][0], pts[i][1], acc) # neon green ring pattern!
         stx, sty = pts[-1]
         s.tri(stx, sty - 1, stx + 4, sty + 1, stx, sty + 2, acc)
     elif tail == "abdomen":
-        s.ellipse(tx - 6, hip_y + 1, 3.6, 2.8, fur)
-        s.line(tx - 8, hip_y, tx - 4, hip_y, acc)
-        s.line(tx - 8, hip_y + 2, tx - 4, hip_y + 2, acc)
+        s.ellipse(tx - 6, hip_t + 1, 3.6, 2.8, fur)
+        s.line(tx - 8, hip_t, tx - 4, hip_t, acc)
+        s.line(tx - 8, hip_t + 2, tx - 4, hip_t + 2, acc)
     elif tail == "chik_curve":
-        s.capsule(tx - 3, hip_y, tx - 8, hip_y - 4, 1.8, belly)
-        s.ellipse(tx - 9, hip_y - 6, 1.8, 1.6, acc)
+        s.capsule(tx - 3, hip_y, tx - 8, hip_t - 4, 1.8, belly)
+        s.ellipse(tx - 9, hip_t - 6, 1.8, 1.6, acc)
     elif tail == "crystal":
-        s.capsule(tx - 3, hip_y, tx - 10, hip_y + 1, 2.2, fur)
+        s.capsule(tx - 3, hip_y, tx - 10, hip_t + 1, 2.2, fur)
         for ox, oy in [(-5, -2), (-8, -1), (-11, 0)]:
-            s.tri(tx + ox, oy + hip_y + 1, tx + ox - 2, oy + hip_y - 3, tx + ox + 1, oy + hip_y, acc)
+            s.tri(tx + ox, oy + hip_t + 1, tx + ox - 2, oy + hip_t - 3, tx + ox + 1, oy + hip_t, acc)
     elif tail == "wavy_fluff":
-        s.line(tx - 3, hip_y, tx - 10, hip_y - 2, fur)
-        s.line(tx - 10, hip_y - 2, tx - 13, hip_y + 1, fur)
-        s.ellipse(tx - 8, hip_y - 1, 1.6, 1.4, belly)
-        s.ellipse(tx - 12, hip_y + 1, 1.6, 1.4, belly)
+        s.line(tx - 3, hip_y, tx - 10, hip_t - 2, fur)
+        s.line(tx - 10, hip_t - 2, tx - 13, hip_t + 1, fur)
+        s.ellipse(tx - 8, hip_t - 1, 1.6, 1.4, belly)
+        s.ellipse(tx - 12, hip_t + 1, 1.6, 1.4, belly)
     elif tail == "puff":
-        s.ellipse(tx - 4.5, hip_y - 0.5, 2.3, 2.3, belly)
+        s.ellipse(tx - 4.5, hip_t - 0.5, 2.3, 2.3, belly)
     elif tail == "stub":
-        s.ellipse(tx - 4.5, hip_y - 1, 1.8, 1.6, fur)
+        s.ellipse(tx - 4.5, hip_t - 1, 1.8, 1.6, fur)
 
     # Extra back appendages (Velvet's 4 spider legs / Chik's wings / Milky & Chompy dorsal fins)
     if spec.get("spider_legs"):
+        sl_sway = 12 if state in ("panic_1", "hurt_0", "jump_1") else (-8 if state in ("jump_0", "idle_1") else (6 if state == "move_1" else 0))
         for ang_d, l_s in [(-168, 9.5), (-145, 10.5), (-122, 9.5), (-102, 8.0)]:
-            ar = math.radians(ang_d + (10 if state == "panic_1" else 0))
+            ar = math.radians(ang_d + sl_sway)
             mx = tx - 2.0 + math.cos(ar) * 5.2
             my = ty - 1.5 + math.sin(ar) * 4.8
             ex0 = mx + math.cos(ar - 0.55) * (l_s * 0.62)
@@ -430,7 +483,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
             s.capsule(tx - 1.5, ty - 2, mx, my, 0.85, fur)
             s.capsule(mx, my, ex0, ey0, 0.72, acc)
     if spec.get("wings"):
-        wf = -3.0 if state in ("move", "attack", "panic_0") else 0.0
+        wf = -3.8 if state in ("jump_0", "panic_0", "hurt_0") else (-2.2 if state in ("move", "attack") else (1.8 if state in ("move_1", "idle_1", "jump_1") else 0.0))
         # Upper & lower moth-bird wings!
         s.tri(tx - 2, ty - 2, tx - 11, ty - 9 + wf, tx - 10, ty - 1 + wf, belly)
         s.tri(tx - 2, ty - 2, tx - 11, ty - 9 + wf, tx - 7, ty - 2 + wf, fur)
@@ -517,7 +570,7 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
         s.capsule(hx - 4, hy - 1, hx - 7.5, hy + 2, 1.3, shade(fur, 0.85))
         s.capsule(hx + 3, hy - 2, hx + 6.5, hy + 1, 1.2, fur)
     elif ears == "bunny":
-        ef = -2.0 if state in ("move", "attack", "panic_0") else 0.0
+        ef = -2.6 if state in ("jump_0", "hurt_0", "panic_0") else (2.4 if state == "jump_1" else (-1.4 if state == "move" else (1.2 if state in ("move_1", "idle_1") else 0.0)))
         s.capsule(hx - 2, hy - 3, hx - 6.5, hy - 11 + ef, 1.7, fur)
         s.capsule(hx - 2, hy - 4, hx - 8.5, hy - 3 + ef, 1.4, shade(fur, 0.82))
         s.line(hx - 3, hy - 5, hx - 6, hy - 10 + ef, belly)
@@ -579,20 +632,31 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
     if spec.get("tongue") and state == "attack":
         s.capsule(hx + hr + 1, hy + 1.5, 30, hy + 0.5, 0.9, (255, 108, 184, 255))
 
-    # Eyes! (panic = wide scared white eyes + tiny darting pupils!)
+    # Eyes! (panic = wide scared LORE-COLORED eyes + trembling tiny iris!)
     ex_f = hx + 2.4
     ey_f = hy - 0.8
     if panic:
+        pdx = 0.8 if state == "panic_0" else -0.4
         if spec.get("four_eyes"):
-            # Shelly: 4 wide panicked glowing green eyes!
-            s.ellipse(ex_f, ey_f, 2.5, 2.2, (16, 32, 18, 255), cel=False)
+            # Shelly: 4 wide panicked glowing green eyes in dark visor!
+            s.ellipse(ex_f, ey_f, 2.5, 2.3, sclera, cel=False)
             for ox, oy in [(-1.4, -1.0), (1.0, -1.0), (-1.4, 1.0), (1.0, 1.0)]:
-                s.px(ex_f + ox, ey_f + oy, (172, 255, 148, 255))
+                s.px(ex_f + ox + (0.3 if state == "panic_0" else -0.2), ey_f + oy, (176, 255, 142, 255))
+        elif spec.get("six_eyes"):
+            # Velvet: 2 wide main white-sclera/crimson-iris + 4 startled crimson eyes!
+            s.ellipse(ex_f, ey_f, 2.2, 2.4, sclera, cel=False)
+            s.px(ex_f + pdx, ey_f, iris)
+            s.px(ex_f + pdx - 0.6, ey_f - 0.9, (255, 255, 255, 255))
+            for ox, oy in [(-2.6, -2.2), (-2.2, 1.2), (1.2, -3.0), (2.9, -1.9)]:
+                s.px(ex_f + ox, ey_f + oy, iris)
         else:
-            s.ellipse(ex_f, ey_f, 2.2, 2.4, (255, 255, 255, 255), cel=False)
-            s.px(ex_f + (1 if state == "panic_0" else 0), ey_f, (16, 12, 20, 255))
-            s.ellipse(ex_f - 2.6, ey_f, 1.5, 2.0, (255, 255, 255, 255), cel=False)
-            s.px(ex_f - 2.2, ey_f, (16, 12, 20, 255))
+            # Species-accurate lorebook sclera & iris colors (NO forced white sclera!)
+            s.ellipse(ex_f, ey_f, 2.2, 2.4, sclera, cel=False)
+            s.px(ex_f + pdx, ey_f, iris)
+            if sid not in ("dune",):
+                s.px(ex_f + pdx - 0.5, ey_f - 1.0, (255, 255, 255, 255))
+            s.ellipse(ex_f - 2.6, ey_f, 1.4, 2.0, sclera, cel=False)
+            s.px(ex_f - 2.3 + pdx * 0.5, ey_f, iris)
         # Screaming mouth "O"
         if not spec.get("no_mouth"):
             s.ellipse(hx + hr * 0.65, hy + 2.2, 1.2, 1.4, (24, 10, 18, 255), cel=False)
@@ -600,6 +664,25 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
         sy_sw = hy - 5.0 if state == "panic_0" else hy - 1.5
         s.px(hx - 4.5, sy_sw, (112, 224, 255, 255))
         s.px(hx - 4.5, sy_sw + 1, (224, 250, 255, 255))
+    elif state in ("hurt_0", "hurt_1"):
+        # Wincing squeezed hit eyes in species lore colors + recoil grimace!
+        s.ellipse(ex_f, ey_f, 2.1, 1.6, sclera, cel=False)
+        wc = iris if sid in ("milky", "voyager", "baron", "dune", "shelly") else (28, 12, 20, 255)
+        if state == "hurt_0":
+            # Sharp ">" squeezed wince
+            s.px(ex_f - 1.0, ey_f - 1.0, wc); s.px(ex_f + 0.4, ey_f, wc); s.px(ex_f - 1.0, ey_f + 1.0, wc)
+        else:
+            # Squinted tight horizontal shut wince
+            s.line(ex_f - 1.2, ey_f, ex_f + 1.2, ey_f, wc)
+        if not spec.get("no_mouth"):
+            s.ellipse(hx + hr * 0.65, hy + 2.2, 1.4 if state == "hurt_0" else 1.0, 1.1, (28, 10, 18, 255), cel=False)
+        # Bright yellow/white impact spark on hurt_0!
+        if state == "hurt_0":
+            sx_h, sy_h = tx + bw * 0.7 + 2.0, ty - 2.0
+            s.px(sx_h, sy_h, (255, 255, 232, 255))
+            s.px(sx_h + 2, sy_h - 2, (255, 228, 72, 255))
+            s.px(sx_h + 2, sy_h + 2, (255, 228, 72, 255))
+            s.px(sx_h + 3, sy_h, (255, 168, 42, 255))
     else:
         if spec.get("four_eyes"):
             # Shelly's 4 glowing green visor eyes!
@@ -661,16 +744,17 @@ def render_species_state(sid: str, spec: dict, state: str) -> Sprite:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+    extra_states = ("idle_1", "alert", "move", "move_1", "jump_0", "jump_1", "attack", "hurt_0", "hurt_1", "death", "panic_0", "panic_1")
     total = 0
     for sid, spec in SPECIES.items():
         idle_sp = render_species_state(sid, spec, "idle")
         idle_sp.save(f"gunsaw_{sid}")
         idle_sp.save(f"gunsaw_{sid}_idle")
         total += 2
-        for st in ("alert", "move", "attack", "death", "panic_0", "panic_1"):
+        for st in extra_states:
             render_species_state(sid, spec, st).save(f"gunsaw_{sid}_{st}")
             total += 1
-        print(f"rebuilt {sid}: 8 sprites (32x34)")
+        print(f"rebuilt {sid}: {2 + len(extra_states)} sprites (32x34)")
     print(f"DONE: {total} Sega Genesis lore-faithful Gunsaw sprites written!")
 
 

@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Generate crisp 16-bit Sega Genesis Rift-Slayer hero BLOCK & HURT sprites (32x34 RGBA)
+across ALL 4 hero states: normal, low (HP < 10), ls (Last Stand), ls_low (Last Stand + HP < 10).
+
+New sprites per state (20 files total + upgrades gg_hero_*_hurt.png to match hurt_0!):
+- block     : braced double-forearm martial guard stance shielding face & chest
+- block_hit : impact recoil guard with glowing white-cyan deflection crescent across forearms
+- hurt_0    : violent backward flinch recoil, flying scarf, arms thrown apart, wincing > eye
+- hurt_1    : staggered forward-down recovery, hand clutching chest plate, squinted grimace eye
+"""
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_gg_hero_states as hst
+
+SPR = Path("Projekt/Assets/Sprites")
+W, H = 32, 34
+
+# Exact Rift-Slayer hero Sega Genesis palette sampled from gg_hero_idle_0.png
+OUTLINE = (20, 13, 29, 255)
+FUR_HI = (78, 162, 232, 255)
+FUR_MD = (34, 88, 164, 255)
+FUR_SH = (20, 44, 96, 255)
+ARMOR_HI = (162, 172, 190, 255)
+ARMOR_MD = (102, 114, 136, 255)
+ARMOR_SH = (58, 66, 86, 255)
+GLOVE_HI = (112, 126, 152, 255)
+GLOVE_MD = (62, 72, 94, 255)
+CYAN_CORE = (99, 242, 255, 255)
+SCARF_HI = (232, 46, 70, 255)
+SCARF_MD = (168, 22, 44, 255)
+SCARF_CREAM = (218, 194, 146, 255)
+GOLD = (255, 212, 72, 255)
+LEG_L = (32, 34, 46, 255)
+LEG_R_HI = (182, 34, 52, 255)
+LEG_R_SH = (112, 18, 32, 255)
+SHOE_RED = (230, 34, 54, 255)
+SHOE_WHT = (244, 246, 252, 255)
+EYE_WHT = (250, 252, 255, 255)
+PUPIL = (18, 14, 26, 255)
+BLOOD_HI = (255, 64, 82, 255)
+BLOOD_MD = (196, 16, 36, 255)
+
+
+class HeroCanvas:
+    def __init__(self):
+        self.g = [[None] * W for _ in range(H)]
+
+    def px(self, x, y, col):
+        ix, iy = int(round(x)), int(round(y))
+        if 0 <= ix < W and 0 <= iy < H:
+            self.g[iy][ix] = col
+
+    def get(self, x, y):
+        if 0 <= x < W and 0 <= y < H:
+            return self.g[y][x]
+        return None
+
+    def ellipse(self, cx, cy, rx, ry, col, hi=None, sh=None):
+        for y in range(int(math.floor(cy - ry - 1)), int(math.ceil(cy + ry + 1)) + 1):
+            for x in range(int(math.floor(cx - rx - 1)), int(math.ceil(cx + rx + 1)) + 1):
+                dx, dy = x - cx, y - cy
+                if (dx * dx) / max(0.2, rx * rx) + (dy * dy) / max(0.2, ry * ry) <= 1.0:
+                    c = col
+                    if hi is not None and sh is not None:
+                        l = (-dx / max(1.0, rx)) * 0.55 + (-dy / max(1.0, ry)) * 0.65
+                        c = hi if l > 0.45 else (sh if l < -0.35 else col)
+                    self.px(x, y, c)
+
+    def capsule(self, x0, y0, x1, y1, r, col, hi=None, sh=None):
+        steps = int(max(abs(x1 - x0), abs(y1 - y0), 1) * 2) + 1
+        for i in range(steps):
+            u = i / max(1, steps - 1)
+            self.ellipse(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, r, r, col, hi, sh)
+
+    def tri(self, x0, y0, x1, y1, x2, y2, col):
+        def e(ax, ay, bx, by, px, py):
+            return (px - ax) * (by - ay) - (py - ay) * (bx - ax)
+        area = e(x0, y0, x1, y1, x2, y2)
+        if abs(area) < 0.01:
+            return
+        sgn = 1.0 if area > 0 else -1.0
+        for y in range(int(math.floor(min(y0, y1, y2))), int(math.ceil(max(y0, y1, y2))) + 1):
+            for x in range(int(math.floor(min(x0, x1, x2))), int(math.ceil(max(x0, x1, x2))) + 1):
+                if (e(x0, y0, x1, y1, x, y) * sgn >= -0.05 and
+                        e(x1, y1, x2, y2, x, y) * sgn >= -0.05 and
+                        e(x2, y2, x0, y0, x, y) * sgn >= -0.05):
+                    self.px(x, y, col)
+
+    def line(self, x0, y0, x1, y1, col):
+        steps = int(max(abs(x1 - x0), abs(y1 - y0), 1)) + 1
+        for i in range(steps):
+            u = i / max(1, steps - 1)
+            self.px(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, col)
+
+    def shoe(self, fx, fy, tilt=0):
+        self.capsule(fx - 2, fy, fx + 3, fy + tilt, 1.5, SHOE_RED)
+        self.line(fx - 1, fy + 1 + tilt, fx + 3, fy + 1 + tilt, SHOE_WHT)
+        self.px(fx + 1, fy - 1 + tilt, SHOE_WHT)
+
+    def outline(self):
+        add = []
+        for y in range(H):
+            for x in range(W):
+                if self.g[y][x] is not None:
+                    continue
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    nc = self.get(x + dx, y + dy)
+                    if nc is not None and nc[3] > 200:
+                        add.append((x, y))
+                        break
+        for x, y in add:
+            self.g[y][x] = OUTLINE
+
+    def to_grid(self):
+        return [[self.g[y][x] if self.g[y][x] is not None else (0, 0, 0, 0) for x in range(W)] for y in range(H)]
+
+
+def draw_head(c: HeroCanvas, hx, hy, eye_mode="focus", tilt=0):
+    # Blue spiky Sonic-style quills behind + ears on top!
+    c.tri(hx - 2, hy - 2, hx - 9, hy - 4 + tilt, hx - 4, hy + 2, FUR_MD)
+    c.tri(hx - 3, hy + 1, hx - 8, hy + 3 + tilt, hx - 2, hy + 4, FUR_SH)
+    c.tri(hx - 1, hy - 3, hx - 4, hy - 9 + tilt, hx + 1, hy - 4, FUR_HI)
+    c.tri(hx + 2, hy - 3, hx + 3, hy - 9 + tilt, hx + 5, hy - 3, FUR_HI)
+    # Main head sphere
+    c.ellipse(hx, hy, 4.7, 4.3, FUR_MD, FUR_HI, FUR_SH)
+    # Muzzle
+    c.ellipse(hx + 3.0, hy + 1.5, 2.3, 1.6, ARMOR_HI, EYE_WHT, ARMOR_MD)
+    # Eyes
+    ex, ey = hx + 2.2, hy - 0.8
+    if eye_mode == "focus":
+        # Determined narrowed white eyes peering over guard!
+        c.ellipse(ex, ey, 2.1, 1.7, EYE_WHT)
+        c.line(ex - 2, ey - 1.7, ex + 2.2, ey - 1.0, FUR_SH)
+        c.px(ex + 1, ey, PUPIL); c.px(ex + 1, ey + 1, PUPIL)
+    elif eye_mode == "wince_0":
+        # Hard hit ">" wince eye!
+        c.ellipse(ex, ey, 2.2, 2.0, EYE_WHT)
+        c.px(ex - 1, ey - 1, PUPIL); c.px(ex + 0.5, ey, PUPIL); c.px(ex - 1, ey + 1, PUPIL)
+        c.px(ex + 2, ey + 2, (255, 110, 125, 255))
+    elif eye_mode == "wince_1":
+        # Squinted horizontal shut recovery eye!
+        c.ellipse(ex, ey, 2.0, 1.5, EYE_WHT)
+        c.line(ex - 1.5, ey, ex + 1.5, ey, PUPIL)
+    # Small grimace mouth on hurt
+    if eye_mode.startswith("wince"):
+        c.ellipse(hx + 3.4, hy + 2.1, 1.2, 1.0, (48, 12, 24, 255))
+
+
+def draw_scarf(c: HeroCanvas, nx, ny, dy_tail=0, whip=0):
+    # Cream inner flowing scarf tail
+    c.capsule(nx - 2, ny + 1, max(2, nx - 10 - whip), ny + 2 + dy_tail, 1.1, SCARF_CREAM)
+    # Iconic crimson scarf + gold buckle!
+    c.capsule(nx - 1, ny, max(1, nx - 11 - whip), ny - 1 + dy_tail, 1.35, SCARF_MD, SCARF_HI, SCARF_MD)
+    c.line(nx - 2, ny, nx + 3, ny, SCARF_HI)
+    c.px(nx + 2.5, ny + 0.5, GOLD)
+    c.px(nx + 3.5, ny + 0.5, GOLD)
+
+
+def build_block(hit=False):
+    c = HeroCanvas()
+    sx = -1.6 if hit else 0.0
+    # Wide braced legs (charcoal back leg + crimson front leg!)
+    c.capsule(13 + sx, 22, 10 + sx, 29, 1.9, LEG_L)
+    c.shoe(9 + sx, 30)
+    c.capsule(17 + sx, 22, 20 + sx, 29, 1.9, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+    c.shoe(21 + sx, 30)
+    # Armored chest torso leaned slightly back in guard stance
+    tx, ty = 15 + sx, 18.5
+    c.ellipse(tx, ty, 4.3, 4.8, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1, ty + 1, CYAN_CORE)
+    # Scarf whipped back hard on impact!
+    draw_scarf(c, tx, ty - 4.0, dy_tail=-1 if hit else 1, whip=2 if hit else 0)
+    # Head tucked low behind forearms
+    draw_head(c, tx - 0.5, ty - 7.8, eye_mode="focus", tilt=-1 if hit else 0)
+    # Back arm supporting upper forearm guard (bent elbow visible!)
+    c.capsule(tx - 1.0, ty - 1.5, tx + 2.8, ty - 0.5, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    c.capsule(tx + 2.8, ty - 0.5, tx + 4.8, ty - 6.0, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    # Front armored forearm bent across chest & raised vertically with clenched fist!
+    c.capsule(tx + 1.0, ty - 0.8, tx + 4.8, ty + 0.4, 1.65, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.capsule(tx + 5.2, ty - 0.2, tx + 5.2, ty - 6.2, 1.6, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    # Clenched fist knuckles at top of guard + darker forearm cuff seam
+    c.ellipse(tx + 5.2, ty - 6.8, 1.75, 1.4, ARMOR_HI, EYE_WHT, ARMOR_SH)
+    c.line(tx + 3.8, ty - 2.6, tx + 6.4, ty - 2.6, ARMOR_SH)
+    c.line(tx + 6.6, ty - 6.2, tx + 6.6, ty - 0.4, CYAN_CORE if hit else ARMOR_HI)
+    c.outline()
+    # Impact starburst crescent on block_hit (painted over outline for razor pop!)
+    if hit:
+        bx, by = int(tx + 8.5), int(ty - 3.5)
+        for dy in range(-5, 6):
+            cx_a = bx + (2 if abs(dy) <= 1 else (1 if abs(dy) <= 3 else -1))
+            c.px(cx_a, by + dy, (255, 255, 232, 255) if abs(dy) <= 2 else CYAN_CORE)
+        c.px(bx + 4, by - 4, GOLD); c.px(bx + 4, by + 4, GOLD); c.px(bx + 5, by, (255, 255, 255, 255))
+    return c.to_grid()
+
+
+def build_hurt_0():
+    """Sharp backward recoil flinch frame — scarf flung high, arms wide, wincing > eye."""
+    c = HeroCanvas()
+    # Back leg buckled behind, front leg lifted off balance
+    c.capsule(13, 21, 10, 29, 1.8, LEG_L)
+    c.shoe(9, 30)
+    c.capsule(16, 21, 22, 26, 1.85, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+    c.shoe(23, 27, tilt=-1)
+    # Torso snapped backward!
+    tx, ty = 13.5, 17.5
+    c.ellipse(tx, ty, 4.1, 4.7, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.5, ty + 0.5, CYAN_CORE)
+    # Back arm flung behind head
+    c.capsule(tx - 2.0, ty - 2.0, tx - 7.5, ty - 4.8, 1.55, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    # Scarf flying straight up-left in shock
+    draw_scarf(c, tx, ty - 4.2, dy_tail=-3, whip=2)
+    # Head jerked back/up
+    draw_head(c, tx - 1.2, ty - 8.2, eye_mode="wince_0", tilt=-2)
+    # Front arm tossed forward-up
+    c.capsule(tx + 2.2, ty - 1.5, tx + 8.0, ty - 3.6, 1.55, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.outline()
+    # Crisp crimson hit glint + tiny red blood speck!
+    c.px(21, 14, BLOOD_HI); c.px(22, 13, (255, 255, 225, 255))
+    c.px(24, 15, BLOOD_HI); c.px(26, 17, BLOOD_MD)
+    return c.to_grid()
+
+
+def build_hurt_1():
+    """Staggered crouch rebound frame — hand clutching chest armor, squinted eye."""
+    c = HeroCanvas()
+    # Planted staggered legs slightly bent
+    c.capsule(13, 23, 11, 29, 1.85, LEG_L)
+    c.shoe(10, 30)
+    c.capsule(17, 23, 19, 29, 1.85, LEG_R_HI, LEG_R_HI, LEG_R_SH)
+    c.shoe(20, 30)
+    # Torso hunched slightly down/forward
+    tx, ty = 15.0, 20.0
+    c.ellipse(tx, ty, 4.3, 4.5, ARMOR_MD, ARMOR_HI, ARMOR_SH)
+    c.px(tx + 1.5, ty + 1.0, CYAN_CORE)
+    # Back arm drooping for balance
+    c.capsule(tx - 2.5, ty - 1.5, tx - 6.8, ty + 2.2, 1.5, GLOVE_MD, GLOVE_HI, ARMOR_SH)
+    # Drooping scarf
+    draw_scarf(c, tx, ty - 3.8, dy_tail=2, whip=1)
+    # Head bowed forward 1.5px
+    draw_head(c, tx + 0.8, ty - 7.4, eye_mode="wince_1", tilt=1)
+    # Front hand clutching chest armor!
+    c.capsule(tx + 2.5, ty - 1.0, tx + 3.0, ty + 1.5, 1.55, GLOVE_HI, ARMOR_HI, GLOVE_MD)
+    c.outline()
+    # Small falling red blood drop!
+    c.px(22, 18, BLOOD_HI); c.px(23, 21, BLOOD_MD)
+    return c.to_grid()
+
+
+def main():
+    base_poses = {
+        "block": build_block(hit=False),
+        "block_hit": build_block(hit=True),
+        "hurt_0": build_hurt_0(),
+        "hurt_1": build_hurt_1(),
+    }
+    count = 0
+    for idx, (k, g) in enumerate(base_poses.items()):
+        hst.write_png_rgba(str(SPR / f"gg_hero_{k}.png"), g)
+        hst.write_png_rgba(str(SPR / f"gg_hero_low_{k}.png"), hst.make_low(g, "hurt" if k.startswith("hurt") else "crouch"))
+        hst.write_png_rgba(str(SPR / f"gg_hero_ls_{k}.png"), hst.make_last_stand(g, "hurt" if k.startswith("hurt") else "crouch", idx))
+        hst.write_png_rgba(str(SPR / f"gg_hero_ls_low_{k}.png"), hst.make_ls_low(g, "hurt" if k.startswith("hurt") else "crouch", idx))
+        count += 4
+        print(f"wrote gg_hero_[low_/ls_/ls_low_]{k}.png (4 files)")
+
+    # Upgrade legacy static gg_hero_*_hurt.png to crisp animated hurt_0 across all 4 states!
+    h0 = base_poses["hurt_0"]
+    hst.write_png_rgba(str(SPR / "gg_hero_hurt.png"), h0)
+    hst.write_png_rgba(str(SPR / "gg_hero_low_hurt.png"), hst.make_low(h0, "hurt"))
+    hst.write_png_rgba(str(SPR / "gg_hero_ls_hurt.png"), hst.make_last_stand(h0, "hurt", 0))
+    hst.write_png_rgba(str(SPR / "gg_hero_ls_low_hurt.png"), hst.make_ls_low(h0, "hurt", 0))
+    count += 4
+    print(f"DONE: {count} hero block & hurt sprites written (32x34 RGBA)!")
+
+
+if __name__ == "__main__":
+    main()
