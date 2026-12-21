@@ -436,6 +436,7 @@
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
     "gg_bg_far", "gg_bg_mid", "gg_bg_near",
     "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail",
+    ...["bullet","shadow","heavy","frost","web","acid","parry"].flatMap((k) => [`gg_proj_${k}_0`, `gg_proj_${k}_1`]),
     "hero_land", "hero_skid", "hero_crouch", "hero_dash_0", "hero_dash_1",
     "hero_hurt", "hero_grabbed", "hero_victory_0", "hero_victory_1", "hero_ko", "hero_icon",
     "hero_panic_idle_0", "hero_panic_idle_1", "hero_panic_idle_2", "hero_panic_idle_3",
@@ -7777,7 +7778,7 @@
       hp: GG_MAX_HP, hpDisp: GG_MAX_HP, energy: 50,
       invuln: 0, dashT: 0, dashCd: 0, dashDir: 1, kickT: 0, kickDir: 1,
       kickCharging: false, kickCharge: 0, kickChargeKey: "", kickDmg: 2,
-      frostT: 0, webT: 0, waveR: -1, waveX: 0, waveY: 0,
+      frostT: 0, webT: 0, webBreak: 0, webLastDir: 0, webWiggle: 0, waveR: -1, waveX: 0, waveY: 0,
       combo: 0, comboT: 0, score: 0,
       waveNum: 1, waveBannerT: 0, waveBannerTxt: "", waveBannerCol: "#ff618f",
       waveDelayT: 0, pendingWave: 0, pendingSpawns: [],
@@ -7805,7 +7806,7 @@
     gg.hp = GG_MAX_HP; gg.hpDisp = GG_MAX_HP; gg.energy = 50;
     gg.invuln = 0; gg.dashT = 0; gg.dashCd = 0; gg.kickT = 0;
     gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = ""; gg.kickDmg = 2;
-    gg.frostT = 0; gg.webT = 0; gg.waveR = -1;
+    gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0; gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.waveDelayT = 0; gg.pendingWave = 0; gg.pendingSpawns = [];
     gg.lastStandUsed = false; gg.lastStandActive = false; gg.lastStandT = 0; gg.lastStandStage = 0;
@@ -7926,9 +7927,10 @@
     gg.phase = "last_stand";
     gg.hp = 1;
     gg.vx = 0; gg.vy = 0; gg.kickT = 0; gg.kickCharging = false; gg.kickCharge = 0; gg.dashT = 0;
-    gg.camFocusX = gg.px; gg.camFocusY = gg.py - 8;
+    gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
+    gg.camFocusX = gg.px; gg.camFocusY = gg.py - 10;
     gg.projs = [];
-    gg.shake = 8; gg.flashA = 0.55; gg.flashCol = "#ffe673";
+    gg.shake = 0; gg.flashA = 0.45; gg.flashCol = "#ffe673";
     playSfx("tick", 0.72);
   }
 
@@ -7970,7 +7972,7 @@
     gg.lastStandStage = 1;
     gg.hp = GG_MAX_HP;
     gg.energy = 100;
-    gg.frostT = 0; gg.webT = 0;
+    gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
     gg.invuln = 3.0;
     gg.camZoom = 1.0; gg.camX = Math.max(CAM_W / 2, Math.min(GG_ARENA_W - CAM_W / 2, gg.px));
     gg.camFocusX = gg.camX; gg.camFocusY = CAM_H / 2;
@@ -8100,15 +8102,19 @@
       if (isOverkill) {
         spawnGGYellowGibs(e.x, e.y);
         gg.shake = Math.max(gg.shake, 6.5);
-        // Delay overkill bubbles so they appear cleanly AFTER hit-stop/shake settles
-        ggQueueDelayedSay(0.34, e.x, e.y - 30, e.id, e.sp.color, "overkill", null);
+        // Defeated enemy says their DEATH line — surviving allies react to the overkill!
+        ggEnemySay(e, "death", true);
+        const okAllies = [];
         gg.enemies.forEach((we) => {
-          if (we !== e && !we.dead) we.panicT = Math.max(we.panicT || 0, 2.8);
+          if (we !== e && !we.dead) { we.panicT = Math.max(we.panicT || 0, 2.8); okAllies.push(we); }
         });
-        if (Math.random() < 0.85) {
-          const ally = gg.enemies.find((a) => a !== e && !a.dead);
-          if (ally) ggQueueDelayedSay(0.56, ally.x, ally.y - 30, ally.id, ally.sp.color, "overkill", ally);
+        for (let k = okAllies.length - 1; k > 0; k--) {
+          const j = Math.floor(Math.random() * (k + 1));
+          [okAllies[k], okAllies[j]] = [okAllies[j], okAllies[k]];
         }
+        okAllies.slice(0, 2).forEach((ally, oi) => {
+          ggQueueDelayedSay(0.38 + oi * 0.24, ally.x, ally.y - 30, ally.id, ally.sp.color, "overkill", ally);
+        });
       } else {
         ggSpawnParticles(e.x, e.y, 24, e.sp.color, 70, 240, 210, 0.56, 3);
         ggEnemySay(e, "death", true);
@@ -8313,6 +8319,35 @@
     if (code === "KeyR" && ["fight", "gameover", "win"].includes(gg.phase)) { playSfx("click", 1.1); startGGFight(); return; }
     if (code === "KeyG" && ["fight", "gameover", "win"].includes(gg.phase)) { gg.gkPrevPhase = gg.phase; gg.phase = "gk_menu"; return; }
     if (gg.phase === "fight") {
+      // Web struggle mechanic: alternate Left/Right (A/D) rapidly to rip free!
+      if (gg.webT > 0) {
+        const wdir = (code === "ArrowLeft" || code === "KeyA") ? -1 : (code === "ArrowRight" || code === "KeyD") ? 1 : 0;
+        if (wdir !== 0) {
+          if (wdir !== gg.webLastDir) {
+            gg.webLastDir = wdir;
+            gg.webBreak = Math.min(1, (gg.webBreak || 0) + 0.18);
+            gg.webWiggle = wdir * 4.5;
+            ggSpawnParticles(gg.px + wdir * 6, gg.py, 4, "#f2f5ff", 30, 95, 80, 0.24, 1.8);
+            playSfx("tick", 0.95 + gg.webBreak * 0.55);
+            if (gg.webBreak >= 1) {
+              gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
+              gg.invuln = Math.max(gg.invuln, 0.32);
+              ggSpawnRing(gg.px, gg.py, "#f2f7ff", 36, 210, 2.6);
+              ggSpawnParticles(gg.px, gg.py, 16, "#f0f5ff", 50, 170, 120, 0.38, 2.2);
+              ggPopup(gg.px, gg.py - 26, "ВЫРВАЛСЯ!", "#8cfaff");
+              playSfx("double_jump", 1.25);
+            }
+          } else {
+            gg.webWiggle = wdir * 2.0;
+          }
+          return;
+        }
+        if (["ShiftLeft", "ShiftRight", "KeyZ", "KeyE", "KeyC", "KeyX", "Space", "KeyW", "ArrowUp"].includes(code)) {
+          gg.webWiggle = (gg.facing >= 0 ? -1 : 1) * 3.0;
+          playSfx("tick", 0.62);
+          return;
+        }
+      }
       const downHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
       const isJump = ["Space", "KeyW", "ArrowUp"].includes(code);
       if (["ShiftLeft", "ShiftRight", "KeyZ", "KeyE"].includes(code) && gg.dashCd <= 0) {
@@ -8441,23 +8476,23 @@
     if (gg.phase === "last_stand") {
       gg.lastStandT += dt;
       let zTarget = 1.0;
-      if (gg.lastStandT < 0.50) {
-        const kIn = Math.min(1, gg.lastStandT / 0.50);
-        zTarget = 1.0 + (1.88 - 1.0) * (1 - Math.pow(1 - kIn, 3));
-      } else if (gg.lastStandT < 1.55) {
-        zTarget = 1.88 + Math.sin(gg.lastStandT * 14) * 0.03;
+      if (gg.lastStandT < 0.46) {
+        const kIn = Math.min(1, gg.lastStandT / 0.46);
+        zTarget = 1.0 + (1.55 - 1.0) * (1 - Math.pow(1 - kIn, 3));
+      } else if (gg.lastStandT < 1.85) {
+        zTarget = 1.55;
       } else {
-        const kOut = Math.min(1, (gg.lastStandT - 1.55) / 0.90);
-        zTarget = 1.88 + (1.0 - 1.88) * (kOut * kOut * (3 - 2 * kOut));
+        const kOut = Math.min(1, (gg.lastStandT - 1.85) / 0.80);
+        zTarget = 1.55 + (1.0 - 1.55) * (kOut * kOut * (3 - 2 * kOut));
       }
       gg.camZoom = zTarget;
       // Lock camera STRICTLY onto the hero during Last Stand zoom transition!
       gg.camFocusX = gg.px;
-      gg.camFocusY = gg.py - 8;
-      if (gg.lastStandStage === 0 && gg.lastStandT >= 0.72) {
+      gg.camFocusY = gg.py - 10;
+      if (gg.lastStandStage === 0 && gg.lastStandT >= 0.82) {
         gg.lastStandStage = 1;
-        gg.flashA = 1.0; gg.flashCol = "#fff5b8"; gg.shake = 11;
-        gg.hp = GG_MAX_HP; gg.energy = 100; gg.frostT = 0; gg.webT = 0; gg.projs = [];
+        gg.flashA = 0.95; gg.flashCol = "#fff5b8"; gg.shake = 6;
+        gg.hp = GG_MAX_HP; gg.energy = 100; gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.projs = [];
         playSfx("powerup", 1.15); playSfx("lightning", 1.35);
         resetGGMusicFx(); playBgm("gg_last_stand");
         ggSpawnRing(gg.px, gg.py, "#ffe647", 115, 320, 5);
@@ -8476,7 +8511,7 @@
           ggEnemySay(lsSpeakers[k], "last_stand", true);
         }
       }
-      if (gg.lastStandT >= 2.45) finishGGLastStand();
+      if (gg.lastStandT >= 2.65) finishGGLastStand();
       return;
     }
     if (gg.phase !== "fight") { gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2; return; }
@@ -8485,7 +8520,14 @@
     gg.invuln = Math.max(0, gg.invuln - dt);
     gg.dashCd = Math.max(0, gg.dashCd - dt);
     gg.frostT = Math.max(0, gg.frostT - dt);
-    gg.webT = Math.max(0, gg.webT - dt);
+    if (gg.webT > 0) {
+      gg.webT = Math.max(0, gg.webT - dt);
+      gg.webWiggle = (gg.webWiggle || 0) * Math.max(0, 1 - dt * 16);
+      if (gg.webT <= 0) {
+        gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
+        ggPopup(gg.px, gg.py - 24, "СВОБОДЕН!", "#bff5ff");
+      }
+    }
     if (gg.comboT > 0) { gg.comboT -= dt; if (gg.comboT <= 0) gg.combo = 0; }
     if (gg.waveR >= 0) { gg.waveR += dt * 560; if (gg.waveR > 640) gg.waveR = -1; }
     // Smooth horizontal camera tracking across the expanded 960px arena!
@@ -8532,7 +8574,11 @@
     const moveIn = (ggKeys.has("ArrowRight") || ggKeys.has("KeyD") ? 1 : 0) - (ggKeys.has("ArrowLeft") || ggKeys.has("KeyA") ? 1 : 0);
     const spMult = gg.frostT > 0 ? 0.68 : gg.webT > 0 ? 0.60 : 1.0;
     gg.afterCd -= dt;
-    if (gg.dashT > 0) {
+    if (gg.webT > 0) {
+      gg.vx += (0 - gg.vx) * Math.min(1, dt * 22);
+      gg.vy += GG_GRAV * dt;
+      gg.dashT = 0; gg.kickT = 0; gg.kickCharging = false;
+    } else if (gg.dashT > 0) {
       gg.dashT -= dt; gg.vx = gg.dashDir * 440; gg.vy = 0;
       if (gg.afterCd <= 0) { gg.afterCd = 0.032; ggSpawnAfter("jump_0", "#61f5ff"); }
     } else if (gg.kickT > 0) {
@@ -8716,7 +8762,11 @@
           ggPopup(p.x, p.y - 6, "PARRY!", "#73faff");
         } else {
           if (p.kind === "frost") gg.frostT = 2.0;
-          else if (p.kind === "web") gg.webT = 2.4;
+          else if (p.kind === "web") {
+            gg.webT = 4.6; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
+            gg.dashT = 0; gg.kickT = 0; gg.kickCharging = false; gg.kickCharge = 0; gg.vx = 0;
+            ggPopup(gg.px, gg.py - 28, "ЗАПУТАН! ← →", "#f2f7ff");
+          }
           damageGGHero(p.src, p.dmg, p.x);
           gg.projs.splice(i, 1);
         }
@@ -9130,7 +9180,7 @@
     ctx.imageSmoothingEnabled = false;
     ctx.save();
     ctx.scale(ZOOM, ZOOM);
-    const shM = gg.phase === "last_stand" ? 0.22 : 1.0;
+    const shM = gg.phase === "last_stand" ? (gg.flashA > 0.25 ? 0.08 : 0.0) : 1.0;
     const sx = (Math.random() * 2 - 1) * gg.shake * shM, sy = (Math.random() * 2 - 1) * gg.shake * shM;
     // Save unzoomed world frame so HUD/vignette always sit cleanly on screen!
     ctx.save();
@@ -9600,10 +9650,23 @@
       }
     }
 
+    const pFrame = Math.floor(gg.t * 14) % 2;
     for (const p of gg.projs) {
-      ctx.fillStyle = p.col + "55"; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 2.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.45, 0, Math.PI * 2); ctx.fill();
+      const pType = p.ref ? "parry" : p.kind === "frost" ? "frost" : p.kind === "web" ? "web" : (p.kind === "acid" || p.kind === "acid_mini") ? "acid" : p.kind === "heavy" ? "heavy" : p.kind === "shadow" ? "shadow" : "bullet";
+      const pim = imgs[`gg_proj_${pType}_${pFrame}`];
+      ctx.fillStyle = p.col + "3d"; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 2.2, 0, Math.PI * 2); ctx.fill();
+      if (pim && pim.naturalWidth) {
+        const ang = pType === "parry" ? gg.t * 9.4 : Math.atan2(p.vy, p.vx);
+        const sc = Math.max(0.68, Math.min(1.48, p.r / 4.2));
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.drawImage(pim, Math.round(-pim.width * sc * 0.5), Math.round(-pim.height * sc * 0.5), Math.round(pim.width * sc), Math.round(pim.height * sc));
+        ctx.restore();
+      } else {
+        ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.45, 0, Math.PI * 2); ctx.fill();
+      }
     }
     for (const fl of gg.flashes) {
       const fa = fl.life / fl.max;
@@ -9649,23 +9712,54 @@
     }
     let hKey = (hPfx && imgs[`gg_hero_${hPfx}${hBase}`]) ? `${hPfx}${hBase}` : hBase;
     if (gg.phase === "last_stand") {
-      if (gg.lastStandT < 0.72) hKey = imgs["gg_hero_ls_aura_0"] ? "ls_aura_0" : "ko";
+      if (gg.lastStandT < 0.82) hKey = imgs["gg_hero_ls_aura_0"] ? "ls_aura_0" : "ko";
       else hKey = imgs["gg_hero_ls_aura_1"] ? (Math.floor(gg.lastStandT * 8) % 2 === 0 ? "ls_aura_1" : "ls_idle_1") : "victory_0";
-      const lp = Math.min(1, gg.lastStandT / 0.72);
-      const outA = Math.max(0, Math.min(1, (2.45 - gg.lastStandT) / 0.85));
+      const lp = Math.min(1, gg.lastStandT / 0.82);
+      const outA = Math.max(0, Math.min(1, (2.65 - gg.lastStandT) / 0.70));
       ctx.fillStyle = `rgba(16,8,0,${0.42 * outA})`; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
       const bw = (18 + lp * 44) * (0.85 + 0.15 * Math.sin(gg.lastStandT * 16));
-      ctx.fillStyle = `rgba(255,224,87,${0.36 * outA})`; ctx.fillRect(gg.px - bw / 2, 0, bw, gg.py + 24);
-      ctx.fillStyle = `rgba(255,250,209,${0.52 * outA})`; ctx.fillRect(gg.px - bw * 0.24, 0, bw * 0.48, gg.py + 24);
-      ctx.fillStyle = `rgba(255,219,61,${0.28 * outA})`; ctx.beginPath(); ctx.arc(gg.px, gg.py - 4, 26 + lp * 22, 0, Math.PI * 2); ctx.fill();
-      let oy = -38 + (gg.py - 34 + 38) * (1 - Math.pow(1 - lp, 3));
-      if (gg.lastStandT > 1.50) oy -= Math.pow((gg.lastStandT - 1.50) / 0.95, 2) * 140;
-      ctx.fillStyle = `rgba(255,199,41,${0.52 * outA})`; ctx.beginPath(); ctx.arc(gg.px, oy, 20 + Math.sin(gg.lastStandT * 14) * 3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = `rgba(255,245,184,${0.65 * outA})`; ctx.beginPath(); ctx.arc(gg.px, oy, 13, 0, Math.PI * 2); ctx.fill();
-      if (imgs["giant_orange"] && imgs["giant_orange"].naturalWidth) drawGGSpr(imgs["giant_orange"], gg.px, oy, false, 0.62, outA);
-      else { ctx.fillStyle = `rgba(255,148,20,${outA})`; ctx.beginPath(); ctx.arc(gg.px, oy, 11, 0, Math.PI * 2); ctx.fill(); }
-      ctx.strokeStyle = `rgba(255,245,133,${0.88 * outA})`; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(gg.px, oy, 18 + Math.sin(gg.lastStandT * 10) * 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = `rgba(255,224,87,${0.30 * outA})`; ctx.fillRect(gg.px - bw / 2, 0, bw, gg.py + 24);
+      ctx.fillStyle = `rgba(255,250,209,${0.44 * outA})`; ctx.fillRect(gg.px - bw * 0.24, 0, bw * 0.48, gg.py + 24);
+      ctx.fillStyle = `rgba(255,219,61,${0.26 * outA})`; ctx.beginPath(); ctx.arc(gg.px, gg.py - 4, 26 + lp * 20, 0, Math.PI * 2); ctx.fill();
+
+      // Zeike appears beside the hero & throws the spinning glowing Orange!
+      const zSide = gg.px > GG_ARENA_W * 0.5 ? -1 : 1;
+      const zx = gg.px + zSide * 66;
+      const zy = gg.py - 24 + Math.sin(gg.lastStandT * 3.8) * 3.5;
+      const zA = Math.min(1, gg.lastStandT / 0.28) * outA;
+      ctx.fillStyle = `rgba(115,235,255,${0.18 * zA})`; ctx.beginPath(); ctx.arc(zx, zy, 28 + Math.sin(gg.lastStandT * 6) * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255,209,77,${0.24 * zA})`; ctx.beginPath(); ctx.arc(zx, zy, 18, 0, Math.PI * 2); ctx.fill();
+      const zkKey = gg.lastStandT < 0.48 ? "zeike_hold" : gg.lastStandT < 0.88 ? "zeike_drop" : (Math.floor(gg.lastStandT * 4) % 2 === 0 ? "zeike_idle_0" : "zeike_idle_1");
+      if (imgs[zkKey] && imgs[zkKey].naturalWidth) drawGGSpr(imgs[zkKey], zx, zy, zSide > 0, 0.92, zA);
+      // Zeike's speech bubble: "Это не конец пути, вставай."
+      if (gg.lastStandT >= 0.10 && gg.lastStandT < 2.25) {
+        const zbA = Math.min(1, (gg.lastStandT - 0.10) / 0.18) * Math.min(1, (2.25 - gg.lastStandT) / 0.35);
+        const zbw = 132, zbh = 18, zbx = zx - zbw / 2, zby = zy - 48;
+        ctx.fillStyle = `rgba(15,8,26,${0.92 * zbA})`; ctx.fillRect(zbx, zby, zbw, zbh);
+        ctx.strokeStyle = `rgba(255,219,82,${0.96 * zbA})`; ctx.lineWidth = 1.3; ctx.strokeRect(zbx, zby, zbw, zbh);
+        ctx.fillStyle = `rgba(255,247,219,${zbA})`; ctx.font = "bold 7px monospace"; ctx.textAlign = "center";
+        ctx.fillText("Это не конец пути, вставай.", zx, zby + 11.5);
+      }
+      // Orange held by Zeike -> thrown in a spinning parabolic arc into the hero!
+      if (gg.lastStandT < 0.84) {
+        let ox = zx - zSide * 14, oy = zy - 18, orot = 0;
+        if (gg.lastStandT >= 0.48) {
+          const thu = Math.min(1, (gg.lastStandT - 0.48) / 0.34);
+          ox = (zx - zSide * 14) + (gg.px - (zx - zSide * 14)) * thu;
+          oy = (zy - 18) + (gg.py - 4 - (zy - 18)) * thu - Math.sin(thu * Math.PI) * 44;
+          orot = thu * Math.PI * 4;
+        }
+        ctx.fillStyle = `rgba(255,199,41,${0.52 * zA})`; ctx.beginPath(); ctx.arc(ox, oy, 16 + Math.sin(gg.lastStandT * 14) * 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255,245,184,${0.65 * zA})`; ctx.beginPath(); ctx.arc(ox, oy, 10, 0, Math.PI * 2); ctx.fill();
+        if (imgs["giant_orange"] && imgs["giant_orange"].naturalWidth) {
+          ctx.save(); ctx.globalAlpha = zA; ctx.translate(ox, oy); ctx.rotate(orot);
+          const ow = imgs["giant_orange"].width * 0.44, oh = imgs["giant_orange"].height * 0.44;
+          ctx.drawImage(imgs["giant_orange"], Math.round(-ow / 2), Math.round(-oh / 2), Math.round(ow), Math.round(oh));
+          ctx.restore();
+        } else { ctx.fillStyle = `rgba(255,148,20,${zA})`; ctx.beginPath(); ctx.arc(ox, oy, 9, 0, Math.PI * 2); ctx.fill(); }
+        ctx.strokeStyle = `rgba(255,245,133,${0.85 * zA})`; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(ox, oy, 13 + Math.sin(gg.lastStandT * 10) * 2, 0, Math.PI * 2); ctx.stroke();
+      }
     }
     if (gg.lastStandActive && gg.invuln > 0) {
       ctx.fillStyle = "rgba(255,224,64,0.34)"; ctx.beginPath(); ctx.arc(gg.px, gg.py, 20 + Math.sin(gg.t * 14) * 2.5, 0, Math.PI * 2); ctx.fill();
@@ -9688,8 +9782,30 @@
       ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.fillRect(gg.px - 6, gg.py - 27, 1, 4.5); ctx.fillRect(gg.px + 3.6, gg.py - 27, 1, 4.5);
       if (ch >= 0.62) { ctx.fillStyle = "#fff561"; ctx.font = "bold 7px monospace"; ctx.textAlign = "center"; ctx.fillText("MAX 4!", gg.px, gg.py - 30); }
     }
+    const wx = gg.px + (gg.webWiggle || 0);
     const hAlpha = gg.invuln > 0 && gg.phase === "fight" && Math.floor(gg.t * 20) % 2 === 0 ? 0.42 : 1.0;
-    drawGGSpr(ggHeroImg(hKey), gg.px, gg.py, gg.facing < 0, 1.0, hAlpha);
+    drawGGSpr(ggHeroImg(hKey), wx, gg.py, gg.facing < 0, 1.0, hAlpha);
+    // Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
+    if (gg.webT > 0 && gg.phase === "fight") {
+      ctx.strokeStyle = "rgba(242,245,255,0.92)"; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(wx - 13, gg.py - 10); ctx.lineTo(wx + 13, gg.py + 9);
+      ctx.moveTo(wx + 13, gg.py - 10); ctx.lineTo(wx - 13, gg.py + 9);
+      ctx.moveTo(wx - 15, gg.py); ctx.lineTo(wx + 15, gg.py + 1);
+      ctx.moveTo(wx - 11, gg.py + 5); ctx.lineTo(wx + 11, gg.py + 4);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(230,224,255,0.65)"; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(wx - 10, gg.py + 14); ctx.lineTo(wx - 22, gg.py + 16);
+      ctx.moveTo(wx + 10, gg.py + 14); ctx.lineTo(wx + 22, gg.py + 16);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(wx - 18, gg.py - 30, 36, 5);
+      ctx.fillStyle = "#bff5ff"; ctx.fillRect(wx - 17, gg.py - 29, 34 * Math.min(1, gg.webBreak || 0), 3);
+      const fl = gg.webLastDir !== -1;
+      ctx.font = "bold 7px monospace"; ctx.textAlign = "center";
+      ctx.fillStyle = fl ? "#fff56b" : "#a6a6b8"; ctx.fillText("←A", wx - 16, gg.py - 33);
+      ctx.fillStyle = !fl ? "#fff56b" : "#a6a6b8"; ctx.fillText("D→", wx + 16, gg.py - 33);
+    }
 
     // Particles
     for (const pt of gg.particles) {

@@ -119,6 +119,9 @@ var kick_dir := 1.0
 var kick_buf := 0.0
 var frost_t := 0.0
 var web_t := 0.0
+var web_break := 0.0
+var web_last_dir := 0
+var web_wiggle := 0.0
 var wave_r := -1.0
 var wave_pos := Vector2.ZERO
 var combo := 0
@@ -210,6 +213,9 @@ var gk_sfx_stage := 0
 var _view_scale := 2.0
 var _view_off := Vector2.ZERO
 var _cur_off := Vector2.ZERO
+var _cur_scale := 2.0
+var zeike_tex: Dictionary = {}
+var proj_tex: Dictionary = {}
 
 # Music-reactive visualizer (BGM bus ONLY) + HP distortion + low-HP state
 var spec_inst: AudioEffectSpectrumAnalyzerInstance = null
@@ -347,6 +353,16 @@ func _load_textures() -> void:
 			env_tex[ek] = load(ep)
 	if ResourceLoader.exists("res://Assets/Sprites/giant_orange.png"):
 		orange_tex = load("res://Assets/Sprites/giant_orange.png")
+	for zk in ["zeike_idle_0", "zeike_idle_1", "zeike_hold", "zeike_drop"]:
+		var zp := "res://Assets/Sprites/%s.png" % zk
+		if ResourceLoader.exists(zp):
+			zeike_tex[zk] = load(zp)
+	for pk in ["bullet", "shadow", "heavy", "frost", "web", "acid", "parry"]:
+		for pf in range(2):
+			var pkey: String = "%s_%d" % [pk, pf]
+			var pp_res: String = "res://Assets/Sprites/gg_proj_%s.png" % pkey
+			if ResourceLoader.exists(pp_res):
+				proj_tex[pkey] = load(pp_res)
 
 
 func _init_embers() -> void:
@@ -574,8 +590,35 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if phase == "fight":
+		# Web struggle mechanic: alternate Left/Right (A/D) rapidly to rip free!
+		if web_t > 0.0:
+			var wdir: int = -1 if (k == KEY_LEFT or k == KEY_A) else (1 if (k == KEY_RIGHT or k == KEY_D) else 0)
+			if wdir != 0:
+				if wdir != web_last_dir:
+					web_last_dir = wdir
+					web_break = minf(1.0, web_break + 0.18)
+					web_wiggle = float(wdir) * 4.5
+					_spawn_particles(Vector2(px + float(wdir) * 6.0, py), 4, Color(0.95, 0.96, 1.0), 30.0, 95.0, 80.0, 0.24, 1.8)
+					AudioManager.play_sfx("tick", 0.95 + web_break * 0.55)
+					if web_break >= 1.0:
+						web_t = 0.0
+						web_break = 0.0
+						web_last_dir = 0
+						web_wiggle = 0.0
+						invuln = maxf(invuln, 0.32)
+						_spawn_ring(Vector2(px, py), Color(0.95, 0.97, 1.0), 36.0, 210.0, 2.6)
+						_spawn_particles(Vector2(px, py), 16, Color(0.94, 0.96, 1.0), 50.0, 170.0, 120.0, 0.38, 2.2)
+						_popup(Vector2(px, py - 26.0), "ВЫРВАЛСЯ!", Color(0.55, 0.98, 1.0))
+						AudioManager.play_sfx("double_jump", 1.25)
+				else:
+					web_wiggle = float(wdir) * 2.0
+				return
 		var down_held := Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S)
 		var is_jump_key := (k == KEY_SPACE or k == KEY_W or k == KEY_UP)
+		if web_t > 0.0 and (k == KEY_SHIFT or k == KEY_Z or k == KEY_E or k == KEY_C or k == KEY_X or is_jump_key):
+			web_wiggle = (-1.0 if facing >= 0.0 else 1.0) * 3.0
+			AudioManager.play_sfx("tick", 0.62)
+			return
 		if k == KEY_SHIFT or k == KEY_Z or k == KEY_E:
 			if dash_cd <= 0.0:
 				dash_t = 0.19
@@ -743,6 +786,9 @@ func _start_fight() -> void:
 	kick_dmg = 2
 	frost_t = 0.0
 	web_t = 0.0
+	web_break = 0.0
+	web_last_dir = 0
+	web_wiggle = 0.0
 	wave_r = -1.0
 	combo = 0
 	combo_t = 0.0
@@ -956,10 +1002,14 @@ func _trigger_last_stand() -> void:
 	kick_charging = false
 	kick_charge = 0.0
 	dash_t = 0.0
-	cam_focus = Vector2(px, py - 8.0)
+	web_t = 0.0
+	web_break = 0.0
+	web_last_dir = 0
+	web_wiggle = 0.0
+	cam_focus = Vector2(px, py - 10.0)
 	projs.clear()
-	shake = 8.0
-	flash_a = 0.55
+	shake = 0.0
+	flash_a = 0.45
 	flash_col = Color(1.0, 0.90, 0.45)
 	AudioManager.play_sfx("tick", 0.72)
 
@@ -970,6 +1020,9 @@ func _finish_last_stand() -> void:
 	energy = 100.0
 	frost_t = 0.0
 	web_t = 0.0
+	web_break = 0.0
+	web_last_dir = 0
+	web_wiggle = 0.0
 	invuln = 3.0
 	cam_zoom = 1.0
 	cam_x = clampf(px, W * 0.5, ARENA_W - W * 0.5)
@@ -1047,26 +1100,27 @@ func _process(delta: float) -> void:
 	if phase == "last_stand":
 		last_stand_t += dt
 		var z_target: float = 1.0
-		if last_stand_t < 0.50:
-			var k_in: float = clampf(last_stand_t / 0.50, 0.0, 1.0)
-			z_target = lerpf(1.0, 1.88, 1.0 - pow(1.0 - k_in, 3.0))
-		elif last_stand_t < 1.55:
-			z_target = 1.88 + sin(last_stand_t * 14.0) * 0.03
+		if last_stand_t < 0.46:
+			var k_in: float = clampf(last_stand_t / 0.46, 0.0, 1.0)
+			z_target = lerpf(1.0, 1.55, 1.0 - pow(1.0 - k_in, 3.0))
+		elif last_stand_t < 1.85:
+			z_target = 1.55
 		else:
-			var k_out: float = clampf((last_stand_t - 1.55) / 0.90, 0.0, 1.0)
-			z_target = lerpf(1.88, 1.0, k_out * k_out * (3.0 - 2.0 * k_out))
+			var k_out: float = clampf((last_stand_t - 1.85) / 0.80, 0.0, 1.0)
+			z_target = lerpf(1.55, 1.0, k_out * k_out * (3.0 - 2.0 * k_out))
 		cam_zoom = z_target
 		# Lock camera STRICTLY onto the hero throughout the Last Stand zoom animation!
-		cam_focus = Vector2(px, py - 8.0)
-		if last_stand_stage == 0 and last_stand_t >= 0.72:
+		cam_focus = Vector2(px, py - 10.0)
+		if last_stand_stage == 0 and last_stand_t >= 0.82:
 			last_stand_stage = 1
-			flash_a = 1.0
+			flash_a = 0.95
 			flash_col = Color(1.0, 0.96, 0.72)
-			shake = 11.0
+			shake = 6.0
 			hp = MAX_HP
 			energy = 100.0
 			frost_t = 0.0
 			web_t = 0.0
+			web_break = 0.0
 			projs.clear()
 			AudioManager.play_sfx("powerup", 1.15)
 			AudioManager.play_sfx("lightning", 1.35)
@@ -1089,7 +1143,7 @@ func _process(delta: float) -> void:
 				ls_speakers.shuffle()
 				for k in range(mini(2, ls_speakers.size())):
 					_enemy_say(ls_speakers[k], "last_stand", true)
-		if last_stand_t >= 2.45:
+		if last_stand_t >= 2.65:
 			_finish_last_stand()
 		queue_redraw()
 		return
@@ -1108,7 +1162,14 @@ func _process(delta: float) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	dash_cd = maxf(0.0, dash_cd - dt)
 	frost_t = maxf(0.0, frost_t - dt)
-	web_t = maxf(0.0, web_t - dt)
+	if web_t > 0.0:
+		web_t = maxf(0.0, web_t - dt)
+		web_wiggle = lerpf(web_wiggle, 0.0, minf(1.0, dt * 16.0))
+		if web_t <= 0.0:
+			web_break = 0.0
+			web_last_dir = 0
+			web_wiggle = 0.0
+			_popup(Vector2(px, py - 24.0), "СВОБОДЕН!", Color(0.75, 0.96, 1.0))
 	if combo_t > 0.0:
 		combo_t -= dt
 		if combo_t <= 0.0:
@@ -1383,7 +1444,13 @@ func _update_hero(dt: float) -> void:
 		facing = inp
 
 	after_cd -= dt
-	if dash_t > 0.0:
+	if web_t > 0.0:
+		vx = lerpf(vx, 0.0, minf(1.0, dt * 22.0))
+		vy += GRAVITY * dt
+		dash_t = 0.0
+		kick_t = 0.0
+		kick_charging = false
+	elif dash_t > 0.0:
 		dash_t -= dt
 		vx = dash_dir * 455.0
 		vy = 0.0
@@ -1971,8 +2038,16 @@ func _update_projectiles(dt: float) -> void:
 					frost_t = 2.6
 					_popup(Vector2(px, py - 26.0), "ЗАМОРОЗКА!", Color(0.65, 0.96, 1.0))
 				elif p["fx"] == "web":
-					web_t = 2.8
-					_popup(Vector2(px, py - 26.0), "ПАУТИНА!", Color(0.95, 0.97, 1.0))
+					web_t = 4.6
+					web_break = 0.0
+					web_last_dir = 0
+					web_wiggle = 0.0
+					dash_t = 0.0
+					kick_t = 0.0
+					kick_charging = false
+					kick_charge = 0.0
+					vx = 0.0
+					_popup(Vector2(px, py - 28.0), "ЗАПУТАН! ← →", Color(0.95, 0.97, 1.0))
 				_spawn_particles(Vector2(p["x"], p["y"]), 10, p["col"], 40.0, 145.0, 160.0, 0.32, 2.4)
 				_damage_hero(p["src"], dmg, p["x"])
 				continue
@@ -2160,16 +2235,18 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		if is_overkill:
 			_spawn_yellow_gibs(epos)
 			shake = maxf(shake, 6.5)
-			# Delay overkill bubbles so they pop up cleanly AFTER hit_stop/shake settles!
-			_queue_delayed_say(0.34, epos.x, epos.y - 30.0, String(e["id"]), e["sp"]["color"], "overkill")
+			# Defeated enemy says their DEATH line — surviving allies react to the overkill!
+			_enemy_say(e, "death", true)
+			var ok_allies: Array = []
 			for we in enemies:
 				if we != e and not we["dead"]:
 					we["panic_t"] = maxf(float(we.get("panic_t", 0.0)), 2.8)
-			if rng.randf() < 0.85:
-				for ally in enemies:
-					if ally != e and not ally["dead"]:
-						_queue_delayed_say(0.56, float(ally["x"]), float(ally["y"]) - 30.0, String(ally["id"]), ally["sp"]["color"], "overkill", ally)
-						break
+					ok_allies.append(we)
+			if not ok_allies.is_empty():
+				ok_allies.shuffle()
+				for oi in range(mini(2, ok_allies.size())):
+					var ally_o: Dictionary = ok_allies[oi]
+					_queue_delayed_say(0.38 + float(oi) * 0.24, float(ally_o["x"]), float(ally_o["y"]) - 30.0, String(ally_o["id"]), ally_o["sp"]["color"], "overkill", ally_o)
 		else:
 			_spawn_particles(epos, 24, e["sp"]["color"], 70.0, 240.0, 210.0, 0.56, 3.0)
 			_enemy_say(e, "death", true)
@@ -2289,10 +2366,11 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_rect(Rect2(Vector2.ZERO, vp), Color.BLACK)
 
-	var sh_m: float = 0.22 if phase == "last_stand" else 1.0
+	var sh_m: float = 0.08 if (phase == "last_stand" and flash_a > 0.25) else (0.0 if phase == "last_stand" else 1.0)
 	var sx := rng.randf_range(-shake, shake) * sh_m
 	var sy := rng.randf_range(-shake, shake) * sh_m
 	var zs: float = _view_scale * cam_zoom
+	_cur_scale = zs
 	_cur_off = _view_off + (Vector2(W * 0.5, H * 0.5) - cam_focus * cam_zoom + Vector2(sx, sy)) * _view_scale
 	draw_set_transform(_cur_off, 0.0, Vector2(zs, zs))
 
@@ -2300,6 +2378,7 @@ func _draw() -> void:
 
 	if phase == "glory_kill":
 		_cur_off = _view_off
+		_cur_scale = _view_scale
 		draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 		_draw_glory_kill(font)
 		if flash_a > 0.01:
@@ -2308,6 +2387,7 @@ func _draw() -> void:
 
 	if phase == "win_cutscene":
 		_cur_off = _view_off
+		_cur_scale = _view_scale
 		draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 		_draw_win_cutscene(font)
 		if flash_a > 0.01:
@@ -2372,13 +2452,24 @@ func _draw() -> void:
 			var pct := clampf(float(e["hp"]) / maxf(1.0, float(e["max_hp"])), 0.0, 1.0)
 			draw_rect(Rect2(br.position.x + 1, br.position.y + 1, 22.0 * pct, 1.8), e["sp"]["color"])
 
-	# Projectiles & Muzzle flashes
+	# Projectiles (16-bit Sega Genesis animated sprites!) & Muzzle flashes
+	var p_frame: int = int(t * 14.0) % 2
 	for p in projs:
 		var pc: Color = p["col"]
 		var pp := Vector2(p["x"], p["y"])
-		draw_circle(pp, p["r"] + 2.5, Color(pc.r, pc.g, pc.b, 0.36))
-		draw_circle(pp, p["r"], pc)
-		draw_circle(pp, p["r"] * 0.45, Color(1.0, 1.0, 1.0, 0.85))
+		var pfx: String = String(p.get("fx", "none"))
+		var psrc: String = String(p.get("src", ""))
+		var ptype: String = "parry" if bool(p.get("parried", false)) else ("frost" if pfx == "frost" else ("web" if pfx == "web" else ("acid" if pfx == "acid" else ("heavy" if (pfx == "heavy" or pfx == "fire") else ("shadow" if (psrc == "voyager" or psrc == "chompy") else "bullet")))))
+		var pkey: String = "%s_%d" % [ptype, p_frame]
+		draw_circle(pp, float(p["r"]) + 2.2, Color(pc.r, pc.g, pc.b, 0.24))
+		if proj_tex.has(pkey):
+			var ptex: Texture2D = proj_tex[pkey]
+			var ang_deg: float = t * 540.0 if ptype == "parry" else rad_to_deg(atan2(float(p["vy"]), float(p["vx"])))
+			var psc: float = clampf(float(p["r"]) / 4.2, 0.78, 1.48)
+			_draw_spr_rot(ptex, pp, false, psc, ang_deg, Color.WHITE)
+		else:
+			draw_circle(pp, p["r"], pc)
+			draw_circle(pp, p["r"] * 0.45, Color(1.0, 1.0, 1.0, 0.85))
 	for fl in flashes:
 		var fa: float = fl["life"] / fl["max"]
 		var fc: Color = fl["col"]
@@ -2402,29 +2493,59 @@ func _draw() -> void:
 
 	var h_key := _hero_anim_key()
 	if phase == "last_stand":
-		if last_stand_t < 0.72:
+		if last_stand_t < 0.82:
 			h_key = "ls_aura_0" if hero_tex.has("ls_aura_0") else "ko"
 		else:
 			h_key = ("ls_aura_1" if int(last_stand_t * 8.0) % 2 == 0 else "ls_idle_1") if hero_tex.has("ls_aura_1") else "victory_0"
 		# Golden sky light column & radial halo around hero
-		var lp: float = clampf(last_stand_t / 0.72, 0.0, 1.0)
-		var out_a: float = clampf((2.45 - last_stand_t) / 0.85, 0.0, 1.0)
+		var lp: float = clampf(last_stand_t / 0.82, 0.0, 1.0)
+		var out_a: float = clampf((2.65 - last_stand_t) / 0.70, 0.0, 1.0)
 		draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.06, 0.03, 0.0, 0.42 * out_a))
 		var beam_w: float = (18.0 + lp * 44.0) * (0.85 + 0.15 * sin(last_stand_t * 16.0))
-		draw_rect(Rect2(px - beam_w * 0.5, 0.0, beam_w, py + 24.0), Color(1.0, 0.88, 0.34, 0.36 * out_a))
-		draw_rect(Rect2(px - beam_w * 0.24, 0.0, beam_w * 0.48, py + 24.0), Color(1.0, 0.98, 0.82, 0.52 * out_a))
-		draw_circle(Vector2(px, py - 4.0), 26.0 + lp * 22.0, Color(1.0, 0.86, 0.24, 0.28 * out_a))
-		# Holy Orange descending from the Rift sky!
-		var oy: float = lerpf(-38.0, py - 34.0, 1.0 - pow(1.0 - lp, 3.0))
-		if last_stand_t > 1.50:
-			oy -= pow((last_stand_t - 1.50) / 0.95, 2.0) * 140.0
-		draw_circle(Vector2(px, oy), 20.0 + sin(last_stand_t * 14.0) * 3.0, Color(1.0, 0.78, 0.16, 0.52 * out_a))
-		draw_circle(Vector2(px, oy), 13.0, Color(1.0, 0.96, 0.72, 0.65 * out_a))
-		if orange_tex != null:
-			_draw_spr(orange_tex, Vector2(px, oy), false, 0.62, Color(1.15, 1.05, 0.92, out_a))
-		else:
-			draw_circle(Vector2(px, oy), 11.0, Color(1.0, 0.58, 0.08, out_a))
-		draw_arc(Vector2(px, oy), 18.0 + sin(last_stand_t * 10.0) * 2.0, 0.0, TAU, 24, Color(1.0, 0.96, 0.52, 0.88 * out_a), 2.0)
+		draw_rect(Rect2(px - beam_w * 0.5, 0.0, beam_w, py + 24.0), Color(1.0, 0.88, 0.34, 0.30 * out_a))
+		draw_rect(Rect2(px - beam_w * 0.24, 0.0, beam_w * 0.48, py + 24.0), Color(1.0, 0.98, 0.82, 0.44 * out_a))
+		draw_circle(Vector2(px, py - 4.0), 26.0 + lp * 20.0, Color(1.0, 0.86, 0.24, 0.26 * out_a))
+
+		# Zeike appears beside the hero & throws the spinning glowing Orange!
+		var z_side: float = -1.0 if px > ARENA_W * 0.5 else 1.0
+		var zx: float = px + z_side * 66.0
+		var zy: float = py - 24.0 + sin(last_stand_t * 3.8) * 3.5
+		var z_in: float = clampf(last_stand_t / 0.28, 0.0, 1.0)
+		var z_a: float = z_in * out_a
+		draw_circle(Vector2(zx, zy), 28.0 + sin(last_stand_t * 6.0) * 3.0, Color(0.45, 0.92, 1.0, 0.18 * z_a))
+		draw_circle(Vector2(zx, zy), 18.0, Color(1.0, 0.82, 0.30, 0.24 * z_a))
+		var zk_key: String = "zeike_hold" if last_stand_t < 0.48 else ("zeike_drop" if last_stand_t < 0.88 else ("zeike_idle_0" if int(last_stand_t * 4.0) % 2 == 0 else "zeike_idle_1"))
+		if zeike_tex.has(zk_key):
+			var ztex: Texture2D = zeike_tex[zk_key]
+			_draw_spr(ztex, Vector2(zx, zy), z_side > 0.0, 0.92, Color(1.0, 1.0, 1.0, z_a))
+		# Zeike's speech bubble: "Это не конец пути, вставай."
+		if last_stand_t >= 0.10 and last_stand_t < 2.25:
+			var zb_a: float = clampf((last_stand_t - 0.10) / 0.18, 0.0, 1.0) * clampf((2.25 - last_stand_t) / 0.35, 0.0, 1.0)
+			var ztxt: String = "Это не конец пути, вставай."
+			var zbw: float = 132.0
+			var zbh: float = 18.0
+			var zbx: float = zx - zbw * 0.5
+			var zby: float = zy - 48.0
+			draw_rect(Rect2(zbx, zby, zbw, zbh), Color(0.06, 0.03, 0.10, 0.92 * zb_a))
+			draw_rect(Rect2(zbx, zby, zbw, zbh), Color(1.0, 0.86, 0.32, 0.96 * zb_a), false, 1.3)
+			draw_string(font, Vector2(zbx + 2.0, zby + 12.0), ztxt, HORIZONTAL_ALIGNMENT_CENTER, int(zbw) - 4, 7, Color(1.0, 0.97, 0.86, zb_a))
+		# Orange: held in Zeike's hand -> thrown in spinning parabolic arc into the hero!
+		if last_stand_t < 0.84:
+			var ox: float = zx - z_side * 14.0
+			var oy: float = zy - 18.0
+			var orot: float = 0.0
+			if last_stand_t >= 0.48:
+				var th_u: float = clampf((last_stand_t - 0.48) / 0.34, 0.0, 1.0)
+				ox = lerpf(zx - z_side * 14.0, px, th_u)
+				oy = lerpf(zy - 18.0, py - 4.0, th_u) - sin(th_u * PI) * 44.0
+				orot = th_u * 720.0
+			draw_circle(Vector2(ox, oy), 16.0 + sin(last_stand_t * 14.0) * 2.5, Color(1.0, 0.78, 0.16, 0.52 * z_a))
+			draw_circle(Vector2(ox, oy), 10.0, Color(1.0, 0.96, 0.72, 0.65 * z_a))
+			if orange_tex != null:
+				_draw_spr_rot(orange_tex, Vector2(ox, oy), false, 0.44, orot, Color(1.15, 1.05, 0.92, z_a))
+			else:
+				draw_circle(Vector2(ox, oy), 9.0, Color(1.0, 0.58, 0.08, z_a))
+			draw_arc(Vector2(ox, oy), 13.0 + sin(last_stand_t * 10.0) * 2.0, 0.0, TAU, 20, Color(1.0, 0.96, 0.52, 0.85 * z_a), 1.6)
 
 	if hero_tex.has(h_key):
 		var blink_a := 0.42 if (invuln > 0.0 and phase == "fight" and int(t * 20.0) % 2 == 0) else 1.0
@@ -2446,7 +2567,22 @@ func _draw() -> void:
 			draw_rect(Rect2(px + 3.6, py - 27.0, 1.0, 4.5), Color(1, 1, 1, 0.85))
 			if kick_charge >= 0.62:
 				draw_string(font, Vector2(px - 18.0, py - 30.0), "MAX 4!", HORIZONTAL_ALIGNMENT_CENTER, 36, 7, Color(1.0, 0.96, 0.38))
-		_draw_spr(hero_tex[h_key], Vector2(px, py), facing < 0.0, 1.0, Color(1.0, 1.0, 1.0, blink_a))
+		_draw_spr(hero_tex[h_key], Vector2(px + web_wiggle, py), facing < 0.0, 1.0, Color(1.0, 1.0, 1.0, blink_a))
+		# Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
+		if web_t > 0.0 and phase == "fight":
+			var wx: float = px + web_wiggle
+			draw_line(Vector2(wx - 13.0, py - 10.0), Vector2(wx + 13.0, py + 9.0), Color(0.95, 0.96, 1.0, 0.92), 1.8)
+			draw_line(Vector2(wx + 13.0, py - 10.0), Vector2(wx - 13.0, py + 9.0), Color(0.95, 0.96, 1.0, 0.92), 1.8)
+			draw_line(Vector2(wx - 15.0, py), Vector2(wx + 15.0, py + 1.0), Color(0.86, 0.84, 1.0, 0.88), 2.0)
+			draw_line(Vector2(wx - 11.0, py + 5.0), Vector2(wx + 11.0, py + 4.0), Color(0.98, 0.98, 1.0, 0.82), 1.5)
+			draw_line(Vector2(wx - 10.0, py + 14.0), Vector2(wx - 22.0, py + 16.0), Color(0.90, 0.88, 1.0, 0.65), 1.2)
+			draw_line(Vector2(wx + 10.0, py + 14.0), Vector2(wx + 22.0, py + 16.0), Color(0.90, 0.88, 1.0, 0.65), 1.2)
+			# Struggle bar + alternating A/D prompt above hero
+			draw_rect(Rect2(wx - 18.0, py - 30.0, 36.0, 5.0), Color(0, 0, 0, 0.88))
+			draw_rect(Rect2(wx - 17.0, py - 29.0, 34.0 * clampf(web_break, 0.0, 1.0), 3.0), Color(0.75, 0.96, 1.0))
+			var flash_l: bool = (web_last_dir != -1)
+			draw_string(font, Vector2(wx - 28.0, py - 33.0), "←A", HORIZONTAL_ALIGNMENT_CENTER, 20, 7, Color(1.0, 0.96, 0.42) if flash_l else Color(0.65, 0.65, 0.72))
+			draw_string(font, Vector2(wx + 8.0, py - 33.0), "D→", HORIZONTAL_ALIGNMENT_CENTER, 20, 7, Color(1.0, 0.96, 0.42) if not flash_l else Color(0.65, 0.65, 0.72))
 
 	# Particles
 	for pt in particles:
@@ -2478,6 +2614,7 @@ func _draw() -> void:
 		draw_string(font, Vector2(bx + 2.0, by + 10.5), txt_s, HORIZONTAL_ALIGNMENT_CENTER, int(bw) - 4, 7, Color(1.0, 1.0, 1.0, sba))
 
 	_cur_off = _view_off
+	_cur_scale = _view_scale
 	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
 	if phase == "fight":
@@ -3642,17 +3779,17 @@ func _draw_gk_menu(font: Font) -> void:
 
 func _draw_spr_rot(tex: Texture2D, pos: Vector2, flip_x: bool, sc: float, rot_deg: float, mod: Color) -> void:
 	var sz := tex.get_size() * sc
-	var sx_s := -_view_scale if flip_x else _view_scale
-	draw_set_transform(_cur_off + pos * _view_scale, deg_to_rad(rot_deg), Vector2(sx_s, _view_scale))
+	var sx_s := -_cur_scale if flip_x else _cur_scale
+	draw_set_transform(_cur_off + pos * _cur_scale, deg_to_rad(rot_deg), Vector2(sx_s, _cur_scale))
 	draw_texture_rect(tex, Rect2(-sz.x * 0.5, -sz.y * 0.5, sz.x, sz.y), false, mod)
-	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
+	draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
 
 
 func _draw_spr(tex: Texture2D, pos: Vector2, flip_x: bool, sc: float, mod: Color) -> void:
 	var sz := tex.get_size() * sc
 	if flip_x:
-		draw_set_transform(_cur_off + pos * _view_scale, 0.0, Vector2(-_view_scale, _view_scale))
+		draw_set_transform(_cur_off + pos * _cur_scale, 0.0, Vector2(-_cur_scale, _cur_scale))
 		draw_texture_rect(tex, Rect2(-sz.x * 0.5, -sz.y * 0.5, sz.x, sz.y), false, mod)
-		draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
+		draw_set_transform(_cur_off, 0.0, Vector2(_cur_scale, _cur_scale))
 	else:
 		draw_texture_rect(tex, Rect2(pos.x - sz.x * 0.5, pos.y - sz.y * 0.5, sz.x, sz.y), false, mod)
