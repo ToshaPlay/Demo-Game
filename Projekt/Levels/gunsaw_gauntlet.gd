@@ -86,11 +86,14 @@ const DIALOGUE_CROW := [
 	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.78, 0.28), "txt": "Стой ровно, Ворон. Двадцать волн... и постарайся не будить то, что спит в твоём глазу."},
 ]
 
-const SETUP_SKIN_RECT := Rect2(202, 100, 240, 26)
-const SETUP_ARENA_RECT := Rect2(202, 134, 240, 26)
-const SETUP_ENDLESS_RECT := Rect2(202, 168, 240, 26)
-const SETUP_HARD_RECT := Rect2(202, 202, 240, 26)
-const SETUP_START_RECT := Rect2(134, 244, 308, 34)
+const SETUP_SKIN_RECT := Rect2(202, 86, 240, 24)
+const SETUP_ARENA_RECT := Rect2(202, 114, 240, 24)
+const SETUP_ENDLESS_RECT := Rect2(202, 142, 240, 24)
+const SETUP_HARD_RECT := Rect2(202, 170, 240, 24)
+const SETUP_MODS_RECT := Rect2(126, 200, 102, 22)
+const SETUP_BEST_RECT := Rect2(236, 200, 102, 22)
+const SETUP_SAND_RECT := Rect2(346, 200, 96, 22)
+const SETUP_START_RECT := Rect2(134, 232, 308, 32)
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
 
@@ -125,6 +128,43 @@ var nut_taunt_cd := 0.0
 var nut_music_low := false
 var nut_gifts: Array = []
 var hard_mode := false
+var mods := {"melee_only": false, "one_shot": false, "turbo": false, "no_heal": false}
+var ext_store := {"records": {}, "bestiary": {}}
+var setup_sub := ""  # "", "mods", "bestiary"
+var best_idx := 0
+var run_stats := {"kills": 0, "overkills": 0, "parries": 0, "barrel_kills": 0, "elite_kills": 0, "saber_slices": 0, "max_combo": 0, "max_rank": 0, "dmg_taken": 0}
+var last_rec_is_new := false
+var last_rec_snap := {}
+var last_rec_key := ""
+
+# Style rank (D..SS)
+var style_pts := 0.0
+var last_style_act := ""
+var style_flash := 0.0
+
+# Living arena hazards & wave events
+var barrels: Array = []
+var ice_patches: Array = []
+var web_traps: Array = []
+var rain_drops: Array = []
+var wave_event := ""  # "", "blackout", "blood_rain", "ambush"
+var ambush_queue: Array = []
+var ambush_t := 0.0
+var spot_x := 280.0
+var spot_dir := 1.0
+
+# Dynamic camera & final-kill slow-mo & trauma
+var cam_zoom_kick := 0.0
+var fin_slow_t := 0.0
+var fin_slow_used := false
+var trauma_a := 0.0
+var hb_cd := 0.0
+
+# Sandbox mode
+var sb_sel := 0
+var sb_ai := true
+var sb_panel_open := true
+var sb_wave_idx := 0
 
 var hero_tex := {}
 var crow_tex := {}
@@ -339,6 +379,9 @@ func _ready() -> void:
 	_init_music_analyzer()
 	_load_textures()
 	_init_embers()
+	ext_store = GunsawRiftExt.load_store()
+	for i in range(44):
+		rain_drops.append({"x": rng.randf_range(0.0, ARENA_W), "y": rng.randf_range(0.0, FLOOR_Y), "spd": rng.randf_range(240.0, 390.0), "len": rng.randf_range(7.0, 14.0)})
 	AudioManager.play_bgm("gunsaw_boss")
 
 
@@ -647,6 +690,8 @@ func _active_win_dlg() -> Array:
 
 
 func _max_hp() -> int:
+	if phase == "fight" and bool(mods.get("one_shot", false)):
+		return 1
 	return 30 if hero_skin == "nut" else MAX_HP
 
 
@@ -714,6 +759,286 @@ func _toggle_hard_mode() -> void:
 	queue_redraw()
 
 
+func _toggle_mod(key: String) -> void:
+	mods[key] = not bool(mods.get(key, false))
+	AudioManager.play_sfx("click", 1.15 if bool(mods[key]) else 0.86)
+	queue_redraw()
+
+
+func _add_style(act: String, base_pts: float) -> void:
+	if phase != "fight":
+		return
+	var mult: float = 0.45 if act == last_style_act else 1.0
+	last_style_act = act
+	style_pts = minf(145.0, style_pts + base_pts * mult)
+	style_flash = 0.35
+	var ri: int = GunsawRiftExt.style_rank_idx(style_pts)
+	if ri > int(run_stats["max_rank"]):
+		run_stats["max_rank"] = ri
+
+
+func _record_bestiary(sid: String, field: String) -> void:
+	if phase == "sandbox":
+		return
+	var bm: Dictionary = ext_store.get("bestiary", {})
+	if not bm.has(sid):
+		bm[sid] = {"kills": 0, "deaths": 0}
+	bm[sid][field] = int(bm[sid].get(field, 0)) + 1
+	ext_store["bestiary"] = bm
+
+
+func _finalize_run_record(won: bool) -> void:
+	if phase == "sandbox":
+		return
+	var rk: String = GunsawRiftExt.record_key(hero_skin, hard_mode, mods)
+	var recs: Dictionary = ext_store.get("records", {})
+	var prev: Dictionary = recs.get(rk, {"best_wave": 0, "best_score": 0, "best_combo": 0, "best_rank": 0, "wins": 0, "runs": 0})
+	var is_new: bool = score > int(prev["best_score"]) or wave_num > int(prev["best_wave"])
+	var next_r := {
+		"best_wave": maxi(int(prev["best_wave"]), wave_num),
+		"best_score": maxi(int(prev["best_score"]), score),
+		"best_combo": maxi(int(prev["best_combo"]), int(run_stats["max_combo"])),
+		"best_rank": maxi(int(prev["best_rank"]), int(run_stats["max_rank"])),
+		"wins": int(prev["wins"]) + (1 if won else 0),
+		"runs": int(prev["runs"]) + 1,
+	}
+	recs[rk] = next_r
+	ext_store["records"] = recs
+	last_rec_key = rk
+	last_rec_is_new = is_new
+	last_rec_snap = next_r
+	GunsawRiftExt.save_store(ext_store)
+
+
+func _spawn_barrels(count: int) -> void:
+	barrels.clear()
+	var spots := [150.0, 320.0, 480.0, 640.0, 810.0]
+	spots.shuffle()
+	for i in range(mini(count, spots.size())):
+		var bx: float = float(spots[i]) + rng.randf_range(-26.0, 26.0)
+		if absf(bx - px) < 70.0:
+			bx = clampf(bx + 140.0, 60.0, ARENA_W - 60.0)
+		barrels.append({"x": bx, "y": FLOOR_Y - 12.0, "hp": 2, "fuse": 0.0, "flash": 0.0, "dead": false})
+
+
+func _damage_barrel(b: Dictionary, dmg: int) -> void:
+	if bool(b["dead"]):
+		return
+	b["hp"] = int(b["hp"]) - dmg
+	b["flash"] = 0.16
+	if int(b["hp"]) <= 0:
+		_explode_barrel(b)
+
+
+func _explode_barrel(b: Dictionary) -> void:
+	if bool(b["dead"]):
+		return
+	b["dead"] = true
+	var bp := Vector2(float(b["x"]), float(b["y"]))
+	shake = maxf(shake, 11.0)
+	cam_zoom_kick = maxf(cam_zoom_kick, 0.048)
+	flash_a = maxf(flash_a, 0.30)
+	flash_col = Color(1.0, 0.56, 0.16)
+	_spawn_ring(bp, Color(1.0, 0.45, 0.12), 86.0, 360.0, 5.5)
+	_spawn_ring(bp, Color(1.0, 0.92, 0.38), 54.0, 280.0, 3.0)
+	_spawn_particles(bp, 28, Color(1.0, 0.54, 0.14), 70.0, 270.0, 260.0, 0.62, 3.2)
+	_spawn_particles(bp, 14, Color(1.0, 0.94, 0.46), 40.0, 200.0, 120.0, 0.42, 2.4)
+	AudioManager.play_sfx("shockwave", 0.88)
+	var killed_any := false
+	for e in enemies:
+		if e["dead"]:
+			continue
+		if Vector2(float(e["x"]) - bp.x, float(e["y"]) - bp.y).length() <= 84.0:
+			var was_alive := not bool(e["dead"])
+			if bool(e.get("elite", false)):
+				e["shield_t"] = 0.0
+			_hurt_enemy(e, 6, true)
+			if was_alive and bool(e["dead"]):
+				killed_any = true
+				run_stats["barrel_kills"] = int(run_stats["barrel_kills"]) + 1
+	if killed_any:
+		_add_style("barrel_kill", 22.0)
+	for ob in barrels:
+		if ob != b and not bool(ob["dead"]) and Vector2(float(ob["x"]) - bp.x, float(ob["y"]) - bp.y).length() <= 92.0:
+			ob["fuse"] = maxf(float(ob["fuse"]), 0.01)
+	if phase == "fight" and Vector2(px - bp.x, py - bp.y).length() <= 54.0:
+		_damage_hero("baron", 1, bp.x)
+
+
+func _update_barrels(dt: float) -> void:
+	var alive_b: Array = []
+	for b in barrels:
+		if bool(b["dead"]):
+			continue
+		b["flash"] = maxf(0.0, float(b["flash"]) - dt)
+		if float(b["fuse"]) > 0.0:
+			b["fuse"] = float(b["fuse"]) + dt
+			if float(b["fuse"]) >= 0.14:
+				_explode_barrel(b)
+				continue
+		alive_b.append(b)
+	barrels = alive_b
+
+
+func _enter_sandbox() -> void:
+	_start_fight()
+	phase = "sandbox"
+	wave_num = 1
+	wave_delay_t = 0.0
+	pending_spawns.clear()
+	ambush_queue.clear()
+	wave_event = ""
+	wave_banner_t = 0.0
+	enemies.clear()
+	projs.clear()
+	barrels.clear()
+	ice_patches.clear()
+	web_traps.clear()
+	capsules.clear()
+	nut_gifts.clear()
+	_spawn_barrels(2)
+	_sandbox_spawn(GunsawData.ORDER[sb_sel], false)
+	AudioManager.play_sfx("click", 1.1)
+
+
+func _make_enemy_dict(sid: String, sp: Dictionary, sx: float, sy: float, bhp: int, sm: float, is_elite: bool, wave_multi: bool) -> Dictionary:
+	return {
+		"id": sid,
+		"sp": sp,
+		"x": sx,
+		"y": sy,
+		"vx": 0.0,
+		"vy": 0.0,
+		"dir": -1.0,
+		"hp": bhp,
+		"max_hp": bhp,
+		"spd_mult": sm,
+		"state": "alert",
+		"st_t": 0.55,
+		"atk_cd": (float(sp["atk_cd"]) * rng.randf_range(0.55, 1.15)) / sm,
+		"burst": 0,
+		"burst_t": 0.0,
+		"flash": 0.0,
+		"dead": false,
+		"dead_t": 0.0,
+		"tongue_t": 0.0,
+		"tongue_len": 0.0,
+		"tongue_ang": 0.0,
+		"kick_cd": rng.randf_range(0.4, 1.2),
+		"hm_volley_cd": rng.randf_range(3.2, 5.2),
+		"rage": false,
+		"jump_cd": rng.randf_range(0.6, 1.8),
+		"dodge_cd": rng.randf_range(0.8, 2.2),
+		"drop_t": 0.0,
+		"say_cd": rng.randf_range(1.2, 3.0),
+		"alive_t": 0.0,
+		"long_alive_said": false,
+		"last_one_said": false,
+		"wave_multi": wave_multi,
+		"panic_t": 0.0,
+		"hurt_t": 0.0,
+		"grounded": false,
+		"elite": is_elite,
+		"elite_cd": rng.randf_range(2.2, 3.4),
+		"laser_t": 0.0,
+		"laser_ang": 0.0,
+		"shield_t": 0.0,
+		"bandaged": false,
+		"bandage_t": 0.0,
+		"is_panicking": false,
+	}
+
+
+func _sandbox_spawn(sid: String, as_elite: bool) -> void:
+	var sp: Dictionary = GunsawData.get_spec(sid)
+	var sx: float = clampf(px + facing * 135.0, 56.0, ARENA_W - 56.0)
+	if absf(sx - px) < 75.0:
+		sx = clampf(px - facing * 135.0, 56.0, ARENA_W - 56.0)
+	var sy: float = FLOOR_Y - 14.0
+	var bhp: int = int(sp["hp"]) + (2 if sid == "baron" else 0)
+	if as_elite:
+		bhp = maxi(10, bhp * 3)
+	if hard_mode:
+		bhp *= 2
+	var en := _make_enemy_dict(sid, sp, sx, sy, bhp, 1.0, as_elite, false)
+	enemies.append(en)
+	_enemy_say(en, "spawn", true)
+	_spawn_ring(Vector2(sx, sy), sp["color"], 36.0, 175.0, 2.5)
+	AudioManager.play_sfx("lightning" if as_elite else "click", 1.1)
+
+
+func _click_sandbox_ui(mp: Vector2) -> bool:
+	if mp.y < 24.0:
+		if mp.x >= 496.0 and mp.x <= 574.0:
+			sb_panel_open = not sb_panel_open
+			return true
+		return false
+	if not sb_panel_open or mp.y > 72.0:
+		return false
+	if mp.y <= 48.0:
+		if Rect2(10, 26, 20, 20).has_point(mp):
+			sb_sel = (sb_sel - 1 + GunsawData.ORDER.size()) % GunsawData.ORDER.size()
+			return true
+		if Rect2(162, 26, 20, 20).has_point(mp):
+			sb_sel = (sb_sel + 1) % GunsawData.ORDER.size()
+			return true
+		if Rect2(188, 26, 62, 20).has_point(mp):
+			_sandbox_spawn(GunsawData.ORDER[sb_sel], false)
+			return true
+		if Rect2(254, 26, 56, 20).has_point(mp):
+			_sandbox_spawn(GunsawData.ORDER[sb_sel], true)
+			return true
+		if Rect2(314, 26, 56, 20).has_point(mp):
+			barrels.append({"x": clampf(px + facing * 76.0, 56.0, ARENA_W - 56.0), "y": FLOOR_Y - 12.0, "hp": 2, "fuse": 0.0, "flash": 0.0, "dead": false})
+			AudioManager.play_sfx("click", 0.9)
+			return true
+		if Rect2(374, 26, 62, 20).has_point(mp):
+			sb_ai = not sb_ai
+			AudioManager.play_sfx("click", 1.1 if sb_ai else 0.8)
+			return true
+		if Rect2(440, 26, 58, 20).has_point(mp):
+			enemies.clear()
+			projs.clear()
+			web_traps.clear()
+			ice_patches.clear()
+			return true
+		if Rect2(502, 26, 68, 20).has_point(mp):
+			for en in enemies:
+				if not en["dead"]:
+					_enemy_say(en, "attack" if sb_ai else "death", true)
+			return true
+	elif mp.y <= 70.0:
+		if Rect2(10, 50, 92, 18).has_point(mp):
+			_toggle_hero_skin()
+			hp = _max_hp()
+			hp_disp = float(hp)
+			energy = 100.0
+			return true
+		if Rect2(108, 50, 86, 18).has_point(mp):
+			hp = _max_hp()
+			energy = 100.0
+			return true
+		if Rect2(200, 50, 92, 18).has_point(mp):
+			_cycle_arena()
+			return true
+		if Rect2(298, 50, 108, 18).has_point(mp):
+			if wave_event == "":
+				wave_event = "blackout"
+			elif wave_event == "blackout":
+				wave_event = "blood_rain"
+			else:
+				wave_event = ""
+			return true
+		if Rect2(412, 50, 74, 18).has_point(mp):
+			_spawn_barrels(3)
+			return true
+		if Rect2(492, 50, 78, 18).has_point(mp):
+			phase = "setup"
+			setup_sub = ""
+			return true
+	return true
+
+
 func _exit_gauntlet() -> void:
 	AudioManager.reset_bgm_fx()
 	AudioManager.play_sfx("click", 0.9)
@@ -727,6 +1052,27 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var mp: Vector2 = _screen_to_game(event.position)
 		if phase == "setup":
+			if setup_sub == "mods":
+				for i in range(GunsawRiftExt.MOD_ORDER.size()):
+					if Rect2(126, 86 + i * 38, 324, 32).has_point(mp):
+						_toggle_mod(GunsawRiftExt.MOD_ORDER[i])
+						return
+				if Rect2(220, 246, 136, 26).has_point(mp):
+					setup_sub = ""
+					return
+				return
+			if setup_sub == "bestiary":
+				for i in range(GunsawData.ORDER.size()):
+					var col_i: int = i % 3
+					var row_i: int = int(i / 3.0)
+					if Rect2(92 + col_i * 58, 70 + row_i * 38, 52, 34).has_point(mp):
+						best_idx = i
+						AudioManager.play_sfx("click", 1.1)
+						return
+				if Rect2(220, 266, 136, 24).has_point(mp):
+					setup_sub = ""
+					return
+				return
 			if SETUP_SKIN_RECT.has_point(mp):
 				_toggle_hero_skin()
 				return
@@ -739,10 +1085,24 @@ func _input(event: InputEvent) -> void:
 			if SETUP_HARD_RECT.has_point(mp):
 				_toggle_hard_mode()
 				return
+			if SETUP_MODS_RECT.has_point(mp):
+				setup_sub = "mods"
+				AudioManager.play_sfx("click", 1.05)
+				return
+			if SETUP_BEST_RECT.has_point(mp):
+				setup_sub = "bestiary"
+				AudioManager.play_sfx("click", 1.05)
+				return
+			if SETUP_SAND_RECT.has_point(mp):
+				_enter_sandbox()
+				return
 			if SETUP_START_RECT.has_point(mp):
 				_start_cutscene_from_setup()
 				return
 			return
+		if phase == "sandbox":
+			if _click_sandbox_ui(mp):
+				return
 		if phase == "cutscene":
 			_advance_dialogue()
 		elif phase == "win_cutscene":
@@ -758,7 +1118,7 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventKey and not event.pressed:
 		var kr: int = event.keycode if event.keycode != 0 else event.physical_keycode
-		if kick_charging and kr == kick_charge_key and phase == "fight":
+		if kick_charging and kr == kick_charge_key and (phase == "fight" or phase == "sandbox"):
 			_trigger_dropkick()
 		return
 
@@ -768,6 +1128,25 @@ func _input(event: InputEvent) -> void:
 	var is_esc: bool = (k == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE or event.is_action_pressed("ui_cancel"))
 
 	if phase == "setup":
+		if setup_sub == "mods":
+			if is_esc or k == KEY_C:
+				setup_sub = ""
+			elif k >= KEY_1 and k <= KEY_4:
+				_toggle_mod(GunsawRiftExt.MOD_ORDER[k - KEY_1])
+			return
+		if setup_sub == "bestiary":
+			var nb: int = GunsawData.ORDER.size()
+			if is_esc or k == KEY_X:
+				setup_sub = ""
+			elif k == KEY_LEFT or k == KEY_A:
+				best_idx = (best_idx - 1 + nb) % nb
+			elif k == KEY_RIGHT or k == KEY_D:
+				best_idx = (best_idx + 1) % nb
+			elif k == KEY_UP or k == KEY_W:
+				best_idx = (best_idx - 3 + nb) % nb
+			elif k == KEY_DOWN or k == KEY_S:
+				best_idx = (best_idx + 3) % nb
+			return
 		if is_esc:
 			_exit_gauntlet()
 		elif k == KEY_H:
@@ -778,9 +1157,40 @@ func _input(event: InputEvent) -> void:
 			_toggle_endless()
 		elif k == KEY_M:
 			_toggle_hard_mode()
+		elif k == KEY_C:
+			setup_sub = "mods"
+			AudioManager.play_sfx("click", 1.05)
+		elif k == KEY_X:
+			setup_sub = "bestiary"
+			AudioManager.play_sfx("click", 1.05)
+		elif k == KEY_T:
+			_enter_sandbox()
 		elif k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
 			_start_cutscene_from_setup()
 		return
+
+	if phase == "sandbox":
+		if is_esc:
+			phase = "setup"
+			setup_sub = ""
+			AudioManager.play_sfx("click", 0.9)
+			return
+		elif k == KEY_TAB:
+			sb_panel_open = not sb_panel_open
+			return
+		elif k == KEY_R:
+			hp = _max_hp()
+			energy = 100.0
+			return
+		elif k == KEY_1:
+			_sandbox_spawn(GunsawData.ORDER[sb_sel], false)
+			return
+		elif k == KEY_2:
+			_sandbox_spawn(GunsawData.ORDER[sb_sel], true)
+			return
+		elif k == KEY_3:
+			barrels.append({"x": clampf(px + facing * 76.0, 56.0, ARENA_W - 56.0), "y": FLOOR_Y - 12.0, "hp": 2, "fuse": 0.0, "flash": 0.0, "dead": false})
+			return
 
 	if phase == "glory_kill":
 		if is_esc or k == KEY_SPACE or k == KEY_ENTER:
@@ -841,7 +1251,7 @@ func _input(event: InputEvent) -> void:
 		phase = "gk_menu"
 		return
 
-	if phase == "fight":
+	if phase == "fight" or phase == "sandbox":
 		# Web struggle mechanic: alternate Left/Right (A/D) rapidly to rip free!
 		if web_t > 0.0:
 			var wdir: int = -1 if (k == KEY_LEFT or k == KEY_A) else (1 if (k == KEY_RIGHT or k == KEY_D) else 0)
@@ -963,6 +1373,9 @@ func _trigger_dropkick() -> void:
 
 
 func _trigger_overdrive() -> void:
+	if phase == "fight" and hero_skin != "nut" and bool(mods.get("melee_only", false)):
+		AudioManager.play_sfx("tick", 0.65)
+		return
 	energy = 0.0
 	if hero_skin == "nut":
 		nut_ram_t = 3.0
@@ -1041,6 +1454,7 @@ func _start_win_cutscene() -> void:
 
 func _enter_win() -> void:
 	phase = "win"
+	_finalize_run_record(true)
 	flash_a = 0.75
 	flash_col = Color(1.0, 0.90, 0.35)
 	_spawn_particles(Vector2(W * 0.5, H * 0.45), 45, Color(1.0, 0.92, 0.35), 60.0, 260.0, 140.0, 0.85, 3.0)
@@ -1050,6 +1464,7 @@ func _enter_win() -> void:
 
 func _enter_gameover() -> void:
 	phase = "gameover"
+	_finalize_run_record(false)
 	go_t = 0.0
 	go_timer = 15.0
 	go_zero_t = 0.0
@@ -1171,6 +1586,22 @@ func _start_fight() -> void:
 	combo = 0
 	combo_t = 0.0
 	score = 0
+	style_pts = 0.0
+	last_style_act = ""
+	style_flash = 0.0
+	run_stats = {"kills": 0, "overkills": 0, "parries": 0, "barrel_kills": 0, "elite_kills": 0, "saber_slices": 0, "max_combo": 0, "max_rank": 0, "dmg_taken": 0}
+	last_rec_is_new = false
+	barrels.clear()
+	ice_patches.clear()
+	web_traps.clear()
+	wave_event = ""
+	ambush_queue.clear()
+	ambush_t = 0.0
+	cam_zoom_kick = 0.0
+	fin_slow_t = 0.0
+	fin_slow_used = false
+	trauma_a = 0.0
+	hb_cd = 0.0
 	wave_num = 1
 	wave_delay_t = 0.0
 	pending_wave = 0
@@ -1296,6 +1727,16 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 			"hp": base_hp,
 			"spd_mult": speed_mult,
 		})
+	# Wave events rotation (blackout / blood_rain / ambush) starting wave 3!
+	wave_event = ""
+	ambush_queue.clear()
+	ambush_t = 0.0
+	ice_patches.clear()
+	web_traps.clear()
+	fin_slow_used = false
+	if wnum >= 3 and (wnum % 3 == 0 or (wnum > TOTAL_WAVES and wnum % 2 == 1)):
+		var ev_pool := ["blackout", "blood_rain", "ambush"]
+		wave_event = String(ev_pool[int((wnum / 3) - 1) % ev_pool.size()])
 	wave_banner_t = delay_sec + 1.4
 	if wnum == 20:
 		wave_banner_txt = "ФИНАЛЬНАЯ ВОЛНА 20 / 20"
@@ -1309,64 +1750,59 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	else:
 		wave_banner_txt = "ВОЛНА %d / %d" % [wnum, TOTAL_WAVES]
 		wave_banner_col = Color(1.0, 0.38, 0.56)
+	if wave_event == "blackout":
+		wave_banner_txt += " • ЗАТЕМНЕНИЕ"
+		wave_banner_col = Color(0.75, 0.58, 1.0)
+	elif wave_event == "blood_rain":
+		wave_banner_txt += " • КРОВАВЫЙ ДОЖДЬ"
+		wave_banner_col = Color(1.0, 0.24, 0.32)
+	elif wave_event == "ambush":
+		wave_banner_txt += " • ЗАСАДА"
+		wave_banner_col = Color(1.0, 0.66, 0.24)
 
 
 func _materialize_wave() -> void:
 	var wnum: int = pending_wave
 	var is_boss: bool = (wnum == 20 or (wnum % 5 == 0))
 	var n: int = pending_spawns.size()
+	# Spawn 2-3 explosive barrels per wave!
+	_spawn_barrels(3 if is_boss else 2)
+	var elite_idx: int = (n - 1) if is_boss and n > 0 else -1
+	var built: Array = []
 	for i in range(n):
 		var ps: Dictionary = pending_spawns[i]
 		var sid: String = String(ps["id"])
 		var sp: Dictionary = ps["sp"]
 		var sx: float = float(ps["x"])
 		var sy: float = float(ps["y"])
+		var is_el: bool = (i == elite_idx)
 		var base_hp: int = int(ps["hp"]) * (2 if hard_mode else 1)
+		if is_el:
+			base_hp = maxi(10, int(round(float(base_hp) * 2.6)))
+		if bool(mods.get("one_shot", false)):
+			base_hp = 1
 		var speed_mult: float = float(ps["spd_mult"])
-		enemies.append({
-			"id": sid,
-			"sp": sp,
-			"x": sx,
-			"y": sy,
-			"vx": 0.0,
-			"vy": 0.0,
-			"dir": -1.0,
-			"hp": base_hp,
-			"max_hp": base_hp,
-			"spd_mult": speed_mult,
-			"state": "alert",
-			"st_t": 0.55,
-			"atk_cd": (float(sp["atk_cd"]) * rng.randf_range(0.55, 1.15)) / speed_mult,
-			"burst": 0,
-			"burst_t": 0.0,
-			"flash": 0.0,
-			"dead": false,
-			"dead_t": 0.0,
-			"tongue_t": 0.0,
-			"tongue_len": 0.0,
-			"tongue_ang": 0.0,
-			"kick_cd": rng.randf_range(0.4, 1.2),
-			"hm_volley_cd": rng.randf_range(3.2, 5.2),
-			"rage": false,
-			"jump_cd": rng.randf_range(0.6, 1.8),
-			"dodge_cd": rng.randf_range(0.8, 2.2),
-			"drop_t": 0.0,
-			"say_cd": rng.randf_range(1.2, 3.0),
-			"alive_t": 0.0,
-			"long_alive_said": false,
-			"last_one_said": false,
-			"wave_multi": n >= 2,
-			"panic_t": 0.0,
-			"hurt_t": 0.0,
-			"grounded": false,
-		})
-		if i == 0 or (n >= 4 and i == n - 1):
-			_enemy_say(enemies[enemies.size() - 1], "spawn", true)
-		_spawn_ring(Vector2(sx, sy), sp["color"], 36.0, 175.0, 2.5)
-		_spawn_particles(Vector2(sx, sy), 10, sp["color"], 35.0, 130.0, 110.0, 0.42, 2.4)
+		var en := _make_enemy_dict(sid, sp, sx, sy, base_hp, speed_mult, is_el, n >= 2)
+		built.append(en)
+	if wave_event == "ambush" and built.size() > 2:
+		for i in range(built.size()):
+			if i < 2:
+				enemies.append(built[i])
+				_enemy_say(built[i], "spawn", true)
+				_spawn_ring(Vector2(built[i]["x"], built[i]["y"]), built[i]["sp"]["color"], 36.0, 175.0, 2.5)
+			else:
+				ambush_queue.append(built[i])
+		ambush_t = 1.4
+	else:
+		for i in range(built.size()):
+			enemies.append(built[i])
+			if i == 0 or (n >= 4 and i == n - 1):
+				_enemy_say(built[i], "spawn", true)
+			_spawn_ring(Vector2(built[i]["x"], built[i]["y"]), Color(1.0, 0.82, 0.24) if bool(built[i]["elite"]) else built[i]["sp"]["color"], 48.0 if bool(built[i]["elite"]) else 36.0, 175.0, 3.2 if bool(built[i]["elite"]) else 2.5)
+			_spawn_particles(Vector2(built[i]["x"], built[i]["y"]), 14 if bool(built[i]["elite"]) else 10, built[i]["sp"]["color"], 35.0, 130.0, 110.0, 0.42, 2.4)
 	pending_spawns.clear()
 	wave_banner_t = maxf(wave_banner_t, 1.8)
-	if wnum > 1 and (is_boss or wnum > TOTAL_WAVES) and rng.randf() < 0.20:
+	if wnum > 1 and (is_boss or wnum > TOTAL_WAVES) and not bool(mods.get("no_heal", false)) and rng.randf() < 0.20:
 		capsules.append({"x": ARENA_W * 0.5 + rng.randf_range(-200.0, 200.0), "y": 90.0, "vy": 0.0, "life": 12.0})
 	_spawn_rift_bolt()
 	AudioManager.play_sfx("lightning", 1.15 if is_boss else 1.0)
@@ -1423,15 +1859,27 @@ func _finish_last_stand() -> void:
 
 
 func _process(delta: float) -> void:
-	var dt := minf(delta, 0.05)
+	var raw_dt := minf(delta, 0.05)
+	var time_m := 1.0
+	if phase == "fight" and bool(mods.get("turbo", false)):
+		time_m = 1.25
+	if fin_slow_t > 0.0:
+		fin_slow_t = maxf(0.0, fin_slow_t - raw_dt)
+		time_m *= 0.24
+	var dt := raw_dt * time_m
 	t += dt
-	flash_a = maxf(0.0, flash_a - dt * 2.4)
-	shake = maxf(0.0, shake - dt * 24.0)
-	hp_disp = lerpf(hp_disp, float(hp), minf(1.0, dt * 9.0))
+	flash_a = maxf(0.0, flash_a - raw_dt * 2.4)
+	shake = maxf(0.0, shake - raw_dt * 24.0)
+	cam_zoom_kick = maxf(0.0, cam_zoom_kick - raw_dt * 0.28)
+	style_flash = maxf(0.0, style_flash - raw_dt * 1.4)
+	if phase == "fight" and style_pts > 0.0:
+		var sr_i: int = GunsawRiftExt.style_rank_idx(style_pts)
+		style_pts = maxf(0.0, style_pts - raw_dt * (2.6 + float(sr_i) * 1.45))
+	hp_disp = lerpf(hp_disp, float(hp), minf(1.0, raw_dt * 9.0))
 	if wave_banner_t > 0.0:
-		wave_banner_t -= dt
+		wave_banner_t -= raw_dt
 
-	_update_music_fx(dt)
+	_update_music_fx(raw_dt)
 	_update_vfx(dt)
 
 	if phase == "setup":
@@ -1615,7 +2063,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	if phase != "fight":
+	if phase != "fight" and phase != "sandbox":
 		cam_zoom = 1.0
 		cam_focus = Vector2(W * 0.5, H * 0.5)
 		queue_redraw()
@@ -1701,10 +2149,77 @@ func _process(delta: float) -> void:
 		if wave_r > 640.0:
 			wave_r = -1.0
 
-	# Smooth horizontal camera tracking across the expanded 960px arena!
-	cam_x = lerpf(cam_x, clampf(px, W * 0.5, ARENA_W - W * 0.5), minf(1.0, dt * 8.5))
-	cam_zoom = 1.0
-	cam_focus = Vector2(cam_x, H * 0.5)
+	# Smooth dynamic camera: look-ahead + crowd pullout + micro-zoom kicks!
+	var nearest_dx := 0.0
+	var nearest_d := 9999.0
+	var live_cnt := 0
+	for ce in enemies:
+		if not ce["dead"]:
+			live_cnt += 1
+			var cd: float = absf(float(ce["x"]) - px)
+			if cd < nearest_d:
+				nearest_d = cd
+				nearest_dx = clampf(float(ce["x"]) - px, -110.0, 110.0)
+	var look_off: float = facing * 24.0 + nearest_dx * 0.22
+	var target_cx: float = clampf(px + look_off, W * 0.5, ARENA_W - W * 0.5)
+	cam_x = lerpf(cam_x, target_cx, minf(1.0, dt * 7.5))
+	var crowd_z: float = 0.92 if live_cnt >= 6 else (0.96 if live_cnt >= 4 else 1.0)
+	var target_z: float = clampf(crowd_z + cam_zoom_kick + (0.12 if fin_slow_t > 0.0 else 0.0), 0.90, 1.18)
+	cam_zoom = lerpf(cam_zoom, target_z, minf(1.0, delta * 9.5))
+	cam_focus = Vector2(cam_x, lerpf(H * 0.5, clampf(py - 6.0, H * 0.42, H * 0.56), 0.25 if target_z > 1.01 else 0.0))
+
+	# Sweeping spotlight beam on Rift / Lab / Backrooms arenas
+	spot_x += spot_dir * (72.0 if wave_event == "blackout" else 42.0) * dt
+	if spot_x > ARENA_W - 60.0:
+		spot_dir = -1.0
+	elif spot_x < 60.0:
+		spot_dir = 1.0
+
+	# Blood rain drops update
+	if wave_event == "blood_rain":
+		for rd in rain_drops:
+			rd["y"] = float(rd["y"]) + float(rd["spd"]) * dt
+			rd["x"] = float(rd["x"]) - 48.0 * dt
+			if float(rd["y"]) >= FLOOR_Y:
+				rd["y"] = rng.randf_range(-30.0, -4.0)
+				rd["x"] = rng.randf_range(0.0, ARENA_W + 40.0)
+			if float(rd["x"]) < -20.0:
+				rd["x"] = ARENA_W + 20.0
+
+	# Update ice patches & Velvet web traps
+	var alive_ice: Array = []
+	for ip in ice_patches:
+		ip["life"] = float(ip["life"]) - dt
+		if float(ip["life"]) > 0.0:
+			alive_ice.append(ip)
+	ice_patches = alive_ice
+	var alive_wt: Array = []
+	for wt in web_traps:
+		wt["life"] = float(wt["life"]) - dt
+		if phase == "fight" and web_t <= 0.0 and absf(px - float(wt["x"])) <= float(wt["r"]) and absf(py - float(wt["y"])) <= 18.0:
+			web_t = 0.85
+			web_break = 0.0
+			_spawn_ring(Vector2(px, py), Color(0.95, 0.90, 1.0), 30.0, 175.0, 2.4)
+			AudioManager.play_sfx("tick", 0.72)
+			continue
+		if float(wt["life"]) > 0.0:
+			alive_wt.append(wt)
+	web_traps = alive_wt
+	_update_barrels(dt)
+
+	# Low-HP trauma vignette + BGM low-pass + heartbeat thump!
+	var hp_rat: float = float(hp) / maxf(1.0, float(_max_hp()))
+	var want_tr: float = 0.0
+	if phase == "fight" and hp > 0 and hp_rat <= 0.34:
+		want_tr = clampf((0.36 - hp_rat) / 0.30, 0.18, 1.0)
+	trauma_a = lerpf(trauma_a, want_tr, minf(1.0, delta * 5.0))
+	if bgm_lpf != null and not last_stand_active and phase == "fight":
+		bgm_lpf.cutoff_hz = lerpf(20500.0, 880.0, trauma_a)
+	if trauma_a > 0.22 and phase == "fight":
+		hb_cd -= delta
+		if hb_cd <= 0.0:
+			hb_cd = lerpf(0.92, 0.50, trauma_a)
+			AudioManager.play_sfx("hurt", 0.42)
 
 	# Thematic arena ambient animations (snow, EXE blinking eyeball flowers, Backrooms light dips)
 	if cur_arena == "xmas":
@@ -1762,6 +2277,22 @@ func _process(delta: float) -> void:
 	_update_gibs(dt)
 	_update_popups(dt)
 
+	if phase == "sandbox":
+		queue_redraw()
+		return
+
+	# Gradual ambush reinforcement spawns!
+	if not ambush_queue.is_empty():
+		ambush_t -= dt
+		if ambush_t <= 0.0:
+			ambush_t = 1.35
+			var batch := mini(2, ambush_queue.size())
+			for bi in range(batch):
+				var ae: Dictionary = ambush_queue.pop_front()
+				enemies.append(ae)
+				_spawn_ring(Vector2(ae["x"], ae["y"]), ae["sp"]["color"], 36.0, 175.0, 2.5)
+				AudioManager.play_sfx("lightning", 1.1)
+
 	var alive := 0
 	for e in enemies:
 		if not e["dead"]:
@@ -1771,7 +2302,7 @@ func _process(delta: float) -> void:
 		if wave_delay_t <= 0.0:
 			wave_delay_t = 0.0
 			_materialize_wave()
-	elif alive == 0:
+	elif alive == 0 and ambush_queue.is_empty():
 		if wave_num < TOTAL_WAVES or endless_mode:
 			enemies.clear()
 			_queue_wave(wave_num + 1, 2.5)
@@ -1865,7 +2396,9 @@ func _update_music_fx(dt: float) -> void:
 				bgm_dist.post_gain = -d_mus * 0.9
 			if bgm_lpf != null:
 				var target_cut: float = lerpf(20500.0, 4600.0, d_mus) - (hb * 260.0 if is_crit else 0.0)
-				bgm_lpf.cutoff_hz = maxf(2400.0, target_cut)
+				if trauma_a > 0.02:
+					target_cut = minf(target_cut, lerpf(20500.0, 880.0, trauma_a))
+				bgm_lpf.cutoff_hz = maxf(760.0, target_cut)
 			if AudioManager.bgm_player != null:
 				var wobble: float = sin(t * (2.4 + d_mus * 3.0)) * d_mus * 0.009
 				AudioManager.bgm_player.pitch_scale = clampf(1.0 - d_mus * 0.055 + wobble, 0.92, 1.02)
@@ -1875,7 +2408,7 @@ func _update_music_fx(dt: float) -> void:
 				bgm_dist.pre_gain = 0.0
 				bgm_dist.post_gain = 0.0
 			if bgm_lpf != null:
-				bgm_lpf.cutoff_hz = 20500.0
+				bgm_lpf.cutoff_hz = lerpf(20500.0, 880.0, trauma_a) if trauma_a > 0.02 else 20500.0
 			if AudioManager.bgm_player != null:
 				AudioManager.bgm_player.pitch_scale = 1.0
 	else:
@@ -2068,7 +2601,13 @@ func _update_hero(dt: float) -> void:
 		vx = lerpf(vx, 0.0, minf(1.0, dt * 3.5))
 		vy += GRAVITY * dt
 	else:
-		vx = lerpf(vx, inp * spd, minf(1.0, dt * 15.0))
+		var on_ice := false
+		if on_ground:
+			for ip in ice_patches:
+				if absf(px - float(ip["x"])) <= float(ip["w"]) * 0.5:
+					on_ice = true
+					break
+		vx = lerpf(vx, inp * (spd * (1.26 if on_ice else 1.0)), minf(1.0, dt * (2.4 if on_ice else 15.0)))
 		vy += GRAVITY * dt
 
 	var prev_y := py
@@ -2109,8 +2648,14 @@ func _update_hero(dt: float) -> void:
 	if on_ground and not prev_on_ground:
 		_spawn_particles(Vector2(px, py + 14.0), 6, Color(0.88, 0.62, 0.85), 25.0, 85.0, 180.0, 0.25, 2.0)
 
-	# Generous active saber slash sweep hitbox (tracks hit enemies per swing!)
+	# Generous active saber slash sweep hitbox (tracks hit enemies per swing + barrels!)
 	if hero_skin == "nut" and nut_slash_t > 0.0:
+		for sb_b in barrels:
+			if not bool(sb_b["dead"]):
+				var bdx: float = float(sb_b["x"]) - px
+				var bdy: float = absf(float(sb_b["y"]) - py)
+				if bdx * nut_slash_dir >= -16.0 and bdx * nut_slash_dir <= 66.0 and bdy <= 44.0 and float(sb_b["flash"]) <= 0.0:
+					_damage_barrel(sb_b, 2)
 		for se in enemies:
 			if se["dead"] or nut_slash_hits.has(se):
 				continue
@@ -2118,7 +2663,9 @@ func _update_hero(dt: float) -> void:
 			var dy_s: float = absf(float(se["y"]) - py)
 			if dx_s * nut_slash_dir >= -16.0 and dx_s * nut_slash_dir <= 66.0 and dy_s <= 44.0:
 				nut_slash_hits.append(se)
-				_hurt_enemy(se, 2, false)
+				var s_dmg: int = 2 + (1 if (phase == "fight" and bool(mods.get("melee_only", false))) else 0)
+				_hurt_enemy(se, s_dmg, false)
+				_add_style("saber_slash", 8.0)
 				energy = minf(100.0, energy + 6.0)
 				shake = maxf(shake, 3.8)
 				hit_stop = maxf(hit_stop, 0.028)
@@ -2128,13 +2675,23 @@ func _update_hero(dt: float) -> void:
 
 	# Dropkick / Dash / Nutcracker Ram attack hitbox (enemies never slow down the Ram!)
 	var atk_r := 36.0 if nut_ram_t > 0.0 else (32.0 if kick_t > 0.0 else (26.0 if dash_t > 0.0 else 0.0))
+	for bb in barrels:
+		if not bool(bb["dead"]) and atk_r > 0.0 and Vector2(px - float(bb["x"]), py - float(bb["y"])).length() < atk_r + 6.0:
+			_damage_barrel(bb, 2)
 	for e in enemies:
 		if e["dead"]:
 			continue
 		var d := Vector2(px - e["x"], py - e["y"]).length()
 		if atk_r > 0.0 and d < atk_r and e["flash"] <= 0.0:
-			var dmg := 5 if nut_ram_t > 0.0 else (kick_dmg if (kick_t > 0.0 and dash_t <= 0.0) else 1)
+			var m_bonus := 1 if (phase == "fight" and bool(mods.get("melee_only", false))) else 0
+			var dmg := (5 if nut_ram_t > 0.0 else (kick_dmg if (kick_t > 0.0 and dash_t <= 0.0) else 1)) + m_bonus
+			if bool(e.get("elite", false)) and float(e.get("shield_t", 0.0)) > 0.0 and kick_t <= 0.0 and (px - float(e["x"])) * float(e["dir"]) > 0.0:
+				e["flash"] = 0.14
+				_spawn_ring(Vector2(e["x"], e["y"]), Color(0.45, 0.92, 1.0), 30.0, 200.0, 2.6)
+				AudioManager.play_sfx("parry", 1.45)
+				continue
 			_hurt_enemy(e, dmg, false)
+			_add_style("dropkick" if kick_t > 0.0 else ("ram" if nut_ram_t > 0.0 else "dash"), 14.0 if kick_t > 0.0 else 9.0)
 			_spawn_ring(Vector2(e["x"], e["y"]), Color(1.0, 0.22, 0.32) if nut_ram_t > 0.0 else (Color(1.0, 0.92, 0.25) if dmg >= 4 else Color(1.0, 0.84, 0.35)), 46.0 if nut_ram_t > 0.0 else (36.0 + float(dmg - 2) * 10.0), 240.0 if nut_ram_t > 0.0 else 220.0, 4.0 if nut_ram_t > 0.0 else (3.0 + float(dmg - 2) * 0.8))
 			if nut_ram_t > 0.0:
 				e["flash"] = 0.25
@@ -2253,19 +2810,80 @@ func _update_enemies(dt: float) -> void:
 				alive_list.append(e)
 			continue
 		e["alive_t"] = float(e.get("alive_t", 0.0)) + dt
-		if living_count == 1 and pending_spawns.is_empty() and bool(e.get("wave_multi", false)):
-			e["panic_t"] = maxf(float(e["panic_t"]), 0.9)
+		e["shield_t"] = maxf(0.0, float(e.get("shield_t", 0.0)) - dt)
+		e["elite_cd"] = maxf(0.0, float(e.get("elite_cd", 2.8)) - dt)
+		e["is_panicking"] = false
+		var sid: String = e["id"]
+		var sp: Dictionary = e["sp"]
+		if phase == "sandbox" and not sb_ai:
+			e["vy"] = float(e["vy"]) + GRAVITY * dt
+			e["y"] = minf(FLOOR_Y - 14.0, float(e["y"]) + float(e["vy"]) * dt)
+			if float(e["y"]) >= FLOOR_Y - 14.0:
+				e["vy"] = 0.0
+				e["grounded"] = true
+			alive_list.append(e)
+			continue
+		if living_count == 1 and pending_spawns.is_empty() and ambush_queue.is_empty() and bool(e.get("wave_multi", false)):
+			if sid in GunsawRiftExt.COWARD_SPECIES:
+				e["is_panicking"] = true
+				e["panic_t"] = maxf(float(e["panic_t"]), 1.2)
+			elif sid in GunsawRiftExt.RAGE_SPECIES:
+				e["rage"] = true
 			if not bool(e.get("last_one_said", false)):
 				e["last_one_said"] = true
 				_enemy_say(e, "last_one", true)
 		elif float(e["alive_t"]) >= 15.0 and not bool(e.get("long_alive_said", false)):
 			e["long_alive_said"] = true
 			_enemy_say(e, "long_alive", true)
+		# Milky tactical retreat & bandage healing!
+		if sid == "milky" and not bool(e.get("bandaged", false)) and float(e["hp"]) <= float(e["max_hp"]) * 0.5 and float(e["hp"]) > 0:
+			if float(e.get("bandage_t", 0.0)) > 0.0:
+				e["bandage_t"] = float(e["bandage_t"]) - dt
+				e["vx"] = lerpf(float(e["vx"]), 0.0, minf(1.0, dt * 10.0))
+				if float(e["bandage_t"]) <= 0.0:
+					e["bandaged"] = true
+					e["hp"] = mini(int(e["max_hp"]), int(e["hp"]) + 3)
+					_spawn_ring(Vector2(e["x"], e["y"]), Color(0.55, 1.0, 0.72), 34.0, 175.0, 2.4)
+					AudioManager.play_sfx("one_up", 1.15)
+				e["vy"] = float(e["vy"]) + GRAVITY * dt
+				e["y"] = minf(FLOOR_Y - 14.0, float(e["y"]) + float(e["vy"]) * dt)
+				if float(e["y"]) >= FLOOR_Y - 14.0:
+					e["vy"] = 0.0
+					e["grounded"] = true
+				alive_list.append(e)
+				continue
+			elif absf(px - float(e["x"])) > 130.0:
+				e["bandage_t"] = 2.0
+				_spawn_particles(Vector2(e["x"], e["y"]), 6, Color(0.65, 1.0, 0.80), 20.0, 60.0, -30.0, 0.36, 1.8)
+		# Elite miniboss special attacks!
+		if bool(e.get("elite", false)):
+			if float(e.get("laser_t", 0.0)) > 0.0:
+				e["laser_t"] = float(e["laser_t"]) - dt
+				e["laser_ang"] = atan2(py - float(e["y"]), px - float(e["x"]))
+				if float(e["laser_t"]) <= 0.0:
+					var la: float = float(e["laser_ang"])
+					projs.append({"x": float(e["x"]), "y": float(e["y"]) - 4.0, "vx": cos(la) * 420.0, "vy": sin(la) * 420.0, "col": Color(1.0, 0.22, 0.28), "r": 5.2, "src": sid, "fx": "heavy", "life": 2.4, "parried": false})
+					shake = maxf(shake, 5.5)
+					AudioManager.play_sfx("tick", 1.55)
+			elif float(e["elite_cd"]) <= 0.0:
+				e["elite_cd"] = 3.6
+				if sid == "baron":
+					e["shield_t"] = 2.2
+					_spawn_ring(Vector2(e["x"], e["y"]), Color(0.45, 0.90, 1.0), 42.0, 180.0, 3.0)
+				elif sid == "albino":
+					e["laser_t"] = 0.88
+					e["laser_ang"] = atan2(py - float(e["y"]), px - float(e["x"]))
+				elif sid == "velvet":
+					web_traps.append({"x": clampf(px, 40.0, ARENA_W - 40.0), "y": FLOOR_Y - 6.0, "r": 24.0, "life": 6.5})
+					_spawn_ring(Vector2(px, FLOOR_Y - 6.0), Color(0.95, 0.90, 1.0), 28.0, 140.0, 2.2)
+				else:
+					for ea in [-0.36, -0.18, 0.0, 0.18, 0.36]:
+						var ed := _lead_target(e, 200.0)
+						projs.append({"x": float(e["x"]), "y": float(e["y"]) - 4.0, "vx": ed.rotated(ea).x * 200.0, "vy": ed.rotated(ea).y * 200.0, "col": Color(1.0, 0.78, 0.28), "r": 5.0, "src": sid, "fx": "heavy", "life": 2.8, "parried": false})
+					AudioManager.play_sfx("tick", 0.85)
 		if kick_t > 0.0 and absf(px - float(e["x"])) < 105.0 and absf(py - float(e["y"])) < 60.0:
 			e["panic_t"] = maxf(float(e["panic_t"]), 1.2)
 
-		var sid: String = e["id"]
-		var sp: Dictionary = e["sp"]
 		var sm: float = e["spd_mult"]
 		var ex: float = float(e["x"])
 		var ey: float = float(e["y"])
@@ -2274,24 +2892,42 @@ func _update_enemies(dt: float) -> void:
 		var dx: float = pred_px - ex
 		var dist := absf(px - ex)
 		e["dir"] = 1.0 if (px - ex) >= 0.0 else -1.0
+		# Shield-bearers (Orange / Baron) step between hero and wounded allies!
+		var protect_x := -1.0
+		if sid in GunsawRiftExt.PROTECT_TANKS:
+			for al in enemies:
+				if al != e and not al["dead"] and String(al["id"]) in GunsawRiftExt.PROTECT_VIP and int(al["hp"]) < int(al["max_hp"]) and absf(float(al["x"]) - ex) < 165.0:
+					protect_x = lerpf(float(al["x"]), px, 0.42)
+					break
 
 		if e["st_t"] > 0.0:
 			e["st_t"] -= dt
 			if e["st_t"] <= 0.0:
 				e["state"] = "move"
 
-		var move_s: float = float(sp["speed"]) * sm * (1.55 if e["rage"] else 1.0)
+		var move_s: float = float(sp["speed"]) * sm * (1.35 if e["rage"] else 1.0)
 		var pref: float = 175.0 if sid in ["orange", "albino", "baron", "shelly", "velvet", "roza"] else 82.0
+		var e_on_ice := false
+		if bool(e.get("grounded", false)):
+			for ip in ice_patches:
+				if absf(ex - float(ip["x"])) <= float(ip["w"]) * 0.5:
+					e_on_ice = true
+					break
 		if e["state"] == "move":
 			var target_vx := 0.0
-			if absf(dx) > pref + 22.0:
+			if bool(e["is_panicking"]):
+				var flee_dir: float = 1.0 if ex >= px else -1.0
+				target_vx = flee_dir * move_s * 1.12
+			elif protect_x >= 0.0:
+				target_vx = clampf((protect_x - ex) * 3.0, -move_s * 1.15, move_s * 1.15)
+			elif absf(dx) > pref + 22.0:
 				target_vx = (1.0 if dx >= 0.0 else -1.0) * move_s
 			elif absf(dx) < pref - 24.0:
 				target_vx = (-1.0 if dx >= 0.0 else 1.0) * move_s * 0.72
 			else:
 				# Gentle flanking strafe so fights feel alive!
 				target_vx = sin(t * 2.2 + ex * 0.03) * move_s * 0.45
-			e["vx"] = lerpf(float(e["vx"]), target_vx, minf(1.0, dt * 8.5))
+			e["vx"] = lerpf(float(e["vx"]), target_vx, minf(1.0, dt * (2.0 if e_on_ice else 8.5)))
 			e["x"] = clampf(ex + float(e["vx"]) * dt, 24.0, ARENA_W - 24.0)
 
 		var gm: float = 0.48 if (sp["trait"] == "glide" and float(e["vy"]) > 0.0) else 1.0
@@ -2658,6 +3294,10 @@ func _fire_enemy(e: Dictionary) -> void:
 	var pmult: float = 1.0 + minf(0.45, float(wave_num - 1) * 0.02)
 	var base_spd: float = 265.0 if sid == "albino" else (148.0 if sid == "orange" else (155.0 if sid == "velvet" else (142.0 if sid == "shelly" else 195.0)))
 	var d := _lead_target(e, base_spd * pmult)
+	if wave_event == "blood_rain":
+		d = d.rotated(rng.randf_range(-0.14, 0.14))
+	if bool(e.get("is_panicking", false)):
+		d = d.rotated(rng.randf_range(-0.30, 0.30))
 	var mpos := Vector2(float(e["x"]) + float(e["dir"]) * 12.0, float(e["y"]) - 4.0)
 	_spawn_muzzle(mpos, sp["color"], 16.0 if sid in ["orange", "baron"] else 11.0)
 	_spawn_particles(mpos, 4, Color(1.0, 0.90, 0.55), 30.0, 95.0, 260.0, 0.28, 1.8)
@@ -2702,8 +3342,20 @@ func _update_projectiles(dt: float) -> void:
 		p["x"] += p["vx"] * dt
 		p["y"] += p["vy"] * dt
 		if p["life"] <= 0.0 or p["x"] < -20.0 or p["x"] > ARENA_W + 20.0 or p["y"] > FLOOR_Y + 6.0:
-			if p["y"] >= FLOOR_Y and p["fx"] == "acid":
+			if p["y"] >= FLOOR_Y and p["fx"] == "frost":
+				ice_patches.append({"x": clampf(float(p["x"]), 34.0, ARENA_W - 34.0), "w": 66.0, "life": 9.0})
+				if ice_patches.size() > 7:
+					ice_patches.pop_front()
+			elif p["y"] >= FLOOR_Y and p["fx"] == "acid":
 				_spawn_particles(Vector2(p["x"], FLOOR_Y), 8, Color(0.74, 1.0, 0.0), 30.0, 100.0, 200.0, 0.35, 2.2)
+			continue
+		var hit_brl := false
+		for bb in barrels:
+			if not bool(bb["dead"]) and Vector2(float(p["x"]) - float(bb["x"]), float(p["y"]) - float(bb["y"])).length() < float(p["r"]) + 13.0:
+				_damage_barrel(bb, 2 if bool(p["parried"]) else 1)
+				hit_brl = true
+				break
+		if hit_brl:
 			continue
 
 		if p["parried"]:
@@ -2725,6 +3377,9 @@ func _update_projectiles(dt: float) -> void:
 				var r_hit: bool = (nut_ram_t > 0.0 and dp < float(p["r"]) + 40.0)
 				if s_hit or r_hit:
 					energy = minf(100.0, energy + 4.0)
+					if s_hit:
+						run_stats["saber_slices"] = int(run_stats["saber_slices"]) + 1
+						_add_style("saber_slice", 11.0)
 					_spawn_ring(Vector2(p["x"], p["y"]), Color(1.0, 0.90, 0.34), 24.0, 210.0, 2.4)
 					_spawn_particles(Vector2(p["x"], p["y"]), 10, Color(1.0, 0.94, 0.45), 55.0, 175.0, 70.0, 0.24, 2.0)
 					_spawn_particles(Vector2(p["x"], p["y"]), 5, Color(1.0, 0.24, 0.36), 40.0, 130.0, 60.0, 0.22, 1.8)
@@ -2999,8 +3654,10 @@ func _update_gibs(dt: float) -> void:
 func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 	if e["dead"]:
 		return
+	e["bandage_t"] = 0.0
 	var hp_before: int = int(e["hp"])
-	e["hp"] -= dmg
+	var eff_d: int = hp_before + 1 if (phase == "fight" and bool(mods.get("one_shot", false))) else dmg
+	e["hp"] -= eff_d
 	e["flash"] = 0.22
 	if int(e["hp"]) > 0:
 		e["hurt_t"] = 0.28
@@ -3015,20 +3672,50 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 	var epos := Vector2(e["x"], e["y"])
 	_spawn_particles(epos, 12 if e["hp"] <= 0 else 7, e["sp"]["color"], 45.0, 180.0, 190.0, 0.42, 2.6)
 	if e["hp"] <= 0:
-		var is_overkill := dmg > hp_before
+		var is_overkill := eff_d > hp_before
+		var is_el := bool(e.get("elite", false))
 		e["dead"] = true
 		e["gibs_burst"] = is_overkill
 		e["state"] = "death"
 		e["vy"] = -175.0
 		e["tongue_t"] = 0.0
+		e["bandage_t"] = 0.0
 		combo += 1
 		combo_t = 4.2
-		var pts := (200 + int(e["max_hp"]) * 60) * mini(12, combo)
+		if combo > int(run_stats["max_combo"]):
+			run_stats["max_combo"] = combo
+		run_stats["kills"] = int(run_stats["kills"]) + 1
+		if is_overkill:
+			run_stats["overkills"] = int(run_stats["overkills"]) + 1
+			_add_style("overkill", 18.0)
+		if is_el:
+			run_stats["elite_kills"] = int(run_stats["elite_kills"]) + 1
+			_add_style("elite_kill", 26.0)
+		if not on_ground:
+			_add_style("air_kill", 14.0)
+		elif not is_overkill and not is_el:
+			_add_style("kill", 9.0)
+		_record_bestiary(String(e["id"]), "kills")
+		var pts := (200 + int(e["max_hp"]) * 60 + (600 if is_el else 0)) * mini(12, combo)
 		score += pts
+		# Cinematic slow-mo on final kill of the wave!
+		if phase == "fight" and not fin_slow_used and ambush_queue.is_empty():
+			var rem_alive := 0
+			for re_c in enemies:
+				if not re_c["dead"]:
+					rem_alive += 1
+			if rem_alive == 0:
+				fin_slow_used = true
+				fin_slow_t = 0.34
+				cam_zoom_kick = maxf(cam_zoom_kick, 0.14)
+				flash_a = maxf(flash_a, 0.28)
+				flash_col = Color(1.0, 0.94, 0.65)
+				AudioManager.play_sfx("shockwave", 1.18)
 		_spawn_ring(epos, Color(1.0, 0.88, 0.18) if is_overkill else e["sp"]["color"], 58.0 if is_overkill else 52.0, 260.0, 4.5 if is_overkill else 4.0)
 		if is_overkill:
 			_spawn_yellow_gibs(epos)
 			shake = maxf(shake, 6.5)
+			cam_zoom_kick = maxf(cam_zoom_kick, 0.036)
 			# Defeated enemy says their DEATH line — surviving allies react to the overkill!
 			_enemy_say(e, "death", true)
 			var ok_allies: Array = []
@@ -3052,10 +3739,11 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 						break
 		_popup(epos + Vector2(0, -24), "+%d ×%d" % [pts, combo], e["sp"]["color"])
 		AudioManager.play_sfx("stomp", minf(1.55, 0.95 + combo * 0.07))
-		if rng.randf() < 0.20:
-			capsules.append({"x": e["x"], "y": e["y"] - 10.0, "vy": -160.0, "life": 9.5})
-		elif hero_skin == "nut" and rng.randf() < 0.30:
-			nut_gifts.append({"x": e["x"], "y": e["y"] - 12.0, "vy": -185.0, "life": 11.0})
+		if not bool(mods.get("no_heal", false)):
+			if rng.randf() < 0.20:
+				capsules.append({"x": e["x"], "y": e["y"] - 10.0, "vy": -160.0, "life": 9.5})
+			elif hero_skin == "nut" and rng.randf() < 0.30:
+				nut_gifts.append({"x": e["x"], "y": e["y"] - 12.0, "vy": -185.0, "life": 11.0})
 	else:
 		if rng.randf() < 0.55:
 			_enemy_say(e, "hurt")
@@ -3091,6 +3779,9 @@ func _spawn_hero_blood(pos: Vector2, src_x: float) -> void:
 func _handle_hero_block(src_x: float, hit_pos: Vector2) -> void:
 	var is_crow_p := hero_skin == "crow"
 	block_hit_t = 0.28
+	run_stats["parries"] = int(run_stats["parries"]) + 1
+	_add_style("parry", 15.0)
+	cam_zoom_kick = maxf(cam_zoom_kick, 0.042)
 	energy = minf(100.0, energy + (7.0 if is_crow_p else 5.0))
 	vx = (1.0 if px >= src_x else -1.0) * 110.0
 	hit_stop = maxf(hit_stop, 0.026)
@@ -3104,6 +3795,13 @@ func _handle_hero_block(src_x: float, hit_pos: Vector2) -> void:
 
 
 func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
+	if phase == "sandbox":
+		hp = maxi(1, hp - dmg)
+		hero_hurt_t = 0.25
+		shake = 3.0
+		_spawn_hero_blood(Vector2(px, py), src_x)
+		AudioManager.play_sfx("hurt", 0.9)
+		return
 	if invuln > 0.0 or dash_t > 0.0 or kick_t > 0.0 or nut_ram_t > 0.0 or phase != "fight":
 		return
 	if hero_skin == "nut" and rng.randf() < 0.15:
@@ -3127,8 +3825,10 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	blocking = false
 	block_t = 0.0
 	hero_hurt_t = 0.36
-	var eff_dmg: int = dmg * 2 if hero_skin == "nut" else dmg
+	var eff_dmg: int = hp if (phase == "fight" and bool(mods.get("one_shot", false))) else (dmg * 2 if hero_skin == "nut" else dmg)
 	hp = maxi(0, hp - eff_dmg)
+	run_stats["dmg_taken"] = int(run_stats["dmg_taken"]) + eff_dmg
+	style_pts = maxf(0.0, style_pts - 24.0)
 	if hero_skin == "nut":
 		_popup(Vector2(px, py - 24.0), "-%d (×2!)" % eff_dmg, Color(1.0, 0.24, 0.32))
 	invuln = 1.35 if hero_skin == "nut" else 0.72
@@ -3141,9 +3841,10 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	_spawn_particles(Vector2(px, py), 8, Color(1.0, 0.28, 0.36), 45.0, 160.0, 180.0, 0.34, 2.2)
 	AudioManager.play_sfx("hurt", 1.0)
 	if hp <= 0:
-		if hero_skin != "nut" and not last_stand_used:
+		if hero_skin != "nut" and not last_stand_used and not bool(mods.get("one_shot", false)):
 			_trigger_last_stand()
 		else:
+			_record_bestiary(src_id, "deaths")
 			_trigger_glory_kill(src_id)
 	else:
 		# Enemy reaction to wounding the hero!
@@ -3259,6 +3960,7 @@ func _draw() -> void:
 	draw_set_transform(_cur_off, 0.0, Vector2(zs, zs))
 
 	_draw_rift_arena()
+	_draw_world_extras(font)
 
 	if phase == "glory_kill":
 		_cur_off = _view_off
@@ -3316,7 +4018,9 @@ func _draw() -> void:
 		if e.get("gibs_burst", false):
 			continue
 		var sid: String = e["id"]
-		var is_panicking: bool = (not e["dead"]) and (float(e.get("panic_t", 0.0)) > 0.0 or (int(e["hp"]) == 1 and int(e["max_hp"]) >= 2 and sid not in ["baron", "shelly"]))
+		var is_panicking: bool = (not e["dead"]) and (bool(e.get("is_panicking", false)) or float(e.get("panic_t", 0.0)) > 0.0 or (int(e["hp"]) == 1 and int(e["max_hp"]) >= 2 and sid not in ["baron", "shelly"]))
+		var is_el: bool = bool(e.get("elite", false))
+		var e_sc: float = 1.28 if is_el else 1.0
 		var e_hurt: float = float(e.get("hurt_t", 0.0))
 		var e_grounded: bool = bool(e.get("grounded", true))
 		var st: String = "idle"
@@ -3353,8 +4057,30 @@ func _draw() -> void:
 				col.a = 0.52 + 0.36 * sin(t * 4.5)
 			if e["rage"]:
 				col = Color(1.45, 0.65, 0.65, 1.0)
-			var jx: float = (sin(t * 72.0 + float(e["x"])) * 2.2) if e_hurt > 0.0 else ((sin(t * 58.0 + float(e["x"]) * 0.13) * 1.15) if (is_panicking and sid not in ["baron", "shelly"]) else 0.0)
-			_draw_spr(tex, Vector2(float(e["x"]) + jx, e["y"]), e["dir"] < 0.0, 1.0, col)
+			var jx: float = (sin(t * 72.0 + float(e["x"])) * 2.2) if e_hurt > 0.0 else ((sin(t * 58.0 + float(e["x"]) * 0.13) * (1.8 if bool(e.get("is_panicking", false)) else 1.15)) if (is_panicking and sid not in ["baron", "shelly"]) else 0.0)
+			if is_el and not e["dead"]:
+				draw_circle(Vector2(float(e["x"]), float(e["y"])), 20.0 + sin(t * 7.0) * 2.5, Color(1.0, 0.72, 0.18, 0.24))
+				draw_arc(Vector2(float(e["x"]), float(e["y"])), 18.0 + sin(t * 6.0) * 1.8, 0.0, TAU, 24, Color(1.0, 0.80, 0.22, 0.72), 1.6)
+			_draw_spr(tex, Vector2(float(e["x"]) + jx, float(e["y"]) - (3.5 if is_el else 0.0)), e["dir"] < 0.0, e_sc, col)
+			if is_el and not e["dead"]:
+				var crx: float = float(e["x"])
+				var cry: float = float(e["y"]) - 28.0
+				draw_colored_polygon(PackedVector2Array([Vector2(crx - 6, cry + 3), Vector2(crx - 7, cry - 3), Vector2(crx - 2, cry), Vector2(crx, cry - 5), Vector2(crx + 2, cry), Vector2(crx + 7, cry - 3), Vector2(crx + 6, cry + 3)]), Color(1.0, 0.84, 0.22))
+			if float(e.get("shield_t", 0.0)) > 0.0 and not e["dead"]:
+				var sd: float = 1.0 if float(e["dir"]) >= 0.0 else -1.0
+				var sh_ang0: float = -1.15 if sd > 0.0 else PI - 1.15
+				draw_arc(Vector2(float(e["x"]), float(e["y"]) - 2.0), 22.0, sh_ang0, sh_ang0 + 2.3, 16, Color(0.45, 0.92, 1.0, 0.88), 3.2)
+			if float(e.get("laser_t", 0.0)) > 0.0 and not e["dead"]:
+				var lp0 := Vector2(float(e["x"]), float(e["y"]) - 4.0)
+				var la_d: float = float(e.get("laser_ang", 0.0))
+				var lp1 := lp0 + Vector2(cos(la_d), sin(la_d)) * 340.0
+				var lk: float = 1.0 - float(e["laser_t"]) / 0.88
+				draw_line(lp0, lp1, Color(1.0, 0.16, 0.22, 0.35 + 0.65 * lk), 1.0 + lk * 2.2)
+			if float(e.get("bandage_t", 0.0)) > 0.0 and not e["dead"]:
+				var bx: float = float(e["x"])
+				var by: float = float(e["y"]) - 30.0
+				draw_rect(Rect2(bx - 5, by - 2, 10, 4), Color(0.45, 1.0, 0.68))
+				draw_rect(Rect2(bx - 2, by - 5, 4, 10), Color(0.45, 1.0, 0.68))
 			if is_panicking:
 				var sw_y: float = float(e["y"]) - 12.0 + fmod(t * 24.0 + float(e["x"]) * 0.17, 10.0)
 				draw_rect(Rect2(float(e["x"]) + (10.0 if e["dir"] >= 0.0 else -12.0), sw_y, 2.0, 3.0), Color(0.55, 0.92, 1.0, 0.85))
@@ -3564,15 +4290,43 @@ func _draw() -> void:
 	_cur_scale = _view_scale
 	draw_set_transform(_cur_off, 0.0, Vector2(_view_scale, _view_scale))
 
-	if phase == "fight":
+	if phase == "fight" or phase == "sandbox":
+		if wave_event == "blackout":
+			var h_scr := Vector2(px, py) - cam_focus + Vector2(W * 0.5, H * 0.5)
+			var sp_scr := Vector2(spot_x, FLOOR_Y - 36.0) - cam_focus + Vector2(W * 0.5, H * 0.5)
+			# Dark perimeter strips leaving lit hero & sweeping spotlight readable!
+			draw_rect(Rect2(0, 0, W, H), Color(0.01, 0.01, 0.04, 0.72))
+			draw_circle(h_scr, 78.0, Color(1.0, 0.94, 0.80, 0.16))
+			draw_circle(sp_scr, 62.0, Color(1.0, 0.92, 0.66, 0.18))
+			for be in enemies:
+				if not be["dead"]:
+					var es := Vector2(float(be["x"]), float(be["y"]) - 5.0) - cam_focus + Vector2(W * 0.5, H * 0.5)
+					var ec: Color = Color(0.74, 1.0, 0.0, 0.95) if String(be["id"]) == "shelly" else Color(1.0, 0.86, 0.25, 0.92)
+					draw_rect(Rect2(es.x - 4.0, es.y, 2.5, 2.0), ec)
+					draw_rect(Rect2(es.x + 1.5, es.y, 2.5, 2.0), ec)
+		elif wave_event == "blood_rain":
+			draw_rect(Rect2(0, 0, W, H), Color(0.28, 0.02, 0.05, 0.16))
 		if frost_t > 0.0:
 			draw_rect(Rect2(0, 0, W, H), Color(0.55, 0.94, 1.0, 0.25), false, 8.0)
 		if web_t > 0.0:
 			for i in range(6):
 				draw_line(Vector2(0, i * 54.0), Vector2(W, H - i * 40.0), Color(0.95, 0.97, 1.0, 0.22), 1.5)
+		if trauma_a > 0.04:
+			var pulse_t: float = 0.55 + 0.45 * pow(maxf(0.0, sin(t * (5.0 + trauma_a * 4.0))), 4.0)
+			var va: float = trauma_a * pulse_t * 0.48
+			draw_rect(Rect2(0, 0, W, 26), Color(0.65, 0.02, 0.08, va))
+			draw_rect(Rect2(0, H - 26, W, 26), Color(0.65, 0.02, 0.08, va))
+			draw_rect(Rect2(0, 0, 26, H), Color(0.65, 0.02, 0.08, va))
+			draw_rect(Rect2(W - 26, 0, 26, H), Color(0.65, 0.02, 0.08, va))
+		var s_ri: int = GunsawRiftExt.style_rank_idx(style_pts)
+		if s_ri >= 4 and phase == "fight":
+			var s_col: Color = GunsawRiftExt.STYLE_RANKS[s_ri]["col"]
+			draw_rect(Rect2(0, 0, W, H), Color(s_col.r, s_col.g, s_col.b, 0.10 + 0.08 * sin(t * 9.0)), false, 5.0)
 		_draw_low_hp_fx(font)
 		_draw_hud(font)
-		if wave_delay_t > 0.0:
+		if phase == "sandbox":
+			_draw_sandbox_ui(font)
+		elif wave_delay_t > 0.0:
 			draw_string(font, Vector2(0, 62), "ВОЛНА %d ЧЕРЕЗ %.1fс" % [pending_wave, wave_delay_t], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.92, 0.48, 0.95))
 	elif phase == "setup":
 		_draw_setup_overlay(font)
@@ -3994,9 +4748,61 @@ func _draw_low_hp_fx(font: Font) -> void:
 		draw_string(font, Vector2(8, 254), "КРИТ. HP!", HORIZONTAL_ALIGNMENT_LEFT, 68, 7, Color(1.0, 0.28, 0.34, 0.55 + hb * 0.45))
 
 
+func _draw_world_extras(font: Font) -> void:
+	# Sweeping spotlight beam
+	var sp_a: float = 0.22 if wave_event == "blackout" else 0.07
+	if cur_arena in ["rift", "backrooms"] or wave_event == "blackout":
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(spot_x - 18.0, 0.0), Vector2(spot_x + 18.0, 0.0),
+			Vector2(spot_x + 68.0, FLOOR_Y), Vector2(spot_x - 68.0, FLOOR_Y)
+		]), Color(1.0, 0.94, 0.68, sp_a))
+	# Slippery ice patches left by Roza frost shots
+	for ip in ice_patches:
+		var ia: float = clampf(float(ip["life"]) / 2.0, 0.0, 1.0)
+		var iw: float = float(ip["w"])
+		var ix: float = float(ip["x"]) - iw * 0.5
+		draw_rect(Rect2(ix, FLOOR_Y - 3.5, iw, 5.0), Color(0.56, 0.94, 1.0, 0.72 * ia))
+		draw_rect(Rect2(ix + 6.0, FLOOR_Y - 2.5, iw * 0.45, 1.8), Color(1.0, 1.0, 1.0, 0.70 * ia))
+	# Velvet elite floor web traps
+	for wt in web_traps:
+		var wx: float = float(wt["x"])
+		var wy: float = float(wt["y"])
+		var wr: float = float(wt["r"])
+		var wa: float = clampf(float(wt["life"]) / 1.5, 0.0, 1.0)
+		draw_arc(Vector2(wx, wy), wr, 0.0, TAU, 18, Color(0.95, 0.92, 1.0, 0.72 * wa), 1.4)
+		for wi in range(6):
+			var ang: float = wi * TAU / 6.0
+			draw_line(Vector2(wx, wy), Vector2(wx + cos(ang) * wr, wy + sin(ang) * wr * 0.35), Color(0.95, 0.92, 1.0, 0.65 * wa), 1.1)
+	# Explosive barrels
+	for b in barrels:
+		if bool(b["dead"]):
+			continue
+		var bx: float = float(b["x"])
+		var by: float = float(b["y"])
+		var b_fl: bool = float(b["flash"]) > 0.0 or (float(b["fuse"]) > 0.0 and int(t * 36.0) % 2 == 0)
+		draw_rect(Rect2(bx - 10.0, by - 12.0, 20.0, 24.0), Color(1.0, 0.92, 0.55) if b_fl else Color(0.68, 0.14, 0.14))
+		draw_rect(Rect2(bx - 10.0, by - 5.0, 20.0, 4.0), Color(1.0, 0.78, 0.18))
+		draw_rect(Rect2(bx - 10.0, by + 5.0, 20.0, 4.0), Color(1.0, 0.78, 0.18))
+		draw_rect(Rect2(bx - 10.0, by - 12.0, 20.0, 24.0), Color(0.18, 0.04, 0.04), false, 1.4)
+		draw_string(font, Vector2(bx - 4.0, by + 3.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.72))
+	# Blood rain drops
+	if wave_event == "blood_rain":
+		for rd in rain_drops:
+			var rx: float = float(rd["x"])
+			var ry: float = float(rd["y"])
+			var rln: float = float(rd["len"])
+			draw_line(Vector2(rx, ry), Vector2(rx - 2.0, ry + rln), Color(0.95, 0.12, 0.22, 0.72), 1.3)
+
+
 func _draw_setup_overlay(font: Font) -> void:
 	# Clean translucent pre-launch setup window before entering the Rift!
 	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.02, 0.06, 0.56))
+	if setup_sub == "mods":
+		_draw_mods_overlay(font)
+		return
+	if setup_sub == "bestiary":
+		_draw_bestiary_overlay(font)
+		return
 	var panel := Rect2(106, 30, 364, 266)
 	var is_crow := hero_skin == "crow"
 	var is_nut := hero_skin == "nut"
@@ -4009,14 +4815,14 @@ func _draw_setup_overlay(font: Font) -> void:
 	draw_string(font, Vector2(panel.position.x, panel.position.y + 24), "ПОДГОТОВКА К РАЗЛОМУ", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 13, Color(1.0, 0.90, 0.48))
 
 	# Portrait preview card (left side)
-	var pbox := Rect2(126, 108, 66, 66)
+	var pbox := Rect2(126, 94, 66, 66)
 	draw_rect(pbox, Color(0.04, 0.03, 0.08, 0.95))
 	var fk_prev := "idle_1" if fmod(t, 3.6) > 3.38 else "idle_0"
 	if _active_ftex().has(fk_prev):
 		draw_texture_rect(_active_ftex()[fk_prev], Rect2(pbox.position + Vector2(3, 3), Vector2(60, 60)), false, Color.WHITE)
 	draw_rect(pbox, frame_col, false, 2.0)
-	draw_string(font, Vector2(114, 190), "ЩЕЛКУНЧИК" if is_nut else ("ВОРОН" if is_crow else "РИФТ"), HORIZONTAL_ALIGNMENT_CENTER, 90, 8 if is_nut else 9, frame_col)
-	draw_string(font, Vector2(112, 202), "30 HP • ТАРАН" if is_nut else ("3 прыжка • Стая" if is_crow else "2 прыжка • Волна"), HORIZONTAL_ALIGNMENT_CENTER, 94, 6, Color(0.84, 0.88, 0.96))
+	draw_string(font, Vector2(114, 174), "ЩЕЛКУНЧИК" if is_nut else ("ВОРОН" if is_crow else "РИФТ"), HORIZONTAL_ALIGNMENT_CENTER, 90, 8 if is_nut else 9, frame_col)
+	draw_string(font, Vector2(112, 186), "30 HP • ТАРАН" if is_nut else ("3 прыжка • Стая" if is_crow else "2 прыжка • Волна"), HORIZONTAL_ALIGNMENT_CENTER, 94, 6, Color(0.84, 0.88, 0.96))
 
 	# 1. Character button
 	var sbg := Color(0.32, 0.06, 0.10, 0.96) if is_nut else (Color(0.28, 0.08, 0.12, 0.96) if is_crow else Color(0.10, 0.24, 0.30, 0.92))
@@ -4024,40 +4830,156 @@ func _draw_setup_overlay(font: Font) -> void:
 	var stxt := "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" if is_nut else ("ГЕРОЙ: ВОРОН  [H]" if is_crow else ("ГЕРОЙ: РИФТ  [H]" if c_un else "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]"))
 	draw_rect(SETUP_SKIN_RECT, sbg)
 	draw_rect(SETUP_SKIN_RECT, sbd, false, 1.8)
-	draw_string(font, SETUP_SKIN_RECT.position + Vector2(0, 18), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SKIN_RECT.size.x), 9, Color(1.0, 0.90, 0.82) if is_nut else (Color(1.0, 0.86, 0.90) if is_crow else Color(0.86, 0.98, 1.0)))
+	draw_string(font, SETUP_SKIN_RECT.position + Vector2(0, 16), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SKIN_RECT.size.x), 8, Color(1.0, 0.90, 0.82) if is_nut else (Color(1.0, 0.86, 0.90) if is_crow else Color(0.86, 0.98, 1.0)))
 
 	# 2. Arena button
 	var abg := Color(0.18, 0.26, 0.14, 0.94) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.94) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.94) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.28, 0.94)))
 	var abd := Color(0.55, 0.96, 0.72) if cur_arena == "xmas" else (Color(1.0, 0.28, 0.34) if cur_arena == "exe" else (Color(0.95, 0.86, 0.42) if cur_arena == "backrooms" else Color(0.72, 0.46, 0.92)))
 	draw_rect(SETUP_ARENA_RECT, abg)
 	draw_rect(SETUP_ARENA_RECT, abd, false, 1.8)
-	draw_string(font, SETUP_ARENA_RECT.position + Vector2(0, 18), "АРЕНА: %s  [N]" % ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ARENA_RECT.size.x), 9, Color(1.0, 0.96, 0.88))
+	draw_string(font, SETUP_ARENA_RECT.position + Vector2(0, 16), "АРЕНА: %s  [N]" % ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ARENA_RECT.size.x), 8, Color(1.0, 0.96, 0.88))
 
 	# 3. Endless button
 	var ebg := Color(0.10, 0.38, 0.48, 0.94) if endless_mode else Color(0.18, 0.12, 0.24, 0.92)
 	var ebd := Color(0.42, 0.96, 1.0) if endless_mode else Color(0.62, 0.42, 0.68)
 	draw_rect(SETUP_ENDLESS_RECT, ebg)
 	draw_rect(SETUP_ENDLESS_RECT, ebd, false, 1.8)
-	draw_string(font, SETUP_ENDLESS_RECT.position + Vector2(0, 17), "БЕСКОНЕЧНО: ВКЛ  [B]" if endless_mode else "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ENDLESS_RECT.size.x), 8, Color(0.78, 1.0, 1.0) if endless_mode else Color(0.88, 0.80, 0.96))
+	draw_string(font, SETUP_ENDLESS_RECT.position + Vector2(0, 16), "БЕСКОНЕЧНО: ВКЛ  [B]" if endless_mode else "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ENDLESS_RECT.size.x), 8, Color(0.78, 1.0, 1.0) if endless_mode else Color(0.88, 0.80, 0.96))
 
-	# 4. Hard Mode button (2x enemy HP + 2 bonus attacks + enemy pickup heals!)
+	# 4. Hard Mode button
 	var hbg := Color(0.46, 0.08, 0.14, 0.96) if hard_mode else Color(0.18, 0.12, 0.20, 0.92)
 	var hbd := Color(1.0, 0.28, 0.36) if hard_mode else Color(0.56, 0.42, 0.56)
 	draw_rect(SETUP_HARD_RECT, hbg)
 	draw_rect(SETUP_HARD_RECT, hbd, false, 1.8)
-	draw_string(font, SETUP_HARD_RECT.position + Vector2(0, 17), "ХАРДМОД: ВКЛ (2× HP + АТАКИ)  [M]" if hard_mode else "ХАРДМОД: ВЫКЛ  [M]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_HARD_RECT.size.x), 8, Color(1.0, 0.86, 0.88) if hard_mode else Color(0.84, 0.78, 0.88))
+	draw_string(font, SETUP_HARD_RECT.position + Vector2(0, 16), "ХАРДМОД: ВКЛ (2× HP + АТАКИ)  [M]" if hard_mode else "ХАРДМОД: ВЫКЛ  [M]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_HARD_RECT.size.x), 8, Color(1.0, 0.86, 0.88) if hard_mode else Color(0.84, 0.78, 0.88))
+
+	# 5. Extra tabs row: Challenges / Bestiary / Sandbox
+	var act_mods := 0
+	for mk in GunsawRiftExt.MOD_ORDER:
+		if bool(mods.get(mk, false)):
+			act_mods += 1
+	draw_rect(SETUP_MODS_RECT, Color(0.32, 0.22, 0.06, 0.94) if act_mods > 0 else Color(0.14, 0.12, 0.22, 0.94))
+	draw_rect(SETUP_MODS_RECT, Color(1.0, 0.78, 0.28) if act_mods > 0 else Color(0.58, 0.52, 0.72), false, 1.5)
+	draw_string(font, SETUP_MODS_RECT.position + Vector2(0, 14), ("ЧЕЛЛЕНДЖ (%d) [C]" % act_mods) if act_mods > 0 else "ЧЕЛЛЕНДЖИ [C]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_MODS_RECT.size.x), 7, Color(1.0, 0.92, 0.65))
+	draw_rect(SETUP_BEST_RECT, Color(0.12, 0.20, 0.28, 0.94))
+	draw_rect(SETUP_BEST_RECT, Color(0.45, 0.88, 1.0), false, 1.5)
+	draw_string(font, SETUP_BEST_RECT.position + Vector2(0, 14), "БЕСТИАРИЙ [X]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_BEST_RECT.size.x), 7, Color(0.82, 0.96, 1.0))
+	draw_rect(SETUP_SAND_RECT, Color(0.14, 0.26, 0.18, 0.94))
+	draw_rect(SETUP_SAND_RECT, Color(0.48, 0.96, 0.62), false, 1.5)
+	draw_string(font, SETUP_SAND_RECT.position + Vector2(0, 14), "ПЕСОЧНИЦА [T]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SAND_RECT.size.x), 7, Color(0.82, 1.0, 0.86))
 
 	# Big Start CTA button
 	var pulse := 0.5 + 0.5 * sin(t * 5.0)
 	draw_rect(SETUP_START_RECT, Color(0.16 + pulse * 0.08, 0.46 + pulse * 0.10, 0.26, 0.98))
 	draw_rect(SETUP_START_RECT, Color(0.62, 1.0, 0.72), false, 2.2)
-	draw_string(font, SETUP_START_RECT.position + Vector2(0, 22), "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_START_RECT.size.x), 12, Color(0.95, 1.0, 0.96))
+	draw_string(font, SETUP_START_RECT.position + Vector2(0, 21), "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_START_RECT.size.x), 12, Color(0.95, 1.0, 0.96))
 
-	# Subtle footer hint & inline toast message when locked/toggled
 	if not popups.is_empty():
 		var lp_p: Dictionary = popups[popups.size() - 1]
 		draw_string(font, Vector2(panel.position.x, panel.position.y - 8), String(lp_p["txt"]), HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 8, lp_p["col"])
-	draw_string(font, Vector2(panel.position.x, panel.end.y - 7), "Клик или H / N / B / M  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 7, Color(0.74, 0.78, 0.88))
+	draw_string(font, Vector2(panel.position.x, panel.end.y - 10), "H/N/B/M  •  C челлендж  •  X бестиарий  •  T песочница  •  ESC выход", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 6, Color(0.74, 0.78, 0.88))
+
+
+func _draw_mods_overlay(font: Font) -> void:
+	var panel := Rect2(106, 36, 364, 248)
+	draw_rect(panel, Color(0.06, 0.05, 0.11, 0.97))
+	draw_rect(panel, Color(1.0, 0.78, 0.28), false, 2.0)
+	draw_string(font, Vector2(panel.position.x, panel.position.y + 24), "МОДИФИКАТОРЫ ЧЕЛЛЕНДЖА", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 12, Color(1.0, 0.88, 0.42))
+	for i in range(GunsawRiftExt.MOD_ORDER.size()):
+		var mk: String = GunsawRiftExt.MOD_ORDER[i]
+		var info: Dictionary = GunsawRiftExt.MOD_INFO[mk]
+		var on: bool = bool(mods.get(mk, false))
+		var rr := Rect2(126, 86 + i * 38, 324, 32)
+		draw_rect(rr, Color(0.32, 0.20, 0.06, 0.95) if on else Color(0.12, 0.10, 0.18, 0.94))
+		draw_rect(rr, Color(1.0, 0.82, 0.30) if on else Color(0.45, 0.42, 0.56), false, 1.5)
+		draw_string(font, rr.position + Vector2(8, 13), "[%d] %s  •  %s" % [i + 1, "ВКЛ" if on else "ВЫКЛ", info["label"]], HORIZONTAL_ALIGNMENT_LEFT, 310, 8, Color(1.0, 0.94, 0.62) if on else Color(0.86, 0.88, 0.94))
+		draw_string(font, rr.position + Vector2(8, 25), String(info["desc"]), HORIZONTAL_ALIGNMENT_LEFT, 310, 6, Color(0.76, 0.80, 0.90))
+	var back_r := Rect2(220, 246, 136, 26)
+	draw_rect(back_r, Color(0.16, 0.24, 0.32, 0.96))
+	draw_rect(back_r, Color(0.55, 0.92, 1.0), false, 1.6)
+	draw_string(font, back_r.position + Vector2(0, 17), "НАЗАД [ESC / C]", HORIZONTAL_ALIGNMENT_CENTER, int(back_r.size.x), 8, Color.WHITE)
+
+
+func _draw_bestiary_overlay(font: Font) -> void:
+	var panel := Rect2(76, 28, 424, 268)
+	draw_rect(panel, Color(0.05, 0.04, 0.10, 0.97))
+	draw_rect(panel, Color(0.45, 0.88, 1.0), false, 2.0)
+	draw_string(font, Vector2(panel.position.x, panel.position.y + 22), "БЕСТИАРИЙ РАЗЛОМА (15 ВИДОВ)", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 11, Color(0.72, 0.96, 1.0))
+	var bm: Dictionary = ext_store.get("bestiary", {})
+	for i in range(GunsawData.ORDER.size()):
+		var sid: String = GunsawData.ORDER[i]
+		var col_i: int = i % 3
+		var row_i: int = int(i / 3.0)
+		var rr := Rect2(92 + col_i * 58, 70 + row_i * 38, 52, 34)
+		var sel: bool = (i == best_idx)
+		var sp_b: Dictionary = GunsawData.get_spec(sid)
+		draw_rect(rr, Color(0.18, 0.26, 0.36, 0.96) if sel else Color(0.10, 0.09, 0.16, 0.92))
+		draw_rect(rr, Color(1.0, 0.88, 0.34) if sel else sp_b["color"], false, 2.0 if sel else 1.0)
+		var td: Dictionary = gs_tex.get(sid, {})
+		if td.has("idle"):
+			_draw_spr(td["idle"], rr.position + Vector2(26, 18), false, 0.72, Color.WHITE)
+		draw_string(font, rr.position + Vector2(0, 31), sid.substr(0, 6).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 52, 5, Color(0.92, 0.94, 1.0))
+	# Right card details
+	var csid: String = GunsawData.ORDER[best_idx]
+	var info: Dictionary = GunsawRiftExt.BESTIARY.get(csid, {})
+	var rec: Dictionary = bm.get(csid, {"kills": 0, "deaths": 0})
+	var card := Rect2(276, 70, 210, 186)
+	draw_rect(card, Color(0.08, 0.07, 0.14, 0.95))
+	draw_rect(card, Color(0.55, 0.82, 0.96), false, 1.4)
+	var td_c: Dictionary = gs_tex.get(csid, {})
+	if td_c.has("idle"):
+		_draw_spr(td_c["idle"], card.position + Vector2(28, 30), false, 1.25, Color.WHITE)
+	draw_string(font, card.position + Vector2(56, 22), String(info.get("name", csid.to_upper())), HORIZONTAL_ALIGNMENT_LEFT, 150, 10, GunsawData.get_spec(csid)["color"])
+	draw_string(font, card.position + Vector2(56, 36), String(info.get("role", "")), HORIZONTAL_ALIGNMENT_LEFT, 150, 7, Color(0.84, 0.88, 0.96))
+	draw_string(font, card.position + Vector2(10, 66), "ЭЛИТА: %s" % String(GunsawRiftExt.ELITE_TITLES.get(csid, "")), HORIZONTAL_ALIGNMENT_LEFT, 192, 7, Color(1.0, 0.82, 0.28))
+	draw_string(font, card.position + Vector2(10, 86), "СЛАБОСТЬ: %s" % String(info.get("weak", "")), HORIZONTAL_ALIGNMENT_LEFT, 192, 7, Color(0.65, 1.0, 0.72))
+	draw_string(font, card.position + Vector2(10, 104), "АТАКА: %s" % String(info.get("atk", "")), HORIZONTAL_ALIGNMENT_LEFT, 192, 7, Color(1.0, 0.66, 0.62))
+	draw_string(font, card.position + Vector2(10, 122), "ТАКТИКА: %s" % String(info.get("tac", "")), HORIZONTAL_ALIGNMENT_LEFT, 192, 7, Color(0.76, 0.88, 1.0))
+	draw_line(card.position + Vector2(10, 138), card.position + Vector2(200, 138), Color(0.32, 0.36, 0.48), 1.0)
+	draw_string(font, card.position + Vector2(10, 156), "ПОБЕЖДЁН: %d" % int(rec.get("kills", 0)), HORIZONTAL_ALIGNMENT_LEFT, 192, 8, Color(0.55, 1.0, 0.72))
+	draw_string(font, card.position + Vector2(10, 172), "СМЕРТЕЙ ОТ НЕГО: %d" % int(rec.get("deaths", 0)), HORIZONTAL_ALIGNMENT_LEFT, 192, 8, Color(1.0, 0.42, 0.48))
+	var back_b := Rect2(220, 266, 136, 24)
+	draw_rect(back_b, Color(0.16, 0.24, 0.32, 0.96))
+	draw_rect(back_b, Color(0.55, 0.92, 1.0), false, 1.6)
+	draw_string(font, back_b.position + Vector2(0, 16), "НАЗАД [ESC / X]", HORIZONTAL_ALIGNMENT_CENTER, int(back_b.size.x), 8, Color.WHITE)
+
+
+func _draw_sandbox_ui(font: Font) -> void:
+	draw_rect(Rect2(496, 2, 78, 18), Color(0.12, 0.22, 0.16, 0.92))
+	draw_rect(Rect2(496, 2, 78, 18), Color(0.48, 0.96, 0.62), false, 1.2)
+	draw_string(font, Vector2(496, 14), "СВЕРН. [TAB]" if sb_panel_open else "ПАНЕЛЬ [TAB]", HORIZONTAL_ALIGNMENT_CENTER, 78, 6, Color(0.84, 1.0, 0.88))
+	if not sb_panel_open:
+		return
+	draw_rect(Rect2(6, 24, 566, 48), Color(0.05, 0.06, 0.10, 0.90))
+	draw_rect(Rect2(6, 24, 566, 48), Color(0.42, 0.88, 0.62), false, 1.2)
+	var sid: String = GunsawData.ORDER[sb_sel]
+	var btns1 := [
+		[Rect2(10, 26, 20, 20), "◀", Color(0.18, 0.20, 0.30)],
+		[Rect2(162, 26, 20, 20), "▶", Color(0.18, 0.20, 0.30)],
+		[Rect2(188, 26, 62, 20), "+СПАВН[1]", Color(0.16, 0.38, 0.24)],
+		[Rect2(254, 26, 56, 20), "+ЭЛИТА[2]", Color(0.42, 0.28, 0.08)],
+		[Rect2(314, 26, 56, 20), "+БОЧКА[3]", Color(0.46, 0.16, 0.14)],
+		[Rect2(374, 26, 62, 20), "ИИ: БОЙ" if sb_ai else "ИИ: МАН.", Color(0.18, 0.28, 0.42)],
+		[Rect2(440, 26, 58, 20), "ОЧИСТИТЬ", Color(0.28, 0.16, 0.20)],
+		[Rect2(502, 26, 68, 20), "РЕПЛИКА", Color(0.28, 0.20, 0.38)],
+	]
+	draw_string(font, Vector2(32, 39), sid.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 128, 8, GunsawData.get_spec(sid)["color"])
+	for b in btns1:
+		draw_rect(b[0], b[2])
+		draw_rect(b[0], Color(0.76, 0.86, 0.96), false, 1.0)
+		draw_string(font, b[0].position + Vector2(0, 13), b[1], HORIZONTAL_ALIGNMENT_CENTER, int(b[0].size.x), 6, Color.WHITE)
+	var btns2 := [
+		[Rect2(10, 50, 92, 18), "ГЕРОЙ: " + hero_skin.to_upper(), Color(0.22, 0.18, 0.32)],
+		[Rect2(108, 50, 86, 18), "HP/EN МАКС [R]", Color(0.14, 0.34, 0.28)],
+		[Rect2(200, 50, 92, 18), "АРЕНА: " + ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), Color(0.26, 0.20, 0.16)],
+		[Rect2(298, 50, 108, 18), "СОБ.: " + ("ТЬМА" if wave_event == "blackout" else ("ДОЖДЬ" if wave_event == "blood_rain" else "НЕТ")), Color(0.28, 0.14, 0.24)],
+		[Rect2(412, 50, 74, 18), "СБРОС БОЧЕК", Color(0.36, 0.18, 0.12)],
+		[Rect2(492, 50, 78, 18), "В МЕНЮ [ESC]", Color(0.32, 0.14, 0.16)],
+	]
+	for b2 in btns2:
+		draw_rect(b2[0], b2[2])
+		draw_rect(b2[0], Color(0.68, 0.78, 0.90), false, 1.0)
+		draw_string(font, b2[0].position + Vector2(0, 12), b2[1], HORIZONTAL_ALIGNMENT_CENTER, int(b2[0].size.x), 6, Color.WHITE)
 
 
 func _draw_hero_portrait() -> void:
@@ -4123,12 +5045,44 @@ func _draw_hud(font: Font) -> void:
 		_draw_mm_bar(Vector2(14, 72), hp_disp, float(_max_hp()), Color(1.0, 0.94, 0.32), Color(1.0, 0.42, 0.14), "HP", font)
 		_draw_mm_bar(Vector2(32, 72), energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN", font)
 	_draw_hero_portrait()
-	var w_lbl := ("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES])
-	if hard_mode:
+	var w_lbl := "ПЕСОЧНИЦА" if phase == "sandbox" else (("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES]))
+	if hard_mode and phase != "sandbox":
 		w_lbl += " • HARD"
 	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 360, 10, Color(1.0, 0.34, 0.42) if hard_mode else Color(1.0, 0.88, 0.45))
+	# Active challenge modifier tags
+	var mtags: Array = []
+	for mk in GunsawRiftExt.MOD_ORDER:
+		if bool(mods.get(mk, false)):
+			mtags.append(String(GunsawRiftExt.MOD_INFO[mk]["short"]))
+	if not mtags.is_empty() and phase == "fight":
+		draw_string(font, Vector2(10, 30), "МОДЫ: " + " • ".join(mtags), HORIZONTAL_ALIGNMENT_LEFT, 260, 6, Color(1.0, 0.80, 0.34))
+	# Elite miniboss top HP bar
+	for eb in enemies:
+		if not eb["dead"] and bool(eb.get("elite", false)):
+			var e_title: String = String(GunsawRiftExt.ELITE_TITLES.get(String(eb["id"]), "ЭЛИТА"))
+			var bpct: float = clampf(float(eb["hp"]) / maxf(1.0, float(eb["max_hp"])), 0.0, 1.0)
+			var bx_r := Rect2(W * 0.5 - 108.0, 26.0, 216.0, 10.0)
+			draw_rect(Rect2(bx_r.position - Vector2(2, 2), bx_r.size + Vector2(4, 4)), Color(0, 0, 0, 0.86))
+			draw_rect(bx_r, Color(0.18, 0.06, 0.08, 0.92))
+			draw_rect(Rect2(bx_r.position.x, bx_r.position.y, bx_r.size.x * bpct, bx_r.size.y), Color(1.0, 0.72, 0.16) if float(eb.get("shield_t", 0.0)) <= 0.0 else Color(0.45, 0.92, 1.0))
+			draw_rect(bx_r, Color(1.0, 0.84, 0.28), false, 1.2)
+			draw_string(font, Vector2(W * 0.5 - 110.0, 22.0), "★ " + e_title, HORIZONTAL_ALIGNMENT_CENTER, 220, 7, Color(1.0, 0.88, 0.32))
+			break
+	# Style rank badge (D -> C -> B -> A -> S -> SS)
+	if phase == "fight" and (style_pts > 1.0 or combo >= 2):
+		var sr_idx: int = GunsawRiftExt.style_rank_idx(style_pts)
+		var sr_d: Dictionary = GunsawRiftExt.STYLE_RANKS[sr_idx]
+		var sr_col: Color = sr_d["col"]
+		var sc_b: float = 1.0 + style_flash * 0.28
+		draw_rect(Rect2(W - 64, 10, 52, 28), Color(0.05, 0.04, 0.08, 0.84))
+		draw_rect(Rect2(W - 64, 10, 52, 28), sr_col, false, 1.8)
+		draw_string(font, Vector2(W - 64, 30), String(sr_d["id"]), HORIZONTAL_ALIGNMENT_CENTER, 52, int(16.0 * sc_b), sr_col)
+		var s_next: float = float(GunsawRiftExt.STYLE_RANKS[mini(sr_idx + 1, GunsawRiftExt.STYLE_RANKS.size() - 1)]["min"])
+		var s_cur: float = float(sr_d["min"])
+		var spct: float = 1.0 if sr_idx >= GunsawRiftExt.STYLE_RANKS.size() - 1 else clampf((style_pts - s_cur) / maxf(1.0, s_next - s_cur), 0.0, 1.0)
+		draw_rect(Rect2(W - 62, 34, 48.0 * spct, 2.5), sr_col)
 	if combo >= 2:
-		draw_string(font, Vector2(W - 140, 44), "КОМБО ×%d" % combo, HORIZONTAL_ALIGNMENT_CENTER, 128, 12, Color(1.0, 0.42, 0.72))
+		draw_string(font, Vector2(W - 140, 52), "КОМБО ×%d" % combo, HORIZONTAL_ALIGNMENT_CENTER, 128, 11, Color(1.0, 0.42, 0.72))
 	var ctrl_txt := "A/D: Марш • SPACE: Прыжок • F: ЗАВОД • SHIFT: САБЛЯ • C/X: Выпад • Q: НА ТАРАН! • ESC: Выход" if hero_skin == "nut" else "A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • ESC: Выход"
 	draw_string(font, Vector2(0, 315), ctrl_txt, HORIZONTAL_ALIGNMENT_CENTER, W, 6, Color(0.84, 0.90, 1.0, 0.88))
 	if wave_banner_t > 0.0:
@@ -4887,16 +5841,34 @@ func _draw_glory_kill(font: Font) -> void:
 
 
 func _draw_win(font: Font) -> void:
-	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.04, 0.02, 0.78))
+	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.04, 0.02, 0.82))
 	var w_pfx: String = _hero_state_prefix()
 	var vk: String = w_pfx + ("victory_%d" % (int(t * 4.5) % 2))
 	if not _active_htex().has(vk):
 		vk = "victory_0"
 	if _active_htex().has(vk):
-		_draw_spr(_active_htex()[vk], Vector2(W * 0.5, 128), false, 2.3, Color.WHITE)
-	draw_string(font, Vector2(0, 186), "РАЗЛОМ ГАНСО ЗАКРЫТ!", HORIZONTAL_ALIGNMENT_CENTER, W, 22, Color(1.0, 0.92, 0.35))
-	draw_string(font, Vector2(0, 214), "Все 20 волн пройдены!  Счёт: %d  •  Рекорд волны: %d" % [score, best_wave], HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color.WHITE)
-	draw_string(font, Vector2(0, 246), "R — заново  •  B — Бесконечный режим  •  G — глорикиллы  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(0.85, 0.90, 1.0))
+		_draw_spr(_active_htex()[vk], Vector2(W * 0.5, 92), false, 2.0, Color.WHITE)
+	draw_string(font, Vector2(0, 142), "РАЗЛОМ ГАНСО ЗАКРЫТ!", HORIZONTAL_ALIGNMENT_CENTER, W, 20, Color(1.0, 0.92, 0.35))
+	_draw_run_summary_card(font, Vector2(W * 0.5 - 178, 158))
+	draw_string(font, Vector2(0, 294), "R — заново  •  B — Бесконечный режим  •  G — глорикиллы  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.85, 0.90, 1.0))
+
+
+func _draw_run_summary_card(font: Font, pos: Vector2) -> void:
+	var rr := Rect2(pos, Vector2(356, 114))
+	draw_rect(rr, Color(0.06, 0.05, 0.12, 0.90))
+	draw_rect(rr, Color(1.0, 0.82, 0.30) if last_rec_is_new else Color(0.45, 0.82, 1.0), false, 1.8)
+	var hdr := "ИТОГИ ЗАБЕГА • %s%s" % [hero_skin.to_upper(), " • HARD" if hard_mode else ""]
+	if last_rec_is_new:
+		hdr += "  ★ НОВЫЙ РЕКОРД!"
+	draw_string(font, pos + Vector2(10, 18), hdr, HORIZONTAL_ALIGNMENT_LEFT, 336, 9, Color(1.0, 0.90, 0.34) if last_rec_is_new else Color(0.75, 0.94, 1.0))
+	var max_r_id: String = String(GunsawRiftExt.STYLE_RANKS[clampi(int(run_stats["max_rank"]), 0, 5)]["id"])
+	draw_string(font, pos + Vector2(12, 38), "Волна: %d   Счёт: %d   Макс. комбо: ×%d   Ранг: %s" % [wave_num, score, int(run_stats["max_combo"]), max_r_id], HORIZONTAL_ALIGNMENT_LEFT, 334, 8, Color.WHITE)
+	draw_string(font, pos + Vector2(12, 54), "Убито: %d   Оверкиллы: %d   Элиты: %d   Бочки: %d" % [int(run_stats["kills"]), int(run_stats["overkills"]), int(run_stats["elite_kills"]), int(run_stats["barrel_kills"])], HORIZONTAL_ALIGNMENT_LEFT, 334, 8, Color(0.88, 0.92, 0.98))
+	draw_string(font, pos + Vector2(12, 70), "Парирований: %d   Срезов саблей: %d   Урон: %d" % [int(run_stats["parries"]), int(run_stats["saber_slices"]), int(run_stats["dmg_taken"])], HORIZONTAL_ALIGNMENT_LEFT, 334, 8, Color(0.82, 0.88, 0.96))
+	var br_r: int = int(last_rec_snap.get("best_rank", 0))
+	var b_rid: String = String(GunsawRiftExt.STYLE_RANKS[clampi(br_r, 0, 5)]["id"])
+	draw_line(pos + Vector2(12, 82), pos + Vector2(344, 82), Color(0.32, 0.36, 0.48), 1.0)
+	draw_string(font, pos + Vector2(12, 100), "РЕКОРД: Волна %d • %d очков • ×%d • %s • Побед: %d/%d" % [int(last_rec_snap.get("best_wave", wave_num)), int(last_rec_snap.get("best_score", score)), int(last_rec_snap.get("best_combo", 0)), b_rid, int(last_rec_snap.get("wins", 0)), int(last_rec_snap.get("runs", 1))], HORIZONTAL_ALIGNMENT_LEFT, 334, 7, Color(1.0, 0.86, 0.42))
 
 
 func _draw_gameover(font: Font) -> void:
@@ -5013,8 +5985,12 @@ func _draw_gameover(font: Font) -> void:
 	var t_col := Color(1.0, 0.32, 0.36, ui_a) if go_timer <= 5.0 else Color(1.0, 0.88, 0.48, ui_a)
 	draw_string(font, Vector2(0, 77), "%02d" % t_int if go_timer > 0.0 else "00", HORIZONTAL_ALIGNMENT_CENTER, W, 19, t_col)
 	draw_string(font, Vector2(0, 93), "ПОРАЖЕНИЕ  •  ПРОДОЛЖИТЬ?" if go_timer > 0.0 else "GAME OVER", HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.46, 0.50, ui_a))
-	draw_string(font, Vector2(0, 272), "Волна: %d  •  Рекорд: %d  •  Счёт: %d  •  %s: %s" % [wave_num, best_wave, score, gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 9, Color(1.0, 0.88, 0.56, ui_a))
-	draw_string(font, Vector2(0, 289), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.95, 0.95, 1.0, 0.90 * ui_a))
+	var go_rk_id: String = String(GunsawRiftExt.STYLE_RANKS[clampi(int(run_stats["max_rank"]), 0, 5)]["id"])
+	var go_br_id: String = String(GunsawRiftExt.STYLE_RANKS[clampi(int(last_rec_snap.get("best_rank", 0)), 0, 5)]["id"])
+	var go_new_lbl: String = "  ★ РЕКОРД!" if last_rec_is_new else ""
+	draw_string(font, Vector2(0, 263), "Волна %d  •  Счёт %d  •  ×%d  •  Ранг %s  •  Убито %d  •  ОК %d  •  Парри %d%s" % [wave_num, score, int(run_stats["max_combo"]), go_rk_id, int(run_stats["kills"]), int(run_stats["overkills"]), int(run_stats["parries"]), go_new_lbl], HORIZONTAL_ALIGNMENT_CENTER, W, 7, Color(1.0, 0.90, 0.36, ui_a) if last_rec_is_new else Color(1.0, 0.88, 0.56, ui_a))
+	draw_string(font, Vector2(0, 276), "РЕКОРД: В.%d • %d • ×%d • %s  |  %s: %s" % [int(last_rec_snap.get("best_wave", best_wave)), int(last_rec_snap.get("best_score", score)), int(last_rec_snap.get("best_combo", 0)), go_br_id, gk_species.to_upper(), gkd["name"]], HORIZONTAL_ALIGNMENT_CENTER, W, 7, Color(0.75, 0.92, 1.0, 0.92 * ui_a))
+	draw_string(font, Vector2(0, 291), "\"%s\"" % gkd["line"], HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.95, 0.95, 1.0, 0.90 * ui_a))
 	draw_string(font, Vector2(0, 310), "R — заново  •  G — глорикиллы  •  B — Бескон.  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, W, 8, Color(0.84, 0.88, 0.98, 0.88 * ui_a))
 
 
