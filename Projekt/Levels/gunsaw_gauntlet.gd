@@ -158,7 +158,8 @@ var cam_zoom_kick := 0.0
 var fin_slow_t := 0.0
 var fin_slow_used := false
 var trauma_a := 0.0
-var hb_cd := 0.0
+var hb_player: AudioStreamPlayer = null
+var blackout_tex: ImageTexture = null
 
 # Sandbox mode
 var sb_sel := 0
@@ -380,6 +381,7 @@ func _ready() -> void:
 	_load_textures()
 	_init_embers()
 	ext_store = GunsawRiftExt.load_store()
+	_init_heartbeat_and_blackout()
 	for i in range(44):
 		rain_drops.append({"x": rng.randf_range(0.0, ARENA_W), "y": rng.randf_range(0.0, FLOOR_Y), "spd": rng.randf_range(240.0, 390.0), "len": rng.randf_range(7.0, 14.0)})
 	AudioManager.play_bgm("gunsaw_boss")
@@ -425,7 +427,34 @@ func _init_music_analyzer() -> void:
 
 
 func _exit_tree() -> void:
+	if hb_player != null:
+		hb_player.stop()
 	AudioManager.reset_bgm_fx()
+
+
+func _init_heartbeat_and_blackout() -> void:
+	hb_player = AudioStreamPlayer.new()
+	var hb_path := "res://Assets/Audio/heartbeatloop.mp3"
+	if ResourceLoader.exists(hb_path):
+		var st := load(hb_path)
+		if st is AudioStreamMP3:
+			st.loop = true
+		hb_player.stream = st
+	hb_player.volume_db = -28.0
+	add_child(hb_player)
+	# Pitch-black radial spotlight mask (128x128 RGBA): clear hero center -> solid black (alpha 1.0) outside!
+	var sz := 128
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half := float(sz) * 0.5
+	for iy in range(sz):
+		for ix in range(sz):
+			var d := Vector2(float(ix) + 0.5 - half, float(iy) + 0.5 - half).length() / half
+			var a := 0.0
+			if d >= 0.30:
+				var u := clampf((d - 0.30) / 0.66, 0.0, 1.0)
+				a = u * u * (3.0 - 2.0 * u)
+			img.set_pixel(ix, iy, Color(0.0, 0.0, 0.0, a))
+	blackout_tex = ImageTexture.create_from_image(img)
 
 
 func _load_textures() -> void:
@@ -1601,7 +1630,8 @@ func _start_fight() -> void:
 	fin_slow_t = 0.0
 	fin_slow_used = false
 	trauma_a = 0.0
-	hb_cd = 0.0
+	if hb_player != null:
+		hb_player.stop()
 	wave_num = 1
 	wave_delay_t = 0.0
 	pending_wave = 0
@@ -2207,7 +2237,7 @@ func _process(delta: float) -> void:
 	web_traps = alive_wt
 	_update_barrels(dt)
 
-	# Low-HP trauma vignette + BGM low-pass + heartbeat thump!
+	# Low-HP trauma vignette + BGM low-pass + looping heartbeatloop.mp3!
 	var hp_rat: float = float(hp) / maxf(1.0, float(_max_hp()))
 	var want_tr: float = 0.0
 	if phase == "fight" and hp > 0 and hp_rat <= 0.34:
@@ -2215,11 +2245,13 @@ func _process(delta: float) -> void:
 	trauma_a = lerpf(trauma_a, want_tr, minf(1.0, delta * 5.0))
 	if bgm_lpf != null and not last_stand_active and phase == "fight":
 		bgm_lpf.cutoff_hz = lerpf(20500.0, 880.0, trauma_a)
-	if trauma_a > 0.22 and phase == "fight":
-		hb_cd -= delta
-		if hb_cd <= 0.0:
-			hb_cd = lerpf(0.92, 0.50, trauma_a)
-			AudioManager.play_sfx("hurt", 0.42)
+	if hb_player != null and hb_player.stream != null:
+		if trauma_a > 0.08 and phase == "fight":
+			hb_player.volume_db = lerpf(-26.0, 1.0, clampf(trauma_a, 0.0, 1.0))
+			if not hb_player.playing:
+				hb_player.play()
+		elif hb_player.playing:
+			hb_player.stop()
 
 	# Thematic arena ambient animations (snow, EXE blinking eyeball flowers, Backrooms light dips)
 	if cur_arena == "xmas":
@@ -4292,18 +4324,69 @@ func _draw() -> void:
 
 	if phase == "fight" or phase == "sandbox":
 		if wave_event == "blackout":
-			var h_scr := Vector2(px, py) - cam_focus + Vector2(W * 0.5, H * 0.5)
-			var sp_scr := Vector2(spot_x, FLOOR_Y - 36.0) - cam_focus + Vector2(W * 0.5, H * 0.5)
-			# Dark perimeter strips leaving lit hero & sweeping spotlight readable!
-			draw_rect(Rect2(0, 0, W, H), Color(0.01, 0.01, 0.04, 0.72))
-			draw_circle(h_scr, 78.0, Color(1.0, 0.94, 0.80, 0.16))
-			draw_circle(sp_scr, 62.0, Color(1.0, 0.92, 0.66, 0.18))
+			# Pitch-black darkness: ONLY the hero emits light; zero sweeping beams!
+			var h_scr := (Vector2(px, py) - cam_focus) * cam_zoom + Vector2(W * 0.5, H * 0.5)
+			var l_rad: float = 104.0 * cam_zoom
+			var l_rect := Rect2(h_scr.x - l_rad, h_scr.y - l_rad, l_rad * 2.0, l_rad * 2.0)
+			if blackout_tex != null:
+				draw_texture_rect(blackout_tex, l_rect, false)
+			else:
+				draw_rect(Rect2(0, 0, W, H), Color(0.0, 0.0, 0.0, 1.0))
+			var bx0: float = maxf(0.0, l_rect.position.x)
+			var bx1: float = minf(W, l_rect.position.x + l_rect.size.x)
+			var by0: float = maxf(0.0, l_rect.position.y)
+			var by1: float = minf(H, l_rect.position.y + l_rect.size.y)
+			if by0 > 0.0:
+				draw_rect(Rect2(0, 0, W, by0), Color(0.0, 0.0, 0.0, 1.0))
+			if by1 < H:
+				draw_rect(Rect2(0, by1, W, H - by1), Color(0.0, 0.0, 0.0, 1.0))
+			if bx0 > 0.0:
+				draw_rect(Rect2(0, by0, bx0, by1 - by0), Color(0.0, 0.0, 0.0, 1.0))
+			if bx1 < W:
+				draw_rect(Rect2(bx1, by0, W - bx1, by1 - by0), Color(0.0, 0.0, 0.0, 1.0))
+			# Subtle warm light halo strictly around the hero
+			draw_circle(h_scr, 34.0 * cam_zoom, Color(1.0, 0.94, 0.80, 0.08))
+			# Draw EXACT lore-colored enemy eyes anchored to every living enemy's true sprite eye position!
 			for be in enemies:
-				if not be["dead"]:
-					var es := Vector2(float(be["x"]), float(be["y"]) - 5.0) - cam_focus + Vector2(W * 0.5, H * 0.5)
-					var ec: Color = Color(0.74, 1.0, 0.0, 0.95) if String(be["id"]) == "shelly" else Color(1.0, 0.86, 0.25, 0.92)
-					draw_rect(Rect2(es.x - 4.0, es.y, 2.5, 2.0), ec)
-					draw_rect(Rect2(es.x + 1.5, es.y, 2.5, 2.0), ec)
+				if bool(be.get("dead", false)):
+					continue
+				var eid := String(be["id"])
+				var e_info: Dictionary = GunsawRiftExt.ENEMY_EYES.get(eid, {"dx": 2.0, "dy": -3.2, "col": Color(1.0, 0.86, 0.25), "mode": "one"})
+				var e_dir: float = -1.0 if float(be.get("dir", 1.0)) < 0.0 else 1.0
+				var e_sc: float = 1.28 if bool(be.get("elite", false)) else 1.0
+				var e_yoff: float = -4.0 if bool(be.get("elite", false)) else 0.0
+				var e_dx: float = float(e_info["dx"]) * e_dir * e_sc
+				var e_dy: float = float(e_info["dy"]) * e_sc + e_yoff
+				var e_base := (Vector2(float(be["x"]), float(be["y"])) - cam_focus) * cam_zoom + Vector2(W * 0.5, H * 0.5)
+				var e_pos := e_base + Vector2(e_dx, e_dy) * cam_zoom
+				var e_col: Color = e_info["col"]
+				var e_mode := String(e_info["mode"])
+				var e_flick: float = 0.88 + 0.12 * sin(t * 9.0 + float(be["x"]) * 0.11)
+				var e_glow := Color(e_col.r, e_col.g, e_col.b, 0.28 * e_flick)
+				var e_core := Color(e_col.r, e_col.g, e_col.b, 0.98)
+				if e_mode == "four":
+					var cx4: float = (float(e_info["dx"]) - 0.6) * e_dir * e_sc
+					var c4 := e_base + Vector2(cx4, e_dy) * cam_zoom
+					for eo in [Vector2(-1.0, -1.2), Vector2(1.0, -1.2), Vector2(-1.0, 0.8), Vector2(1.0, 0.8)]:
+						var p4 := c4 + Vector2(eo.x * e_dir, eo.y) * e_sc * cam_zoom
+						draw_circle(p4, 2.3 * e_sc * cam_zoom, e_glow)
+						draw_rect(Rect2(p4.x - 0.7 * e_sc * cam_zoom, p4.y - 0.7 * e_sc * cam_zoom, 1.4 * e_sc * cam_zoom, 1.4 * e_sc * cam_zoom), e_core)
+				elif e_mode == "six":
+					draw_circle(e_pos, 3.8 * e_sc * cam_zoom, e_glow)
+					draw_circle(e_pos, 1.45 * e_sc * cam_zoom, e_core)
+					draw_rect(Rect2(e_pos.x + 0.2 * e_dir * cam_zoom, e_pos.y - 0.9 * cam_zoom, 0.9 * cam_zoom, 0.9 * cam_zoom), Color(1.0, 1.0, 1.0, 0.92))
+					var c6 := e_base + Vector2((float(e_info["dx"]) - 0.6) * e_dir * e_sc, e_dy) * cam_zoom
+					for eo in [Vector2(-2.4, -2.0), Vector2(-2.0, 1.0), Vector2(1.0, -2.8), Vector2(2.8, -1.8)]:
+						var p6 := c6 + Vector2(eo.x * e_dir, eo.y) * e_sc * cam_zoom
+						draw_circle(p6, 1.9 * e_sc * cam_zoom, e_glow)
+						draw_rect(Rect2(p6.x - 0.6 * e_sc * cam_zoom, p6.y - 0.6 * e_sc * cam_zoom, 1.2 * e_sc * cam_zoom, 1.2 * e_sc * cam_zoom), e_core)
+				elif e_mode == "slit":
+					draw_circle(e_pos, 3.6 * e_sc * cam_zoom, e_glow)
+					draw_rect(Rect2(e_pos.x - 0.7 * e_sc * cam_zoom, e_pos.y - 1.7 * e_sc * cam_zoom, 1.4 * e_sc * cam_zoom, 3.4 * e_sc * cam_zoom), e_core)
+				else:
+					draw_circle(e_pos, 4.0 * e_sc * cam_zoom, e_glow)
+					draw_circle(e_pos, 1.45 * e_sc * cam_zoom, e_core)
+					draw_rect(Rect2(e_pos.x - 0.4 * cam_zoom, e_pos.y - 0.9 * cam_zoom, 0.9 * cam_zoom, 0.9 * cam_zoom), Color(1.0, 1.0, 1.0, 0.85))
 		elif wave_event == "blood_rain":
 			draw_rect(Rect2(0, 0, W, H), Color(0.28, 0.02, 0.05, 0.16))
 		if frost_t > 0.0:
@@ -4749,13 +4832,12 @@ func _draw_low_hp_fx(font: Font) -> void:
 
 
 func _draw_world_extras(font: Font) -> void:
-	# Sweeping spotlight beam
-	var sp_a: float = 0.22 if wave_event == "blackout" else 0.07
-	if cur_arena in ["rift", "backrooms"] or wave_event == "blackout":
+	# Sweeping spotlight beam (suppressed during blackout so ONLY the hero emits light!)
+	if wave_event != "blackout" and cur_arena in ["rift", "backrooms"]:
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(spot_x - 18.0, 0.0), Vector2(spot_x + 18.0, 0.0),
 			Vector2(spot_x + 68.0, FLOOR_Y), Vector2(spot_x - 68.0, FLOOR_Y)
-		]), Color(1.0, 0.94, 0.68, sp_a))
+		]), Color(1.0, 0.94, 0.68, 0.07))
 	# Slippery ice patches left by Roza frost shots
 	for ip in ice_patches:
 		var ia: float = clampf(float(ip["life"]) / 2.0, 0.0, 1.0)

@@ -87,36 +87,57 @@
     try { localStorage.setItem(STATS_KEY, JSON.stringify(store)); } catch (_e) {}
   }
 
-  let hbCtx = null;
-  function playHeartbeat(intensity) {
+  const ENEMY_EYES = {
+    experiment: { dx: 2.0, dy: -3.2, col: "#ff9422", mode: "one" },
+    albino:     { dx: 2.0, dy: -3.2, col: "#ffae44", mode: "one" },
+    orange:     { dx: 2.0, dy: -4.7, col: "#fc9ec2", mode: "one" },
+    milky:      { dx: 2.0, dy:  0.6, col: "#56deff", mode: "one" },
+    leapy:      { dx: 2.0, dy: -4.0, col: "#ffa820", mode: "one" },
+    chompy:     { dx: 2.0, dy: -3.1, col: "#f22a38", mode: "one" },
+    roza:       { dx: 2.0, dy: -3.0, col: "#3ec4ff", mode: "one" },
+    voyager:    { dx: 2.0, dy: -2.8, col: "#ffe83a", mode: "one" },
+    baron:      { dx: 2.0, dy: -5.8, col: "#4cec62", mode: "one" },
+    chik:       { dx: 2.0, dy: -2.3, col: "#e8a26c", mode: "one" },
+    crystal:    { dx: 2.0, dy: -3.7, col: "#52f2c6", mode: "one" },
+    velvet:     { dx: 2.0, dy: -4.0, col: "#f21c3e", mode: "six" },
+    icke:       { dx: 2.0, dy: -1.5, col: "#ffc23e", mode: "one" },
+    shelly:     { dx: 2.0, dy: -4.7, col: "#76ff58", mode: "four" },
+    dune:       { dx: 2.0, dy: -4.0, col: "#ffffff", mode: "slit" },
+  };
+
+  let hbAudio = null;
+  function ensureHbAudio() {
+    if (hbAudio) return hbAudio;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!hbCtx) hbCtx = new AC();
-      if (hbCtx.state === "suspended") hbCtx.resume().catch(() => {});
-      const now = hbCtx.currentTime;
-      const vol = Math.min(0.28, 0.08 + intensity * 0.18);
-      [[0, 62, 0.11, vol], [0.16, 48, 0.14, vol * 0.72]].forEach(([dt, hz, dur, v]) => {
-        const osc = hbCtx.createOscillator();
-        const g = hbCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(hz, now + dt);
-        osc.frequency.exponentialRampToValueAtTime(28, now + dt + dur);
-        g.gain.setValueAtTime(0.0001, now + dt);
-        g.gain.linearRampToValueAtTime(v, now + dt + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + dt + dur);
-        osc.connect(g).connect(hbCtx.destination);
-        osc.start(now + dt);
-        osc.stop(now + dt + dur + 0.02);
-      });
+      hbAudio = new Audio("./projekt/Assets/Audio/heartbeatloop.mp3");
+      hbAudio.loop = true;
+      hbAudio.preload = "auto";
+      hbAudio.volume = 0;
+    } catch (_e) { hbAudio = null; }
+    return hbAudio;
+  }
+  function setHeartbeat(intensity, isMuted) {
+    try {
+      const want = !isMuted && intensity > 0.08;
+      if (!want) {
+        if (hbAudio && !hbAudio.paused) { hbAudio.pause(); hbAudio.currentTime = 0; }
+        return;
+      }
+      const a = ensureHbAudio();
+      if (!a) return;
+      a.volume = Math.max(0.0, Math.min(0.92, 0.14 + intensity * 0.78));
+      if (a.paused) a.play().catch(() => {});
     } catch (_e) {}
+  }
+  function playHeartbeat(intensity) {
+    setHeartbeat(intensity, false);
   }
 
   window.GG_EXT = {
     MOD_ORDER, MOD_INFO, MOD_DEFS, STYLE_RANKS,
     COWARD_SPECIES, RAGE_SPECIES, PROTECT_TANKS, PROTECT_VIP,
     COWARD_IDS: COWARD_SPECIES, RAGE_IDS: RAGE_SPECIES, PROTECT_IDS: PROTECT_VIP,
-    ELITE_TITLES, BESTIARY,
-    styleRankIdx, modsKey, recordKey, loadStore, saveStore, playHeartbeat,
+    ELITE_TITLES, BESTIARY, ENEMY_EYES,
+    styleRankIdx, modsKey, recordKey, loadStore, saveStore, setHeartbeat, playHeartbeat,
   };
 })();

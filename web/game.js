@@ -7553,6 +7553,7 @@
   }
   function resetGGMusicFx() {
     ggLastDrive = 0;
+    if (window.GG_EXT && window.GG_EXT.setHeartbeat) window.GG_EXT.setHeartbeat(0, true);
     if (ggDistNode) { try { ggDistNode.curve = null; } catch (_) {} }
     if (ggLpfNode && audioCtx) { try { ggLpfNode.frequency.setTargetAtTime(20500, audioCtx.currentTime, 0.04); } catch (_) { ggLpfNode.frequency.value = 20500; } }
     if (bgmEl) { try { bgmEl.playbackRate = 1.0; } catch (_) {} }
@@ -9305,16 +9306,12 @@
       }
       gg.barrels = aliveB;
     }
-    // Low-HP trauma vignette + heartbeat audio!
+    // Low-HP trauma vignette + looping heartbeatloop.mp3!
     const hpRat = gg.hp / Math.max(1, ggMaxHp());
     const wantTr = (gg.phase === "fight" && gg.hp > 0 && hpRat <= 0.34) ? Math.max(0.18, Math.min(1.0, (0.36 - hpRat) / 0.30)) : 0;
     gg.traumaA = (gg.traumaA || 0) + (wantTr - (gg.traumaA || 0)) * Math.min(1, rawDt * 5.0);
-    if (gg.traumaA > 0.22 && gg.phase === "fight") {
-      gg.hbCd = (gg.hbCd || 0) - rawDt;
-      if (gg.hbCd <= 0) {
-        gg.hbCd = 0.92 - (0.92 - 0.50) * gg.traumaA;
-        if (window.GG_EXT && window.GG_EXT.playHeartbeat) window.GG_EXT.playHeartbeat(gg.traumaA);
-      }
+    if (window.GG_EXT && window.GG_EXT.setHeartbeat) {
+      window.GG_EXT.setHeartbeat(gg.phase === "fight" ? gg.traumaA : 0, muted);
     }
 
     if (gg.curArena === "xmas" && gg.snowFlakes) {
@@ -10331,12 +10328,14 @@
   }
 
   function drawGGWorldExtras() {
-    // Flickering spotlight cone
-    const spX = gg.spotX !== undefined ? gg.spotX : 280;
-    const flick = 0.82 + 0.18 * Math.sin(gg.t * 17) * Math.sin(gg.t * 4.3);
     ctx.save();
-    ctx.fillStyle = gg.waveEvent === "blackout" ? `rgba(191,173,255,${0.22 * flick})` : `rgba(255,235,173,${0.085 * flick})`;
-    ctx.beginPath(); ctx.moveTo(spX - 18, 0); ctx.lineTo(spX + 18, 0); ctx.lineTo(spX + 76, GG_FLOOR_Y); ctx.lineTo(spX - 76, GG_FLOOR_Y); ctx.closePath(); ctx.fill();
+    // Flickering spotlight cone (hidden during blackout so ONLY the hero emits light!)
+    if (gg.waveEvent !== "blackout") {
+      const spX = gg.spotX !== undefined ? gg.spotX : 280;
+      const flick = 0.82 + 0.18 * Math.sin(gg.t * 17) * Math.sin(gg.t * 4.3);
+      ctx.fillStyle = `rgba(255,235,173,${0.085 * flick})`;
+      ctx.beginPath(); ctx.moveTo(spX - 18, 0); ctx.lineTo(spX + 18, 0); ctx.lineTo(spX + 76, GG_FLOOR_Y); ctx.lineTo(spX - 76, GG_FLOOR_Y); ctx.closePath(); ctx.fill();
+    }
     // Roza ice patches
     for (const ip of gg.icePatches || []) {
       const a = Math.min(1, ip.life);
@@ -11339,19 +11338,79 @@
     if (gg.phase === "fight" || gg.phase === "sandbox") {
       ctx.filter = "none";
       if (gg.waveEvent === "blackout") {
-        ctx.fillStyle = "rgba(5,3,13,0.72)"; ctx.fillRect(0, 0, CAM_W, CAM_H);
-        const hxS = CAM_W / 2 + (gg.px - (gg.camFocusX || CAM_W / 2)) * (gg.camZoom || 1.0);
-        const hyS = CAM_H / 2 + (gg.py - (gg.camFocusY || CAM_H / 2)) * (gg.camZoom || 1.0);
-        const grB = ctx.createRadialGradient(hxS, hyS, 14, hxS, hyS, 108);
-        grB.addColorStop(0, "rgba(255,245,214,0.22)"); grB.addColorStop(1, "rgba(255,245,214,0)");
-        ctx.fillStyle = grB; ctx.fillRect(0, 0, CAM_W, CAM_H);
+        // Pitch-black darkness via offscreen mask: ONLY the hero emits light; zero sweeping beams!
+        if (!gg.darkCanvas) {
+          gg.darkCanvas = document.createElement("canvas");
+          gg.darkCanvas.width = CAM_W;
+          gg.darkCanvas.height = CAM_H;
+          gg.darkCtx = gg.darkCanvas.getContext("2d");
+        }
+        const z = gg.camZoom || 1.0;
+        const cfx = gg.camFocusX || CAM_W / 2, cfy = gg.camFocusY || CAM_H / 2;
+        const hxS = CAM_W / 2 + (gg.px - cfx) * z;
+        const hyS = CAM_H / 2 + (gg.py - cfy) * z;
+        const dctx = gg.darkCtx;
+        dctx.globalCompositeOperation = "source-over";
+        dctx.fillStyle = "#000000";
+        dctx.fillRect(0, 0, CAM_W, CAM_H);
+        dctx.globalCompositeOperation = "destination-out";
+        const grB = dctx.createRadialGradient(hxS, hyS, 28 * z, hxS, hyS, 104 * z);
+        grB.addColorStop(0, "rgba(0,0,0,1)");
+        grB.addColorStop(0.45, "rgba(0,0,0,0.88)");
+        grB.addColorStop(1, "rgba(0,0,0,0)");
+        dctx.fillStyle = grB;
+        dctx.beginPath(); dctx.arc(hxS, hyS, 106 * z, 0, Math.PI * 2); dctx.fill();
+        dctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(gg.darkCanvas, 0, 0);
+        // Subtle warm light halo strictly around the hero
+        ctx.fillStyle = "rgba(255,240,204,0.08)";
+        ctx.beginPath(); ctx.arc(hxS, hyS, 34 * z, 0, Math.PI * 2); ctx.fill();
+        // EXACT lore-colored enemy eyes anchored to each living enemy's true sprite eye position!
+        const eyeMap = (window.GG_EXT && window.GG_EXT.ENEMY_EYES) || {};
         for (const e of gg.enemies) {
           if (e.dead) continue;
-          const exS = CAM_W / 2 + (e.x - (gg.camFocusX || CAM_W / 2)) * (gg.camZoom || 1.0);
-          const eyS = CAM_H / 2 + (e.y - 6 - (gg.camFocusY || CAM_H / 2)) * (gg.camZoom || 1.0);
-          ctx.fillStyle = "#ff425c";
-          ctx.fillRect(Math.round(exS - 3), Math.round(eyS), 2, 2);
-          ctx.fillRect(Math.round(exS + 2), Math.round(eyS), 2, 2);
+          const info = eyeMap[e.id] || { dx: 2.0, dy: -3.2, col: "#ffd940", mode: "one" };
+          const eDir = e.dir < 0 ? -1 : 1;
+          const eSc = e.elite ? 1.28 : 1.0;
+          const eYOff = e.elite ? -4 : 0;
+          const baseX = CAM_W / 2 + (e.x - cfx) * z;
+          const baseY = CAM_H / 2 + (e.y - cfy) * z;
+          const exS = baseX + info.dx * eDir * eSc * z;
+          const eyS = baseY + (info.dy * eSc + eYOff) * z;
+          const flick = 0.88 + 0.12 * Math.sin(gg.t * 9 + e.x * 0.11);
+          const drawEyeDot = (x0, y0, rCore, rGlow) => {
+            ctx.save();
+            ctx.globalAlpha = 0.28 * flick; ctx.fillStyle = info.col;
+            ctx.beginPath(); ctx.arc(x0, y0, rGlow, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.98;
+            ctx.beginPath(); ctx.arc(x0, y0, rCore, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          };
+          if (info.mode === "four") {
+            const c4x = baseX + (info.dx - 0.6) * eDir * eSc * z;
+            for (const [ox, oy] of [[-1, -1.2], [1, -1.2], [-1, 0.8], [1, 0.8]]) {
+              drawEyeDot(c4x + ox * eDir * eSc * z, eyS + oy * eSc * z, 0.95 * eSc * z, 2.3 * eSc * z);
+            }
+          } else if (info.mode === "six") {
+            drawEyeDot(exS, eyS, 1.45 * eSc * z, 3.8 * eSc * z);
+            ctx.fillStyle = "rgba(255,255,255,0.92)";
+            ctx.fillRect(exS + 0.2 * eDir * z, eyS - 0.9 * z, 0.9 * z, 0.9 * z);
+            const c6x = baseX + (info.dx - 0.6) * eDir * eSc * z;
+            for (const [ox, oy] of [[-2.4, -2.0], [-2.0, 1.0], [1.0, -2.8], [2.8, -1.8]]) {
+              drawEyeDot(c6x + ox * eDir * eSc * z, eyS + oy * eSc * z, 0.72 * eSc * z, 1.9 * eSc * z);
+            }
+          } else if (info.mode === "slit") {
+            ctx.save();
+            ctx.globalAlpha = 0.28 * flick; ctx.fillStyle = info.col;
+            ctx.beginPath(); ctx.arc(exS, eyS, 3.6 * eSc * z, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 0.98;
+            ctx.fillRect(exS - 0.7 * eSc * z, eyS - 1.7 * eSc * z, 1.4 * eSc * z, 3.4 * eSc * z);
+            ctx.restore();
+          } else {
+            drawEyeDot(exS, eyS, 1.45 * eSc * z, 4.0 * eSc * z);
+            ctx.fillStyle = "rgba(255,255,255,0.85)";
+            ctx.fillRect(exS - 0.4 * z, eyS - 0.9 * z, 0.9 * z, 0.9 * z);
+          }
         }
       } else if (gg.waveEvent === "blood_rain") {
         ctx.fillStyle = "rgba(115,5,18,0.16)"; ctx.fillRect(0, 0, CAM_W, CAM_H);

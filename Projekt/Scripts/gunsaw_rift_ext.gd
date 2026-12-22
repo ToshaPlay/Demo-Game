@@ -106,6 +106,24 @@ static func load_store() -> Dictionary:
 			}
 	return data
 
+const ENEMY_EYES := {
+	"experiment": {"dx": 2.0, "dy": -3.2, "col": Color(1.0, 0.58, 0.13), "mode": "one"},
+	"albino":     {"dx": 2.0, "dy": -3.2, "col": Color(1.0, 0.68, 0.27), "mode": "one"},
+	"orange":     {"dx": 2.0, "dy": -4.7, "col": Color(0.99, 0.62, 0.76), "mode": "one"},
+	"milky":      {"dx": 2.0, "dy":  0.6, "col": Color(0.34, 0.87, 1.0),  "mode": "one"},
+	"leapy":      {"dx": 2.0, "dy": -4.0, "col": Color(1.0, 0.66, 0.13), "mode": "one"},
+	"chompy":     {"dx": 2.0, "dy": -3.1, "col": Color(0.95, 0.16, 0.22), "mode": "one"},
+	"roza":       {"dx": 2.0, "dy": -3.0, "col": Color(0.24, 0.77, 1.0),  "mode": "one"},
+	"voyager":    {"dx": 2.0, "dy": -2.8, "col": Color(1.0, 0.91, 0.23), "mode": "one"},
+	"baron":      {"dx": 2.0, "dy": -5.8, "col": Color(0.30, 0.93, 0.38), "mode": "one"},
+	"chik":       {"dx": 2.0, "dy": -2.3, "col": Color(0.91, 0.64, 0.42), "mode": "one"},
+	"crystal":    {"dx": 2.0, "dy": -3.7, "col": Color(0.32, 0.95, 0.78), "mode": "one"},
+	"velvet":     {"dx": 2.0, "dy": -4.0, "col": Color(0.95, 0.11, 0.24), "mode": "six"},
+	"icke":       {"dx": 2.0, "dy": -1.5, "col": Color(1.0, 0.76, 0.24), "mode": "one"},
+	"shelly":     {"dx": 2.0, "dy": -4.7, "col": Color(0.46, 1.0, 0.35),  "mode": "four"},
+	"dune":       {"dx": 2.0, "dy": -4.0, "col": Color(1.0, 1.0, 1.0),    "mode": "slit"},
+}
+
 static func save_store(data: Dictionary) -> void:
 	var cfg := ConfigFile.new()
 	for rk in data.get("records", {}).keys():
