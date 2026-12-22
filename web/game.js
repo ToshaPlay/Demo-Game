@@ -232,7 +232,7 @@
     } catch (_) {}
   }
 
-  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending"]);
+  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending", "gg_nut_main", "gg_nut_low"]);
   const NON_LOOP_BGMS = new Set(["gg_good_ending", "gg_bad_ending"]);
   const BGM_OFFSETS = { exe_last_life: 25 };
   const BGM_VOLUMES = {
@@ -247,6 +247,8 @@
     gg_finale: 0.11,
     gg_good_ending: 0.13,
     gg_bad_ending: 0.13,
+    gg_nut_main: 0.12,
+    gg_nut_low: 0.12,
   };
   let bgmFadeTimer = null;
 
@@ -437,7 +439,11 @@
     "gg_crow_ls_aura_0", "gg_crow_ls_aura_1",
     "gg_crow_l_ls_aura_0", "gg_crow_l_ls_aura_1",
     ...["idle_0","idle_1","ketchup_0","ketchup_1","ketchup_2","bottle"].map((k) => `gg_watcher_${k}`),
+    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","kick_charge_walk_0","kick_charge_walk_1","kick_charge_walk_2","kick_charge_walk_3","kick_charge_air_0","kick_charge_air_1","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1","ram_0","ram_1","ram_2","ram_3","slash_0","slash_1"]
+      .flatMap((k) => [`gg_nut_${k}`, `gg_nut_low_${k}`]),
+    "gg_nut_gift",
     ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].flatMap((k) => [`gg_face_${k}`, `gg_crow_face_${k}`]),
+    ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ko"].map((k) => `gg_nut_face_${k}`),
     ...["experiment","albino","orange","milky","leapy","chompy","roza","voyager","baron","chik","crystal","velvet","icke","shelly","dune"].map((id) => `gk_scene_${id}`),
     "gg_bg_far", "gg_bg_mid", "gg_bg_near",
     "gg_tile_floor", "gg_tile_floor_top", "gg_tile_plat", "gg_tile_plat_top", "gg_tile_rail",
@@ -7598,9 +7604,21 @@
       gg.beatPulse = Math.max(0, gg.beatPulse - dt * 3.6);
     }
 
-    // Soundtrack switch: before Last Stand HP < 10 -> Tough It Out; after Last Stand HP <= 10 -> Make It Count!
+    // Soundtrack switch: Nutcracker <50% HP -> Undead Bells (else One more time); others Tough It Out / Make It Count!
     if (gg.phase === "fight") {
-      if (gg.hp > 0 && gg.lastStandUsed && gg.hp <= 10 && !gg.makeItCountStarted) {
+      if (gg.heroSkin === "nut") {
+        const wantLow = gg.hp > 0 && gg.hp < Math.ceil(ggMaxHp() * 0.5);
+        if (wantLow && !gg.nutMusicLow) {
+          gg.nutMusicLow = true;
+          resetGGMusicFx();
+          playBgm("gg_nut_low");
+          ggPopup(gg.px, gg.py - 30, "UNDEAD BELLS!", "#ff3d57");
+        } else if (!wantLow && gg.hp > 0 && gg.nutMusicLow) {
+          gg.nutMusicLow = false;
+          resetGGMusicFx();
+          playBgm("gg_nut_main");
+        }
+      } else if (gg.hp > 0 && gg.lastStandUsed && gg.hp <= 10 && !gg.makeItCountStarted) {
         gg.makeItCountStarted = true;
         resetGGMusicFx();
         playBgm("gg_make_it_count");
@@ -7609,9 +7627,10 @@
         gg.toughMusicStarted = true;
         playBgm("gg_tough");
       }
-      const dMus = gg.hpDisp < 10 ? Math.max(0, Math.min(1, (10 - gg.hpDisp) / 9)) : 0;
+      const mh = ggMaxHp(), halfH = mh * 0.5;
+      const dMus = gg.hpDisp < halfH ? Math.max(0, Math.min(1, (halfH - gg.hpDisp) / Math.max(1, halfH - 1))) : 0;
       if (dMus > 0) {
-        const isCrit = gg.hp <= Math.floor(GG_MAX_HP * 0.25);
+        const isCrit = gg.hp <= Math.floor(mh * 0.25);
         const hb = Math.pow(Math.max(0, Math.sin(gg.t * 5.2)), 8) + 0.55 * Math.pow(Math.max(0, Math.sin(gg.t * 5.2 - 0.58)), 10);
         const drive = Math.min(0.26, dMus * 0.22 + (isCrit ? hb * 0.04 : 0));
         if (ggDistNode && Math.abs(drive - ggLastDrive) > 0.02) {
@@ -7697,10 +7716,28 @@
   function isGGCrowUnlocked() {
     return Boolean((save && save.secretExe && save.secretExeHard) || returnToDev);
   }
-  function ggActiveDlg() { return gg && gg.heroSkin === "crow" ? GG_DIALOGUE_CROW : GG_DIALOGUE; }
-  function ggActiveWinDlg() { return gg && gg.heroSkin === "crow" ? GG_WIN_DIALOGUE_CROW : GG_WIN_DIALOGUE; }
-  function ggMaxJumps() { return gg && gg.heroSkin === "crow" ? 3 : 2; }
+  const GG_DIALOGUE_NUT = [
+    { who: "baron", name: "BARON", col: "#f24d42", txt: "Погодите... Что это за красная игрушка? Почему у него на спине крутится заводной ключ?!" },
+    { who: "velvet", name: "VELVET", col: "#ff3d42", txt: "Ой, какой жуткий солдатик~ А эта гигантская сабля... она точно из дерева, милашка?" },
+    { who: "roza", name: "ROZA", col: "#b3f7ff", txt: "К-когда он улыбается, мне кажется, он сейчас всех нас пополам перегрызёт!" },
+    { who: "icke", name: "ICKE", col: "#d68a8c", txt: "И что за «CK» у тебя на поясе?! Чё ты стоишь и хихикаешь?!" },
+    { who: "hero", name: "ЩЕЛКУНЧИК", col: "#ff384d", txt: "ХИ-ХИ-ХИ! ОТ САНТЫ! Подарочек уже идёт... ШАГОМ МАРШ!" },
+    { who: "baron", name: "BARON", col: "#ffc747", txt: "Держите дистанцию, совианцы! Эта кукла не остановится, пока не дойдёт до стены!" },
+  ];
+  const GG_WIN_DIALOGUE_NUT = [
+    { who: "baron", name: "BARON", col: "#ffb840", txt: "Мой щит... даже колокол пробил. Стой, заводная душа — бой закончен." },
+    { who: "roza", name: "ROZA", col: "#ff73bf", txt: "Ой, а жёлтый подарочек правда лечил... странный ты, Щелкунчик..." },
+    { who: "experiment", name: "ЭКСПЕРИМЕНТ", col: "#f2e659", txt: "Пять урона за взмах и ноль тормозов... Ты вообще не человек, да, приятель?" },
+    { who: "hero", name: "ЩЕЛКУНЧИК", col: "#ff384d", txt: "САМАЯ КРУТАЯ ИГРУШКА К РОЖДЕСТВУ!! ЕЩЁ РАЗОК — НА ТАРАН!" },
+    { who: "baron", name: "BARON", col: "#ffb840", txt: "Уходи с миром под звон колоколов... и не заводи свой ключ слишком громко." },
+    { who: "hero", name: "ЩЕЛКУНЧИК", col: "#ff384d", txt: "Хи-хи-хи... С Новым Годом, совианцы!" },
+  ];
+  function ggMaxHp() { return gg && gg.heroSkin === "nut" ? 45 : GG_MAX_HP; }
+  function ggActiveDlg() { return gg && gg.heroSkin === "nut" ? GG_DIALOGUE_NUT : (gg && gg.heroSkin === "crow" ? GG_DIALOGUE_CROW : GG_DIALOGUE); }
+  function ggActiveWinDlg() { return gg && gg.heroSkin === "nut" ? GG_WIN_DIALOGUE_NUT : (gg && gg.heroSkin === "crow" ? GG_WIN_DIALOGUE_CROW : GG_WIN_DIALOGUE); }
+  function ggMaxJumps() { return gg && gg.heroSkin === "nut" ? 1 : (gg && gg.heroSkin === "crow" ? 3 : 2); }
   function ggHeroImg(hk) {
+    if (gg && gg.heroSkin === "nut" && imgs[`gg_nut_${hk}`]) return imgs[`gg_nut_${hk}`];
     if (gg && gg.heroSkin === "crow" && imgs[`gg_crow_${hk}`]) return imgs[`gg_crow_${hk}`];
     return imgs[`gg_hero_${hk}`] || skinImg(imgs[`hero_${hk}`]);
   }
@@ -7719,25 +7756,24 @@
     }
   }
   function ggFaceImg(fk) {
+    if (gg && gg.heroSkin === "nut" && imgs[`gg_nut_face_${fk}`]) return imgs[`gg_nut_face_${fk}`];
     if (gg && gg.heroSkin === "crow" && imgs[`gg_crow_face_${fk}`]) return imgs[`gg_crow_face_${fk}`];
     return imgs[`gg_face_${fk}`];
   }
   function toggleGGHeroSkin() {
     if (!gg) return;
-    if (!isGGCrowUnlocked()) {
-      playSfx("hurt", 0.72);
-      ggPopup(gg.camX || CAM_W / 2, 44, "ВОРОН ЗАКРЫТ: пройди все EXE-битвы!", "#ff576b");
-      return;
-    }
-    gg.heroSkin = gg.heroSkin === "crow" ? "rift" : "crow";
+    const order = isGGCrowUnlocked() ? ["rift", "crow", "nut"] : ["rift", "nut"];
+    gg.heroSkin = order[(order.indexOf(gg.heroSkin || "rift") + 1) % order.length];
     if (gg.phase === "cutscene") { gg.dlgIdx = 0; gg.dlgChars = 0; }
     else if (gg.phase === "win_cutscene") { gg.winDlgIdx = 0; gg.winDlgChars = 0; }
-    gg.jumpsLeft = Math.min(ggMaxJumps(), Math.max(gg.jumpsLeft, ggMaxJumps()));
-    const col = gg.heroSkin === "crow" ? "#ff475c" : "#73f5ff";
-    playSfx(gg.heroSkin === "crow" ? "powerup" : "click", gg.heroSkin === "crow" ? 0.92 : 1.05);
+    gg.hp = ggMaxHp(); gg.hpDisp = gg.hp;
+    gg.jumpsLeft = ggMaxJumps();
+    const col = (gg.heroSkin === "crow" || gg.heroSkin === "nut") ? "#ff334d" : "#73f5ff";
+    playSfx(gg.heroSkin !== "rift" ? "powerup" : "click", gg.heroSkin === "nut" ? 0.85 : gg.heroSkin === "crow" ? 0.95 : 1.05);
     ggSpawnRing(gg.px, gg.py, col, 48, 260, 3);
     ggSpawnParticles(gg.px, gg.py, 16, col, 40, 150, 90, 0.36, 2.2);
-    ggPopup(gg.camX || CAM_W / 2, 42, gg.heroSkin === "crow" ? "ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" : "ГЕРОЙ: РИФТ (классика)", col);
+    const lbl = gg.heroSkin === "nut" ? "ГЕРОЙ: ЩЕЛКУНЧИК (45 HP • ТАРАН)" : gg.heroSkin === "crow" ? "ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" : "ГЕРОЙ: РИФТ (классика)";
+    ggPopup(gg.camX || CAM_W / 2, 42, lbl, col);
   }
   function ggSpawnParticles(x, y, count, col, spdMin = 40, spdMax = 160, grav = 320, lifeMax = 0.52, sz = 2.4) {
     if (!gg || gg.particles.length > 260) return;
@@ -7878,7 +7914,8 @@
     gg.phase = "fight";
     gg.px = 110; gg.py = GG_FLOOR_Y - 16; gg.vx = 0; gg.vy = 0; gg.facing = 1;
     gg.onGround = true; gg.prevOnGround = true; gg.jumpsLeft = ggMaxJumps();
-    gg.hp = GG_MAX_HP; gg.hpDisp = GG_MAX_HP; gg.energy = 50;
+    gg.hp = ggMaxHp(); gg.hpDisp = gg.hp; gg.energy = 50;
+    gg.nutRamT = 0; gg.nutRamDir = 1; gg.nutSlashT = 0; gg.nutSlashCd = 0; gg.nutTauntCd = 0; gg.nutMusicLow = false; gg.nutGifts = [];
     gg.invuln = 0; gg.dashT = 0; gg.dashCd = 0; gg.kickT = 0;
     gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = ""; gg.kickDmg = 2;
     gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
@@ -7900,7 +7937,7 @@
     gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = []; gg.delayedSays = [];
     gg.gibs = []; gg.yellowStains = [];
     resetGGMusicFx();
-    playBgm("gunsaw_boss");
+    playBgm(gg.heroSkin === "nut" ? "gg_nut_main" : "gunsaw_boss");
     gg.flashA = 0.85; gg.flashCol = "#ff4059";
     ggSpawnBolt();
     queueGGWave(1, 1.4);
@@ -7937,7 +7974,7 @@
 
     // Heal +5 HP every 5 cleared waves (entering wave 6, 11, 16, 21...)!
     if (wnum > 1 && (wnum - 1) % 5 === 0) {
-      gg.hp = Math.min(GG_MAX_HP, gg.hp + 5);
+      gg.hp = Math.min(ggMaxHp(), gg.hp + 5);
       gg.healT = Math.max(gg.healT || 0, 0.90);
       ggSpawnRing(gg.px, gg.py, "#ffeb52", 48, 200, 3);
       ggSpawnParticles(gg.px, gg.py, 18, "#73ffb8", 40, 150, 80, 0.55, 2.5);
@@ -8087,7 +8124,7 @@
 
   function finishGGLastStand() {
     gg.lastStandStage = 1;
-    gg.hp = GG_MAX_HP;
+    gg.hp = ggMaxHp();
     gg.energy = 100;
     gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
     gg.invuln = 3.0;
@@ -8251,6 +8288,9 @@
       playSfx("stomp", Math.min(1.55, 0.95 + gg.combo * 0.07));
       if (Math.random() < 0.20) {
         gg.capsules.push({ x: e.x, y: e.y - 10, vy: -160, life: 9.5 });
+      } else if (gg.heroSkin === "nut" && Math.random() < 0.30) {
+        gg.nutGifts = gg.nutGifts || [];
+        gg.nutGifts.push({ x: e.x, y: e.y - 12, vy: -185, life: 11.0 });
       }
     } else {
       if (Math.random() < 0.55) ggEnemySay(e, "hurt");
@@ -8294,8 +8334,18 @@
   }
 
   function damageGGHero(srcId, dmg, srcX) {
-    if (gg.invuln > 0 || gg.dashT > 0 || gg.kickT > 0 || gg.phase !== "fight") return;
-    if (gg.blocking && (srcX - gg.px) * gg.facing >= -6) {
+    if (gg.invuln > 0 || gg.dashT > 0 || gg.kickT > 0 || (gg.nutRamT || 0) > 0 || gg.phase !== "fight") return;
+    if (gg.heroSkin === "nut" && Math.random() < 0.15) {
+      gg.invuln = 0.38; gg.shake = 4.2;
+      ggSpawnRing(gg.px, gg.py, "#ffdb3d", 40, 240, 3.2);
+      ggSpawnParticles(gg.px, gg.py, 12, "#ff4d5c", 45, 155, 80, 0.30, 2.2);
+      ggPopup(gg.px, gg.py - 26, "ОТРАЖЕНИЕ!", "#ffe047");
+      playSfx("parry", 1.25);
+      const re = gg.enemies.find((a) => !a.dead && (a.id === srcId || Math.abs(a.x - srcX) < 28));
+      if (re) { hurtGGEnemy(re, Math.max(dmg, 2), false); ggSpawnRing(re.x, re.y, "#ffd63d", 34, 210, 2.8); }
+      return;
+    }
+    if (gg.heroSkin !== "nut" && gg.blocking && (srcX - gg.px) * gg.facing >= -6) {
       handleGGHeroBlock(srcX, gg.px + gg.facing * 8, gg.py);
       return;
     }
@@ -8303,17 +8353,17 @@
     gg.blocking = false; gg.blockT = 0;
     gg.heroHurtT = 0.36;
     gg.hp = Math.max(0, gg.hp - dmg);
-    gg.invuln = 0.72;
+    gg.invuln = gg.heroSkin === "nut" ? 1.35 : 0.72;
     gg.shake = 5.4;
     gg.flashA = 0.13;
     gg.flashCol = "#e62436";
-    gg.vx = (gg.px >= srcX ? 1 : -1) * 165;
-    gg.vy = -175;
+    gg.vx = (gg.px >= srcX ? 1 : -1) * (gg.heroSkin === "nut" ? 120 : 165);
+    gg.vy = gg.heroSkin === "nut" ? -140 : -175;
     spawnGGHeroBlood(gg.px, gg.py, srcX);
     ggSpawnParticles(gg.px, gg.py, 8, "#ff475c", 45, 160, 180, 0.34, 2.2);
     playSfx("hurt", 1.0);
     if (gg.hp <= 0) {
-      if (!gg.lastStandUsed) triggerGGLastStand();
+      if (gg.heroSkin !== "nut" && !gg.lastStandUsed) triggerGGLastStand();
       else triggerGGGloryKill(srcId);
     } else {
       const spk = gg.enemies.find((a) => !a.dead && a.id === srcId) || (Math.random() < 0.7 ? gg.enemies.find((a) => !a.dead) : null);
@@ -8519,24 +8569,74 @@
       }
       const downHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
       const isJump = ["Space", "KeyW", "ArrowUp"].includes(code);
-      if (["ShiftLeft", "ShiftRight", "KeyZ", "KeyE"].includes(code) && gg.dashCd <= 0) {
-        const isCrowD = gg.heroSkin === "crow";
-        gg.dashT = isCrowD ? 0.23 : 0.19; gg.dashCd = isCrowD ? 0.48 : 0.52; gg.dashDir = gg.facing;
-        const dCol = isCrowD ? "#f5334d" : "#73f5ff";
-        ggSpawnRing(gg.px, gg.py, dCol, isCrowD ? 36 : 32, isCrowD ? 210 : 190, isCrowD ? 2.8 : 2.5);
-        ggSpawnParticles(gg.px, gg.py, isCrowD ? 12 : 10, dCol, 40, 150, 80, 0.30, 2.2);
-        playSfx("double_jump", isCrowD ? 0.95 : 1.35);
-      } else if ((["KeyC", "KeyX"].includes(code) || (isJump && downHeld)) && gg.kickT <= 0 && !gg.kickCharging) {
+      if (["ShiftLeft", "ShiftRight", "KeyZ", "KeyE"].includes(code)) {
+        if (gg.heroSkin === "nut") {
+          if ((gg.nutSlashCd || 0) <= 0 && (gg.nutRamT || 0) <= 0) {
+            gg.nutSlashT = 0.24; gg.nutSlashCd = 0.42;
+            const sDir = gg.facing;
+            ggSpawnRing(gg.px + sDir * 16, gg.py, "#ff3d57", 34, 220, 2.8);
+            ggSpawnParticles(gg.px + sDir * 20, gg.py, 10, "#ffe059", 40, 150, 70, 0.24, 2.0);
+            playSfx("double_jump", 0.72);
+            let sHits = 0;
+            for (const se of gg.enemies) {
+              if (!se.dead) {
+                const dxS = se.x - gg.px, dyS = Math.abs(se.y - gg.py);
+                if (dxS * sDir >= -10 && Math.abs(dxS) <= 48 && dyS <= 32) {
+                  hurtGGEnemy(se, 2, false);
+                  ggSpawnParticles(se.x, se.y, 8, "#ffeb66", 40, 140, 90, 0.25, 2.0);
+                  sHits++;
+                }
+              }
+            }
+            if (sHits > 0) {
+              gg.energy = Math.min(100, gg.energy + sHits * 6);
+              gg.shake = Math.max(gg.shake, 3.8); gg.hitStop = Math.max(gg.hitStop, 0.03);
+              playSfx("stomp", 1.18);
+            }
+          }
+        } else if (gg.dashCd <= 0) {
+          const isCrowD = gg.heroSkin === "crow";
+          gg.dashT = isCrowD ? 0.23 : 0.19; gg.dashCd = isCrowD ? 0.48 : 0.52; gg.dashDir = gg.facing;
+          const dCol = isCrowD ? "#f5334d" : "#73f5ff";
+          ggSpawnRing(gg.px, gg.py, dCol, isCrowD ? 36 : 32, isCrowD ? 210 : 190, isCrowD ? 2.8 : 2.5);
+          ggSpawnParticles(gg.px, gg.py, isCrowD ? 12 : 10, dCol, 40, 150, 80, 0.30, 2.2);
+          playSfx("double_jump", isCrowD ? 0.95 : 1.35);
+        }
+      } else if ((["KeyC", "KeyX"].includes(code) || (isJump && downHeld)) && gg.kickT <= 0 && !gg.kickCharging && (gg.nutRamT || 0) <= 0) {
         gg.blocking = false; gg.blockT = 0;
         gg.kickCharging = true; gg.kickCharge = 0; gg.kickChargeKey = code;
         playSfx("tick", 0.78);
       } else if (code === "KeyF") {
-        if (gg.dashT <= 0 && gg.kickT <= 0 && (gg.heroHurtT || 0) <= 0.22) {
+        if (gg.heroSkin === "nut") {
+          if ((gg.nutTauntCd || 0) <= 0 && (gg.nutRamT || 0) <= 0) {
+            gg.nutTauntCd = 7.0;
+            gg.hp = Math.min(ggMaxHp(), gg.hp + 3);
+            gg.energy = Math.min(100, gg.energy + 18);
+            gg.healT = Math.max(gg.healT || 0, 0.75);
+            ggSpawnRing(gg.px, gg.py, "#ffd638", 42, 200, 3.0);
+            ggSpawnParticles(gg.px, gg.py, 14, "#ff425c", 35, 130, 60, 0.35, 2.2);
+            const tlines = ["ЗАВОД! +3 HP", "ШАГОМ МАРШ! +3 HP", "ОТ САНТЫ! +3 HP"];
+            ggPopup(gg.px, gg.py - 28, tlines[Math.floor(Math.random() * tlines.length)], "#ffe047");
+            playSfx("one_up", 1.12);
+          }
+        } else if (gg.dashT <= 0 && gg.kickT <= 0 && (gg.heroHurtT || 0) <= 0.22) {
           gg.kickCharging = false; gg.kickCharge = 0;
           gg.blocking = true; gg.blockT = Math.max(gg.blockT || 0, 0.20);
           playSfx("tick", 0.90);
         }
       } else if (code === "KeyQ" && gg.energy >= 100) {
+        if (gg.heroSkin === "nut") {
+          gg.blocking = false; gg.blockT = 0; gg.energy = 0;
+          gg.nutRamT = 3.0; gg.nutRamDir = gg.facing;
+          gg.invuln = Math.max(gg.invuln, 3.05);
+          gg.shake = 13; gg.hitStop = 0.055; gg.flashA = 0.58; gg.flashCol = "#ff2942";
+          ggSpawnRing(gg.px, gg.py, "#ff334d", 120, 420, 5.0);
+          ggSpawnParticles(gg.px, gg.py, 28, "#ffe052", 65, 260, 90, 0.45, 2.8);
+          const rlines = ["НА ТАРАН!!", "ШАГОМ МАРШ!!", "ХРУСТ ВРЕМЕНИ!!"];
+          ggPopup(gg.px, gg.py - 30, rlines[Math.floor(Math.random() * rlines.length)], "#ff3d52");
+          playSfx("powerup", 0.88);
+          return;
+        }
         const isCrowO = gg.heroSkin === "crow";
         gg.blocking = false; gg.blockT = 0;
         gg.energy = 0; gg.waveR = 8; gg.waveX = gg.px; gg.waveY = gg.py;
@@ -8546,7 +8646,7 @@
           ggSpawnRing(gg.px, gg.py, "#3d9eb8", 190, 460, 4.0);
           ggSpawnParticles(gg.px, gg.py, 42, "#f22942", 95, 320, 100, 0.60, 3.2);
           ggPopup(gg.px, gg.py - 28, "СТАЯ.EXE!", "#ff3852");
-          gg.hp = Math.min(GG_MAX_HP, gg.hp + 2);
+          gg.hp = Math.min(ggMaxHp(), gg.hp + 2);
           ggPopup(gg.px, gg.py - 42, "+2 HP", "#6bffa6");
         } else {
           ggSpawnRing(gg.px, gg.py, "#ffe047", 240, 560, 6);
@@ -8562,14 +8662,15 @@
             if (isCrowO && !e.dead) e.panicT = Math.max(e.panicT || 0, 2.5);
           }
         });
-      } else if (isJump && gg.jumpsLeft > 0) {
+      } else if (isJump && gg.jumpsLeft > 0 && (gg.nutRamT || 0) <= 0) {
         const isCrowJ = gg.heroSkin === "crow";
-        gg.vy = gg.webT > 0 ? -305 : (isCrowJ ? -380 : -365);
+        const isNutJ = gg.heroSkin === "nut";
+        gg.vy = gg.webT > 0 ? -305 : (isNutJ ? -455 : (isCrowJ ? -380 : -365));
         gg.jumpsLeft -= 1; gg.onGround = false;
-        const jCol = isCrowJ ? (gg.lastStandActive ? "#f22942" : "#479eb8") : "#bfe0ff";
-        ggSpawnParticles(gg.px, gg.py + 12, isCrowJ ? 9 : 7, jCol, 30, 105, 180, 0.30, 2.1);
+        const jCol = isNutJ ? "#ff3d57" : isCrowJ ? (gg.lastStandActive ? "#f22942" : "#479eb8") : "#bfe0ff";
+        ggSpawnParticles(gg.px, gg.py + 12, isNutJ ? 10 : isCrowJ ? 9 : 7, jCol, 30, 105, 180, 0.30, 2.1);
         if (gg.jumpsLeft < ggMaxJumps() - 1) ggSpawnRing(gg.px, gg.py + 12, isCrowJ ? "#f23d52" : "#73ebff", 26, 150, 2.2);
-        playSfx(gg.jumpsLeft >= ggMaxJumps() - 1 ? "jump" : "double_jump", isCrowJ ? 0.92 : 1.0);
+        playSfx(gg.jumpsLeft >= ggMaxJumps() - 1 ? "jump" : "double_jump", isNutJ ? 0.78 : isCrowJ ? 0.92 : 1.0);
       }
     }
   }
@@ -8709,7 +8810,7 @@
         const isCrowLS = gg.heroSkin === "crow";
         gg.lastStandStage = 1;
         gg.flashA = 0.95; gg.flashCol = isCrowLS ? "#f51a38" : "#fff5b8"; gg.shake = 6;
-        gg.hp = GG_MAX_HP; gg.energy = 100; gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.projs = [];
+        gg.hp = ggMaxHp(); gg.energy = 100; gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.projs = [];
         playSfx("powerup", 1.15); playSfx("lightning", 1.35);
         resetGGMusicFx(); playBgm("gg_last_stand");
         ggSpawnRing(gg.px, gg.py, isCrowLS ? "#f51a38" : "#ffe647", 115, 320, 5);
@@ -8876,25 +8977,38 @@
         }
       }
     }
-    if (gg.hp > 0 && gg.hp <= Math.floor(GG_MAX_HP * 0.25)) {
+    if (gg.hp > 0 && gg.hp <= Math.floor(ggMaxHp() * 0.25)) {
       gg.lowHpSayCd -= dt;
       if (!gg.lowHpWarned || gg.lowHpSayCd <= 0) {
         gg.lowHpWarned = true; gg.lowHpSayCd = 6.5 + Math.random() * 3.0;
         const living = gg.enemies.filter((a) => !a.dead);
         if (living.length) ggEnemySay(living[Math.floor(Math.random() * living.length)], "hero_low", true);
       }
-    } else if (gg.hp > Math.floor(GG_MAX_HP * 0.25)) gg.lowHpWarned = false;
+    } else if (gg.hp > Math.floor(ggMaxHp() * 0.25)) gg.lowHpWarned = false;
 
     const isCrowU = gg.heroSkin === "crow";
+    const isNutU = gg.heroSkin === "nut";
+    gg.nutSlashT = Math.max(0, (gg.nutSlashT || 0) - dt);
+    gg.nutSlashCd = Math.max(0, (gg.nutSlashCd || 0) - dt);
+    gg.nutTauntCd = Math.max(0, (gg.nutTauntCd || 0) - dt);
     const moveIn = (ggKeys.has("ArrowRight") || ggKeys.has("KeyD") ? 1 : 0) - (ggKeys.has("ArrowLeft") || ggKeys.has("KeyA") ? 1 : 0);
-    const spMult = (gg.frostT > 0 ? 0.68 : gg.webT > 0 ? 0.60 : 1.0) * (isCrowU && gg.lastStandActive ? 1.20 : 1.0);
+    const spMult = (((gg.nutRamT || 0) <= 0 && gg.frostT > 0) ? 0.68 : ((gg.nutRamT || 0) <= 0 && gg.webT > 0) ? 0.60 : 1.0) * (isCrowU && gg.lastStandActive ? 1.20 : 1.0);
+    const hBaseSpd = isNutU ? 168 : 218;
     if (isCrowU && gg.lastStandActive && Math.floor(gg.t * 20) % 2 === 0) {
       ggSpawnParticles(gg.px + (Math.random() * 16 - 8), gg.py + (Math.random() * 20 - 10), 1, "#f2243d", 10, 35, -25, 0.28, 1.8);
     }
     gg.afterCd -= dt;
     const fHeld = ggKeys.has("KeyF");
-    gg.blocking = (fHeld || (gg.blockT || 0) > 0) && gg.webT <= 0 && gg.dashT <= 0 && gg.kickT <= 0 && !gg.kickCharging && (gg.heroHurtT || 0) <= 0.22 && gg.hp > 0;
-    if (gg.webT > 0) {
+    gg.blocking = !isNutU && (fHeld || (gg.blockT || 0) > 0) && gg.webT <= 0 && gg.dashT <= 0 && gg.kickT <= 0 && !gg.kickCharging && (gg.heroHurtT || 0) <= 0.22 && gg.hp > 0;
+    if ((gg.nutRamT || 0) > 0) {
+      gg.blocking = false; gg.webT = 0; gg.frostT = 0; gg.kickCharging = false; gg.kickT = 0; gg.dashT = 0;
+      gg.nutRamT = Math.max(0, gg.nutRamT - dt);
+      gg.invuln = Math.max(gg.invuln, 0.15);
+      gg.facing = gg.nutRamDir; gg.vx = gg.nutRamDir * 365; gg.vy = Math.min(gg.vy + GG_GRAV * dt, 520);
+      if (gg.afterCd <= 0) { gg.afterCd = 0.032; ggSpawnAfter("ram_0", "#ff2942"); }
+      if (Math.floor(gg.t * 28) % 2 === 0) ggSpawnParticles(gg.px + gg.nutRamDir * 16, gg.py, 1, "#ffe042", 20, 90, 60, 0.22, 1.9);
+      if (gg.nutRamT <= 0) gg.vx = gg.nutRamDir * 90;
+    } else if (gg.webT > 0) {
       gg.blocking = false; gg.blockT = 0;
       gg.vx += (0 - gg.vx) * Math.min(1, dt * 22);
       gg.vy += GG_GRAV * dt;
@@ -8925,12 +9039,23 @@
       gg.vx += (0 - gg.vx) * Math.min(1, dt * 3.5);
       gg.vy += GG_GRAV * dt;
     } else {
-      gg.vx = moveIn * 218 * spMult; if (moveIn !== 0) gg.facing = moveIn;
+      gg.vx = moveIn * hBaseSpd * spMult; if (moveIn !== 0) gg.facing = moveIn;
       gg.vy += GG_GRAV * dt;
     }
 
     const prevY = gg.py;
-    gg.px = Math.min(GG_ARENA_W - 18, Math.max(18, gg.px + gg.vx * dt));
+    const nextPx = gg.px + gg.vx * dt;
+    if ((gg.nutRamT || 0) > 0 && (nextPx <= 22 || nextPx >= GG_ARENA_W - 22)) {
+      gg.px = Math.min(GG_ARENA_W - 22, Math.max(22, nextPx));
+      gg.nutRamT = 0; gg.vx = -gg.nutRamDir * 115; gg.vy = -125;
+      gg.shake = 12; gg.hitStop = 0.06;
+      ggSpawnRing(gg.px, gg.py, "#ff4757", 68, 320, 4.5);
+      ggSpawnParticles(gg.px, gg.py, 24, "#ffdb52", 60, 260, 120, 0.45, 2.6);
+      ggPopup(gg.px, gg.py - 26, "БАБАХ!", "#ff7042");
+      playSfx("explosion", 1.05);
+    } else {
+      gg.px = Math.min(GG_ARENA_W - 18, Math.max(18, nextPx));
+    }
     gg.py += gg.vy * dt;
     gg.prevOnGround = gg.onGround;
     gg.onGround = false;
@@ -9048,8 +9173,15 @@
         }
       }
 
-      if (Math.abs(gg.px - e.x) < 22 && Math.abs(gg.py - e.y) < 24) {
-        if (gg.kickT > 0) {
+      if (Math.abs(gg.px - e.x) < ((gg.nutRamT || 0) > 0 ? 36 : 22) && Math.abs(gg.py - e.y) < ((gg.nutRamT || 0) > 0 ? 34 : 24)) {
+        if ((gg.nutRamT || 0) > 0) {
+          if (e.flash <= 0) {
+            hurtGGEnemy(e, 5, false);
+            e.flash = 0.25; gg.shake = Math.max(gg.shake, 4.5);
+            ggSpawnRing(e.x, e.y, "#ff3852", 46, 240, 4.0);
+            playSfx("stomp", 0.92);
+          }
+        } else if (gg.kickT > 0) {
           const kd = gg.kickDmg || 2;
           gg.kickT = 0; gg.vx = -gg.kickDir * 135; gg.vy = -195; gg.jumpsLeft = 1;
           gg.invuln = Math.max(gg.invuln, 0.22);
@@ -9101,7 +9233,14 @@
         playSfx("tick", 1.48);
         gg.projs.splice(i, 1);
       } else if (Math.hypot(p.x - gg.px, p.y - gg.py) < p.r + 11) {
-        if (gg.dashT > 0) {
+        if (gg.heroSkin === "nut" && gg.invuln <= 0 && (gg.nutRamT || 0) <= 0 && Math.random() < 0.15) {
+          p.ref = true; p.vx = -p.vx * 1.65; p.vy = -p.vy * 1.25; p.col = "#ffd642";
+          gg.invuln = Math.max(gg.invuln, 0.25);
+          ggSpawnRing(p.x, p.y, "#ffd642", 36, 230, 3.2);
+          ggSpawnParticles(p.x, p.y, 10, "#ff4d5c", 45, 155, 80, 0.28, 2.1);
+          ggPopup(gg.px, gg.py - 26, "ОТРАЖЕНИЕ!", "#ffe047");
+          playSfx("parry", 1.25);
+        } else if (gg.dashT > 0 && gg.heroSkin !== "nut") {
           const isCrowP = gg.heroSkin === "crow";
           p.ref = true; gg.parryT = 0.28; p.vx = -p.vx * 1.65; p.vy = -p.vy * 1.25; p.col = isCrowP ? "#ff3852" : "#73f5ff";
           gg.energy = Math.min(100, gg.energy + 24);
@@ -9137,7 +9276,7 @@
       const c = gg.capsules[i];
       c.life -= dt; c.vy += GG_GRAV * dt; c.y = Math.min(GG_FLOOR_Y - 7, c.y + c.vy * dt);
       if (Math.hypot(c.x - gg.px, c.y - gg.py) < 20) {
-        gg.hp = Math.min(GG_MAX_HP, gg.hp + 3);
+        gg.hp = Math.min(ggMaxHp(), gg.hp + 3);
         gg.healT = Math.max(gg.healT || 0, 0.85);
         playSfx("one_up", 1.25);
         ggPopup(c.x, c.y - 8, "+3 HP", "#73f5ff");
@@ -9145,6 +9284,21 @@
         if (healLive.length) ggEnemySay(healLive[Math.floor(Math.random() * healLive.length)], "hero_heal", true);
         gg.capsules.splice(i, 1);
       } else if (c.life <= 0) gg.capsules.splice(i, 1);
+    }
+    gg.nutGifts = gg.nutGifts || [];
+    for (let i = gg.nutGifts.length - 1; i >= 0; i--) {
+      const g = gg.nutGifts[i];
+      g.life -= dt; g.vy += GG_GRAV * 0.65 * dt; g.y = Math.min(GG_FLOOR_Y - 8, g.y + g.vy * dt);
+      if (Math.hypot(g.x - gg.px, g.y - gg.py) < 24) {
+        gg.hp = Math.min(ggMaxHp(), gg.hp + 4);
+        gg.healT = Math.max(gg.healT || 0, 0.90);
+        gg.energy = Math.min(100, gg.energy + 15);
+        ggSpawnRing(g.x, g.y, "#ffdb38", 38, 195, 2.8);
+        ggSpawnParticles(g.x, g.y, 14, "#ff3d57", 45, 150, 65, 0.45, 2.2);
+        ggPopup(g.x, g.y - 20, "ПОДАРОК! +4 HP", "#ffe047");
+        playSfx("one_up", 1.32);
+        gg.nutGifts.splice(i, 1);
+      } else if (g.life <= 0) gg.nutGifts.splice(i, 1);
     }
 
     updateGGGibs(dt);
@@ -9515,8 +9669,9 @@
     ctx.fillStyle = "rgba(8,5,15,0.56)";
     ctx.fillRect(0, 0, CAM_W, CAM_H);
     const isCrow = gg.heroSkin === "crow";
+    const isNut = gg.heroSkin === "nut";
     const cUn = isGGCrowUnlocked();
-    const frameCol = isCrow ? "#ff3d5c" : "#73e0ff";
+    const frameCol = isNut ? "#ff2e42" : isCrow ? "#ff3d5c" : "#73e0ff";
     const px = 106, py = 42, pw = 364, ph = 240;
     ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(px + 3, py + 3, pw, ph);
     ctx.fillStyle = "rgba(15,13,28,0.95)"; ctx.fillRect(px, py, pw, ph);
@@ -9531,15 +9686,15 @@
     const pFim = ggFaceImg(fkPrev);
     if (pFim && pFim.naturalWidth) ctx.drawImage(pFim, 129, 111, 60, 60);
     ctx.strokeStyle = frameCol; ctx.lineWidth = 2; ctx.strokeRect(126, 108, 66, 66);
-    ctx.fillStyle = frameCol; ctx.font = "bold 9px monospace"; ctx.fillText(isCrow ? "ВОРОН" : "РИФТ", 159, 190);
-    ctx.fillStyle = "#d6e0f5"; ctx.font = "6px monospace"; ctx.fillText(isCrow ? "3 прыжка • Стая" : "2 прыжка • Волна", 159, 202);
+    ctx.fillStyle = frameCol; ctx.font = isNut ? "bold 8px monospace" : "bold 9px monospace"; ctx.fillText(isNut ? "ЩЕЛКУНЧИК" : isCrow ? "ВОРОН" : "РИФТ", 159, 190);
+    ctx.fillStyle = "#d6e0f5"; ctx.font = "6px monospace"; ctx.fillText(isNut ? "45 HP • ТАРАН" : isCrow ? "3 прыжка • Стая" : "2 прыжка • Волна", 159, 202);
 
     // 1. Character button
-    ctx.fillStyle = isCrow ? "rgba(71,20,31,0.96)" : cUn ? "rgba(26,61,77,0.92)" : "rgba(33,28,43,0.90)";
+    ctx.fillStyle = isNut ? "rgba(82,15,26,0.96)" : isCrow ? "rgba(71,20,31,0.96)" : "rgba(26,61,77,0.92)";
     ctx.fillRect(202, 108, 240, 28);
-    ctx.strokeStyle = isCrow ? "#ff4766" : cUn ? "#6be0ff" : "#7a6180"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 108, 240, 28);
-    ctx.fillStyle = isCrow ? "#ffdbe6" : cUn ? "#dbfaff" : "#bfa8c7"; ctx.font = "bold 9px monospace";
-    ctx.fillText(isCrow ? "ПЕРСОНАЖ: ВОРОН  [H]" : cUn ? "ПЕРСОНАЖ: РИФТ  [H]" : "ВОРОН ЗАКРЫТ  [EXE LOCK]", 322, 126);
+    ctx.strokeStyle = isNut ? "#ff3847" : isCrow ? "#ff4766" : "#6be0ff"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 108, 240, 28);
+    ctx.fillStyle = isNut ? "#ffe6d1" : isCrow ? "#ffdbe6" : "#dbfaff"; ctx.font = "bold 9px monospace";
+    ctx.fillText(isNut ? "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" : isCrow ? "ГЕРОЙ: ВОРОН  [H]" : cUn ? "ГЕРОЙ: РИФТ  [H]" : "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]", 322, 126);
 
     // 2. Arena button
     const ca = gg.curArena || "rift";
@@ -9591,7 +9746,7 @@
     ctx.translate(-(gg.camFocusX || CAM_W / 2), -(gg.camFocusY || CAM_H / 2));
 
     // Overhauled Multi-Layer Thematic Arena (960px wide!) + Live Music-Reactive Visuals!
-    const hpRatio = Math.max(0, Math.min(1, gg.hpDisp / GG_MAX_HP));
+    const hpRatio = Math.max(0, Math.min(1, gg.hpDisp / ggMaxHp()));
     const danger = gg.phase === "fight" ? Math.max(0, Math.min(1, (0.92 - hpRatio) / 0.92)) : 0;
     if (danger > 0.02) ctx.filter = `saturate(${Math.round((1 - danger * 0.78) * 100)}%)`;
     else ctx.filter = "none";
@@ -10002,6 +10157,12 @@
       ctx.fillStyle = "#19478c"; ctx.fillRect(c.x - 4, c.y - 5, 8, 10);
       ctx.fillStyle = "#fff"; ctx.font = "bold 8px monospace"; ctx.textAlign = "center"; ctx.fillText("E", c.x, c.y + 3);
     }
+    for (const g of (gg.nutGifts || [])) {
+      ctx.fillStyle = "rgba(255,219,56,0.35)"; ctx.beginPath(); ctx.arc(g.x, g.y, 10 + Math.sin(gg.t * 9) * 1.8, 0, Math.PI * 2); ctx.fill();
+      const gim = imgs["gg_nut_gift"];
+      if (gim && gim.naturalWidth) ctx.drawImage(gim, Math.round(g.x - 8), Math.round(g.y - 8), 16, 16);
+      else { ctx.fillStyle = "#ffd62e"; ctx.fillRect(g.x - 6, g.y - 6, 12, 12); }
+    }
 
     for (const r of gg.rings) {
       ctx.globalAlpha = Math.max(0, 1 - r.r / r.max) * 0.85;
@@ -10110,9 +10271,12 @@
     }
 
     const crouchHeld = ggKeys.has("ArrowDown") || ggKeys.has("KeyS");
-    const hPfx = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
+    const isNutLow = gg.heroSkin === "nut" && gg.hp < Math.ceil(ggMaxHp() * 0.5);
+    const hPfx = gg.heroSkin === "nut" ? (isNutLow ? "low_" : "") : ((gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "");
     let hBase;
     if (gg.hp <= 0) hBase = "ko";
+    else if (gg.heroSkin === "nut" && (gg.nutRamT || 0) > 0) hBase = `ram_${Math.floor(gg.t * 14) % 4}`;
+    else if (gg.heroSkin === "nut" && (gg.nutSlashT || 0) > 0) hBase = gg.nutSlashT > 0.12 ? "slash_0" : "slash_1";
     else if ((gg.heroHurtT || 0) > 0) hBase = `hurt_${Math.floor(gg.heroHurtT * 16) % 2}`;
     else if ((gg.parryT || 0) > 0) hBase = gg.parryT > 0.13 ? "parry_0" : "parry_1";
     else if (gg.blocking) {
@@ -10140,7 +10304,7 @@
     } else {
       hBase = `idle_${Math.floor(gg.t * 5.2) % 4}`;
     }
-    let hKey = (hPfx && imgs[`gg_hero_${hPfx}${hBase}`]) ? `${hPfx}${hBase}` : hBase;
+    let hKey = (hPfx && (gg.heroSkin === "nut" ? imgs[`gg_nut_${hPfx}${hBase}`] : imgs[`gg_hero_${hPfx}${hBase}`])) ? `${hPfx}${hBase}` : hBase;
     if (gg.phase === "last_stand") {
       if (gg.lastStandT < 0.82) hKey = imgs["gg_hero_ls_aura_0"] ? "ls_aura_0" : "ko";
       else hKey = imgs["gg_hero_ls_aura_1"] ? (Math.floor(gg.lastStandT * 8) % 2 === 0 ? "ls_aura_1" : "ls_idle_1") : "victory_0";
@@ -10301,7 +10465,7 @@
       }
       // Dynamic low-HP grey wash + smooth radial crimson 4-corner vignette pulsing with heartbeat!
       if (danger > 0.02) {
-        const isCrit = gg.hp <= Math.floor(GG_MAX_HP * 0.25);
+        const isCrit = gg.hp <= Math.floor(ggMaxHp() * 0.25);
         const hb = Math.pow(Math.max(0, Math.sin(gg.t * 5.2)), 8) + 0.55 * Math.pow(Math.max(0, Math.sin(gg.t * 5.2 - 0.58)), 10);
         const desatA = Math.min(0.42, danger * danger * 0.28 + (isCrit ? hb * 0.08 : 0));
         ctx.fillStyle = `rgba(72,72,82,${desatA})`; ctx.fillRect(0, 0, CAM_W, CAM_H);
@@ -10315,33 +10479,41 @@
           ctx.fillText("КРИТ. HP!", 8, 254);
         }
       }
-      drawMegaManBar(14, 72, gg.hpDisp, GG_MAX_HP, "#fff052", "#ff6b24", "HP");
+      drawMegaManBar(14, 72, gg.hpDisp, ggMaxHp(), gg.heroSkin === "nut" ? "#ff4752" : "#fff052", gg.heroSkin === "nut" ? "#c21424" : "#ff6b24", "HP");
       drawMegaManBar(32, 72, gg.energy, 100, "#66f5ff", "#337aff", "EN");
       {
         let fk = "idle_0", bCol = "rgba(107,209,255,0.92)", jx = 0, jy = 0;
-        const pfxF = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
+        const isLowHp = gg.heroSkin === "nut" ? gg.hp < Math.ceil(ggMaxHp() * 0.5) : (gg.hp < 10);
+        const pfxF = (gg.lastStandActive && isLowHp) ? "ls_low_" : gg.lastStandActive ? "ls_" : isLowHp ? "low_" : "";
         if (gg.hp <= 0) { fk = "ko"; bCol = "rgba(148,51,66,0.92)"; }
         else if ((gg.heroHurtT || 0) > 0) {
           fk = (pfxF && ggFaceImg(`${pfxF}hurt`)) ? `${pfxF}hurt` : "hurt";
           bCol = "rgba(255,66,82,0.96)";
           jx = Math.sin(gg.t * 72) * 1.8; jy = Math.cos(gg.t * 58) * 1.0;
+        } else if (gg.heroSkin === "nut" && (gg.nutRamT || 0) > 0) {
+          fk = (pfxF && ggFaceImg(`${pfxF}parry`)) ? `${pfxF}parry` : "parry";
+          bCol = "rgba(255,51,71,1)";
+          jx = Math.sin(gg.t * 68) * 1.4;
+        } else if (gg.heroSkin === "nut" && (gg.nutSlashT || 0) > 0) {
+          fk = (pfxF && ggFaceImg(`${pfxF}kick`)) ? `${pfxF}kick` : "kick";
+          bCol = "rgba(255,214,71,1)";
         } else if ((gg.parryT || 0) > 0) {
           fk = (pfxF && ggFaceImg(`${pfxF}parry`)) ? `${pfxF}parry` : "parry";
-          bCol = (gg.lastStandActive && gg.hp >= 10) ? "rgba(255,224,82,1)" : (gg.lastStandActive && gg.hp < 10) ? "rgba(255,82,92,1)" : "rgba(115,255,255,1)";
+          bCol = (gg.lastStandActive && !isLowHp) ? "rgba(255,224,82,1)" : (gg.lastStandActive && isLowHp) ? "rgba(255,82,92,1)" : "rgba(115,255,255,1)";
         } else if (gg.blocking) {
           fk = (pfxF && ggFaceImg(`${pfxF}block`)) ? `${pfxF}block` : "block";
           bCol = (gg.blockHitT || 0) > 0 ? "rgba(166,250,255,0.98)" : "rgba(97,224,255,0.92)";
         } else if (gg.kickT > 0 || gg.kickCharging) {
           fk = (pfxF && ggFaceImg(`${pfxF}kick`)) ? `${pfxF}kick` : "kick";
-          bCol = (gg.lastStandActive && gg.hp < 10) ? "rgba(255,92,71,0.96)" : "rgba(255,209,71,0.96)";
+          bCol = (gg.lastStandActive && isLowHp) ? "rgba(255,92,71,0.96)" : "rgba(255,209,71,0.96)";
         } else if ((gg.healT || 0) > 0) {
-          fk = gg.lastStandActive ? "ls_heal" : gg.hp < 10 ? "low_heal" : "heal";
+          fk = gg.lastStandActive ? "ls_heal" : isLowHp ? "low_heal" : "heal";
           bCol = "rgba(97,255,184,0.98)";
-        } else if (gg.lastStandActive && gg.hp < 10) { fk = "ls_low"; bCol = "rgba(255,92,56,0.96)"; }
+        } else if (gg.lastStandActive && isLowHp) { fk = "ls_low"; bCol = "rgba(255,92,56,0.96)"; }
         else if (gg.lastStandActive) {
           fk = Math.floor(gg.t * 4.5) % 2 === 0 ? "ls_0" : "ls_1";
           bCol = "rgba(255,224,77,0.98)";
-        } else if (gg.hp < 10) {
+        } else if (isLowHp) {
           fk = (gg.t % 3.2) > 2.95 ? "low_1" : "low_0";
           const lp = 0.5 + 0.5 * Math.sin(gg.t * 7.5);
           bCol = `rgba(242,${Math.round(51 + lp * 56)},71,0.92)`;
@@ -10361,7 +10533,7 @@
       ctx.textAlign = "center";
       if (gg.combo >= 2) { ctx.fillStyle = "#ff6bb8"; ctx.font = "bold 12px monospace"; ctx.fillText(`КОМБО ×${gg.combo}`, CAM_W - 76, 44); }
       ctx.fillStyle = "rgba(214,230,255,0.88)"; ctx.font = "bold 6px monospace";
-      ctx.fillText("A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • ESC: Выход", CAM_W / 2, 315);
+      ctx.fillText(gg.heroSkin === "nut" ? "A/D: Марш • SPACE: Прыжок • F: ЗАВОД • SHIFT: САБЛЯ • C/X: Выпад • Q: НА ТАРАН! • ESC: Выход" : "A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • ESC: Выход", CAM_W / 2, 315);
       if (gg.waveBannerT > 0) {
         const a = Math.min(1, gg.waveBannerT);
         ctx.fillStyle = `rgba(0,0,0,${0.76 * a})`; ctx.fillRect(0, 126, CAM_W, 40);

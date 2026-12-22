@@ -20,6 +20,8 @@ const BGM_VOLUME_DB := {
 	"gg_finale": -20.5,
 	"gg_good_ending": -19.5,
 	"gg_bad_ending": -19.5,
+	"gg_nut_main": -20.0,
+	"gg_nut_low": -19.5,
 }
 const BGM_NO_LOOP := ["gg_good_ending", "gg_bad_ending"]
 const DEFAULT_BGM_DB := -12.6 # ~70% linear amplitude of previous -9.5 dB
@@ -48,7 +50,7 @@ const BGM_LOOP_OFFSETS := {
 const BGM_NAMES := [
 	"menu", "main", "intro", "level1", "level2", "level3", "level4",
 	"boss", "boss_fail", "continue", "gameover", "ending_good", "ending_true",
-	"exe_boss", "exe_fail", "exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending",
+	"exe_boss", "exe_fail", "exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending", "gg_nut_main", "gg_nut_low",
 ]
 
 
