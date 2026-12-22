@@ -7732,7 +7732,7 @@
     { who: "baron", name: "BARON", col: "#ffb840", txt: "Уходи с миром под звон колоколов... и не заводи свой ключ слишком громко." },
     { who: "hero", name: "ЩЕЛКУНЧИК", col: "#ff384d", txt: "Хи-хи-хи... С Новым Годом, совианцы!" },
   ];
-  function ggMaxHp() { return gg && gg.heroSkin === "nut" ? 45 : GG_MAX_HP; }
+  function ggMaxHp() { return gg && gg.heroSkin === "nut" ? 30 : GG_MAX_HP; }
   function ggActiveDlg() { return gg && gg.heroSkin === "nut" ? GG_DIALOGUE_NUT : (gg && gg.heroSkin === "crow" ? GG_DIALOGUE_CROW : GG_DIALOGUE); }
   function ggActiveWinDlg() { return gg && gg.heroSkin === "nut" ? GG_WIN_DIALOGUE_NUT : (gg && gg.heroSkin === "crow" ? GG_WIN_DIALOGUE_CROW : GG_WIN_DIALOGUE); }
   function ggMaxJumps() { return gg && gg.heroSkin === "nut" ? 1 : (gg && gg.heroSkin === "crow" ? 3 : 2); }
@@ -7772,7 +7772,7 @@
     playSfx(gg.heroSkin !== "rift" ? "powerup" : "click", gg.heroSkin === "nut" ? 0.85 : gg.heroSkin === "crow" ? 0.95 : 1.05);
     ggSpawnRing(gg.px, gg.py, col, 48, 260, 3);
     ggSpawnParticles(gg.px, gg.py, 16, col, 40, 150, 90, 0.36, 2.2);
-    const lbl = gg.heroSkin === "nut" ? "ГЕРОЙ: ЩЕЛКУНЧИК (45 HP • ТАРАН)" : gg.heroSkin === "crow" ? "ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" : "ГЕРОЙ: РИФТ (классика)";
+    const lbl = gg.heroSkin === "nut" ? "ГЕРОЙ: ЩЕЛКУНЧИК (30 HP • ТАРАН)" : gg.heroSkin === "crow" ? "ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" : "ГЕРОЙ: РИФТ (классика)";
     ggPopup(gg.camX || CAM_W / 2, 42, lbl, col);
   }
   function ggSpawnParticles(x, y, count, col, spdMin = 40, spdMax = 160, grav = 320, lifeMax = 0.52, sz = 2.4) {
@@ -7915,7 +7915,7 @@
     gg.px = 110; gg.py = GG_FLOOR_Y - 16; gg.vx = 0; gg.vy = 0; gg.facing = 1;
     gg.onGround = true; gg.prevOnGround = true; gg.jumpsLeft = ggMaxJumps();
     gg.hp = ggMaxHp(); gg.hpDisp = gg.hp; gg.energy = 50;
-    gg.nutRamT = 0; gg.nutRamDir = 1; gg.nutSlashT = 0; gg.nutSlashCd = 0; gg.nutTauntCd = 0; gg.nutMusicLow = false; gg.nutGifts = [];
+    gg.nutRamT = 0; gg.nutRamDir = 1; gg.nutSlashT = 0; gg.nutSlashCd = 0; gg.nutSlashDir = 1; gg.nutSlashHits = []; gg.nutTauntCd = 0; gg.nutMusicLow = false; gg.nutGifts = [];
     gg.invuln = 0; gg.dashT = 0; gg.dashCd = 0; gg.kickT = 0;
     gg.kickCharging = false; gg.kickCharge = 0; gg.kickChargeKey = ""; gg.kickDmg = 2;
     gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.webLastDir = 0; gg.webWiggle = 0;
@@ -8572,27 +8572,13 @@
       if (["ShiftLeft", "ShiftRight", "KeyZ", "KeyE"].includes(code)) {
         if (gg.heroSkin === "nut") {
           if ((gg.nutSlashCd || 0) <= 0 && (gg.nutRamT || 0) <= 0) {
-            gg.nutSlashT = 0.24; gg.nutSlashCd = 0.42;
-            const sDir = gg.facing;
-            ggSpawnRing(gg.px + sDir * 16, gg.py, "#ff3d57", 34, 220, 2.8);
-            ggSpawnParticles(gg.px + sDir * 20, gg.py, 10, "#ffe059", 40, 150, 70, 0.24, 2.0);
+            gg.nutSlashT = 0.26; gg.nutSlashCd = 0.38;
+            gg.nutSlashDir = gg.facing; gg.nutSlashHits = [];
+            ggSpawnRing(gg.px + gg.facing * 22, gg.py, "#ff3d57", 40, 260, 3.0);
+            ggSpawnParticles(gg.px + gg.facing * 28, gg.py, 14, "#ffe661", 55, 195, 70, 0.28, 2.2);
+            ggSpawnParticles(gg.px + gg.facing * 34, gg.py - 4, 6, "#ffffff", 75, 220, 40, 0.20, 1.8);
+            gg.shake = Math.max(gg.shake, 2.4);
             playSfx("double_jump", 0.72);
-            let sHits = 0;
-            for (const se of gg.enemies) {
-              if (!se.dead) {
-                const dxS = se.x - gg.px, dyS = Math.abs(se.y - gg.py);
-                if (dxS * sDir >= -10 && Math.abs(dxS) <= 48 && dyS <= 32) {
-                  hurtGGEnemy(se, 2, false);
-                  ggSpawnParticles(se.x, se.y, 8, "#ffeb66", 40, 140, 90, 0.25, 2.0);
-                  sHits++;
-                }
-              }
-            }
-            if (sHits > 0) {
-              gg.energy = Math.min(100, gg.energy + sHits * 6);
-              gg.shake = Math.max(gg.shake, 3.8); gg.hitStop = Math.max(gg.hitStop, 0.03);
-              playSfx("stomp", 1.18);
-            }
           }
         } else if (gg.dashCd <= 0) {
           const isCrowD = gg.heroSkin === "crow";
@@ -9173,6 +9159,20 @@
         }
       }
 
+      if (gg.heroSkin === "nut" && (gg.nutSlashT || 0) > 0 && !e.dead) {
+        gg.nutSlashHits = gg.nutSlashHits || [];
+        const dxS = e.x - gg.px, dyS = Math.abs(e.y - gg.py);
+        const sDir = gg.nutSlashDir || gg.facing;
+        if (!gg.nutSlashHits.includes(e) && dxS * sDir >= -16 && dxS * sDir <= 66 && dyS <= 44) {
+          gg.nutSlashHits.push(e);
+          hurtGGEnemy(e, 2, false);
+          gg.energy = Math.min(100, gg.energy + 6);
+          gg.shake = Math.max(gg.shake, 3.8); gg.hitStop = Math.max(gg.hitStop, 0.028);
+          ggSpawnRing(e.x, e.y, "#ffe657", 34, 230, 2.8);
+          ggSpawnParticles(e.x, e.y, 10, "#fff073", 45, 165, 80, 0.26, 2.1);
+          playSfx("stomp", 1.18);
+        }
+      }
       if (Math.abs(gg.px - e.x) < ((gg.nutRamT || 0) > 0 ? 36 : 22) && Math.abs(gg.py - e.y) < ((gg.nutRamT || 0) > 0 ? 34 : 24)) {
         if ((gg.nutRamT || 0) > 0) {
           if (e.flash <= 0) {
@@ -9225,6 +9225,17 @@
           if (!e.dead && Math.hypot(p.x - e.x, p.y - e.y) < 18) { hurtGGEnemy(e, 2); hit = true; break; }
         }
         if (hit) gg.projs.splice(i, 1);
+      } else if (gg.heroSkin === "nut" && ((gg.nutSlashT || 0) > 0 || (gg.nutRamT || 0) > 0) && (
+        ((gg.nutSlashT || 0) > 0 && (p.x - gg.px) * (gg.nutSlashDir || gg.facing) >= -16 && (p.x - gg.px) * (gg.nutSlashDir || gg.facing) <= 70 && Math.abs(p.y - gg.py) <= 46) ||
+        ((gg.nutRamT || 0) > 0 && Math.hypot(p.x - gg.px, p.y - gg.py) < p.r + 40)
+      )) {
+        gg.energy = Math.min(100, gg.energy + 4);
+        ggSpawnRing(p.x, p.y, "#ffe657", 24, 210, 2.4);
+        ggSpawnParticles(p.x, p.y, 10, "#fff073", 55, 175, 70, 0.24, 2.0);
+        ggSpawnParticles(p.x, p.y, 5, "#ff3d5c", 40, 130, 60, 0.22, 1.8);
+        ggPopup(p.x, p.y - 10, "РАЗРЕЗАЛ!", "#ffeb6b");
+        playSfx("tick", 1.55);
+        gg.projs.splice(i, 1);
       } else if (Math.hypot(p.x - gg.px, p.y - gg.py) < p.r + 18 && gg.kickT > 0) {
         gg.energy = Math.min(100, gg.energy + 6);
         ggSpawnRing(p.x, p.y, "#ffe047", 22, 190, 2.2);
@@ -9290,12 +9301,12 @@
       const g = gg.nutGifts[i];
       g.life -= dt; g.vy += GG_GRAV * 0.65 * dt; g.y = Math.min(GG_FLOOR_Y - 8, g.y + g.vy * dt);
       if (Math.hypot(g.x - gg.px, g.y - gg.py) < 24) {
-        gg.hp = Math.min(ggMaxHp(), gg.hp + 4);
+        gg.hp = Math.min(ggMaxHp(), gg.hp + 1);
         gg.healT = Math.max(gg.healT || 0, 0.90);
         gg.energy = Math.min(100, gg.energy + 15);
         ggSpawnRing(g.x, g.y, "#ffdb38", 38, 195, 2.8);
         ggSpawnParticles(g.x, g.y, 14, "#ff3d57", 45, 150, 65, 0.45, 2.2);
-        ggPopup(g.x, g.y - 20, "ПОДАРОК! +4 HP", "#ffe047");
+        ggPopup(g.x, g.y - 20, "ПОДАРОК! +1 HP", "#ffe047");
         playSfx("one_up", 1.32);
         gg.nutGifts.splice(i, 1);
       } else if (g.life <= 0) gg.nutGifts.splice(i, 1);
@@ -9665,6 +9676,110 @@
     ctx.fillText(lbl, x + bw / 2, y - 5);
   }
 
+  function drawNutBar(x, y, val, maxVal, isHp) {
+    // Vertical 16-bit Sega Genesis bar inspired by image-3.png + Christmas / New Year motif!
+    const bw = 11, bh = 108, cx = x + bw * 0.5;
+    const ratio = Math.max(0, Math.min(1, val / Math.max(1, maxVal)));
+    const isLow = isHp && gg.hp < Math.ceil(ggMaxHp() * 0.5);
+    const enFull = !isHp && gg.energy >= 100;
+    const pulse = 0.5 + 0.5 * Math.sin(gg.t * (isLow || enFull ? 12 : 5.5));
+
+    // Flickering golden-orange starburst flame crown (top of image-3.png!)
+    const fy = y - 4, rayA = 0.72 + pulse * 0.28;
+    ctx.strokeStyle = isLow ? `rgba(255,${Math.round(56 + pulse * 64)},71,${rayA})` : `rgba(255,${Math.round(163 + pulse * 61)},36,${rayA})`;
+    ctx.lineWidth = 1.5;
+    for (const ra of [-2.6, -2.0, -1.57, -1.1, -0.5, -0.15, 3.0]) {
+      const rlen = (Math.abs(ra + 1.57) < 0.2 ? 9.5 : 7.5) + Math.sin(gg.t * 18 + ra * 5) * 1.4;
+      ctx.beginPath(); ctx.moveTo(cx, fy + 1); ctx.lineTo(cx + Math.cos(ra) * rlen, fy + 1 + Math.sin(ra) * rlen); ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(255,240,140,0.92)";
+    ctx.beginPath(); ctx.arc(cx, fy + 1, 2.5, 0, Math.PI * 2); ctx.fill();
+    // Dark conical turret finial cap + icy steel flange collar
+    ctx.fillStyle = "#141424";
+    ctx.beginPath(); ctx.moveTo(cx - 4, y + 1); ctx.lineTo(cx - 2, y - 5); ctx.lineTo(cx + 2, y - 5); ctx.lineTo(cx + 4, y + 1); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#8fc7f5"; ctx.fillRect(x - 2.5, y + 0.5, bw + 5, 2.5);
+    ctx.fillStyle = "#e0f5ff"; ctx.fillRect(x - 1.5, y + 0.5, bw + 3, 1.2);
+
+    // Outer steel-ice glass tube casing
+    ctx.fillStyle = "rgba(20,31,61,0.96)"; ctx.fillRect(x - 1, y + 2, bw + 2, bh + 2);
+    ctx.fillStyle = "#6b9ed6"; ctx.fillRect(x, y + 3, bw, bh);
+    ctx.fillStyle = "#dbf2ff"; ctx.fillRect(x, y + 3, 2, bh);
+    ctx.fillStyle = "#3d5c8a"; ctx.fillRect(x + bw - 1.5, y + 3, 1.5, bh);
+    // Dark inner frosted glass recess
+    const ix = x + 2, iw = bw - 4;
+    ctx.fillStyle = "rgba(26,41,66,0.96)"; ctx.fillRect(ix, y + 4, iw, bh - 2);
+
+    // Festive Sega Genesis liquid fill!
+    const fillH = Math.floor((bh - 2) * ratio);
+    const fyTop = y + bh + 2 - fillH;
+    if (fillH > 0) {
+      const segH = 4, nSeg = Math.ceil(fillH / segH);
+      for (let si = 0; si < nSeg; si++) {
+        const y0 = Math.max(fyTop, y + bh + 2 - (si + 1) * segH);
+        const y1 = y + bh + 2 - si * segH;
+        const sh = Math.max(1, y1 - y0);
+        let col;
+        if (isHp) {
+          col = isLow
+            ? (((si + Math.floor(gg.t * 7)) % 2 === 0) ? `rgb(255,${Math.round(46 + pulse * 40)},76)` : "#6bb8fa")
+            : (((si + Math.floor(gg.t * 3)) % 3 !== 0) ? "#f22442" : "#ffe6eb");
+        } else {
+          col = enFull
+            ? (((si + Math.floor(gg.t * 10)) % 2 === 0) ? "#ffe042" : "#fffac7")
+            : (((si + Math.floor(gg.t * 3)) % 3 !== 0) ? "#29c78f" : "#fadb4d");
+        }
+        ctx.fillStyle = col;
+        ctx.fillRect(ix, y0, iw, sh);
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.48)";
+      ctx.fillRect(ix + 1, fyTop, 1.4, fillH);
+    }
+
+    // 3 Horizontal steel cross-bar dividers matching image-3.png (50% EXTRA WIDE winged marker!)
+    for (const q of [0.25, 0.50, 0.75]) {
+      const isMid = Math.abs(q - 0.5) < 0.02;
+      const ty = y + 3 + bh * (1 - q);
+      const wing = isMid ? 6.5 : 3.5;
+      ctx.fillStyle = "#141f3d"; ctx.fillRect(x - wing, ty - 1, bw + wing * 2, 2.6);
+      ctx.fillStyle = isMid ? "#addbff" : "#75a8e0"; ctx.fillRect(x - wing + 0.5, ty - 0.6, bw + wing * 2 - 1, 1.6);
+      ctx.fillStyle = "#ebfaFF"; ctx.fillRect(x - wing + 1, ty - 0.6, bw + wing * 2 - 2, 0.8);
+      if (isMid) {
+        ctx.fillStyle = isHp ? `rgb(255,${Math.round(56 + pulse * 56)},82)` : "#ffe047";
+        ctx.beginPath(); ctx.arc(x - wing, ty + 0.2, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + bw + wing, ty + 0.2, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Sculpted frosty blue-silver 16-bit Sega pixel skull pedestal (image-3.png!)
+    const sy = y + bh + 3;
+    ctx.fillStyle = "#141f3d"; ctx.fillRect(cx - 7, sy, 14, 11);
+    ctx.fillStyle = "#9eccfa"; ctx.fillRect(cx - 6, sy + 1, 12, 9);
+    ctx.fillStyle = "#e6f5ff"; ctx.fillRect(cx - 5, sy + 1, 10, 3);
+    ctx.fillStyle = "#141f3d"; ctx.fillRect(cx - 4, sy + 9, 8, 5);
+    ctx.fillStyle = "#c2e0ff"; ctx.fillRect(cx - 3, sy + 9, 6, 4);
+    ctx.fillStyle = "#0d0a1a";
+    ctx.fillRect(cx - 4.8, sy + 4.2, 3.6, 3.4);
+    ctx.fillRect(cx + 1.2, sy + 4.2, 3.6, 3.4);
+    if (isLow) {
+      ctx.fillStyle = "#ff3857";
+      ctx.fillRect(cx - 3.6, sy + 5.2, 1.4, 1.4); ctx.fillRect(cx + 2.2, sy + 5.2, 1.4, 1.4);
+    } else if (enFull) {
+      ctx.fillStyle = "#ffe64d";
+      ctx.fillRect(cx - 3.6, sy + 5.2, 1.4, 1.4); ctx.fillRect(cx + 2.2, sy + 5.2, 1.4, 1.4);
+    }
+    ctx.fillStyle = "#0f0f1f"; ctx.fillRect(cx - 0.8, sy + 7.4, 1.6, 1.6);
+    ctx.fillStyle = "#242e4d";
+    for (const tx of [-2, 0, 2]) ctx.fillRect(cx + tx - 0.4, sy + 10, 0.9, 2.8);
+    // Tiny Christmas holly leaves & red berry tucked on the skull temple!
+    ctx.fillStyle = "#29ad5c"; ctx.fillRect(cx + 4, sy, 3, 2);
+    ctx.fillStyle = "#1f8f4d"; ctx.fillRect(cx + 5, sy + 1.5, 2.2, 2);
+    ctx.fillStyle = "#ff2e47"; ctx.beginPath(); ctx.arc(cx + 4.5, sy + 1.5, 1.3, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = isLow ? "#ff6b80" : (isHp ? "#ffe661" : "#8cffdb");
+    ctx.font = "bold 6px monospace"; ctx.textAlign = "center";
+    ctx.fillText(isHp ? `${Math.round(val)}` : "EN", cx, y - 14);
+  }
+
   function drawGGSetupOverlay() {
     ctx.fillStyle = "rgba(8,5,15,0.56)";
     ctx.fillRect(0, 0, CAM_W, CAM_H);
@@ -9687,7 +9802,7 @@
     if (pFim && pFim.naturalWidth) ctx.drawImage(pFim, 129, 111, 60, 60);
     ctx.strokeStyle = frameCol; ctx.lineWidth = 2; ctx.strokeRect(126, 108, 66, 66);
     ctx.fillStyle = frameCol; ctx.font = isNut ? "bold 8px monospace" : "bold 9px monospace"; ctx.fillText(isNut ? "ЩЕЛКУНЧИК" : isCrow ? "ВОРОН" : "РИФТ", 159, 190);
-    ctx.fillStyle = "#d6e0f5"; ctx.font = "6px monospace"; ctx.fillText(isNut ? "45 HP • ТАРАН" : isCrow ? "3 прыжка • Стая" : "2 прыжка • Волна", 159, 202);
+    ctx.fillStyle = "#d6e0f5"; ctx.font = "6px monospace"; ctx.fillText(isNut ? "30 HP • ТАРАН" : isCrow ? "3 прыжка • Стая" : "2 прыжка • Волна", 159, 202);
 
     // 1. Character button
     ctx.fillStyle = isNut ? "rgba(82,15,26,0.96)" : isCrow ? "rgba(71,20,31,0.96)" : "rgba(26,61,77,0.92)";
@@ -10394,6 +10509,32 @@
     ctx.save();
     if ((gg.heroHurtT || 0) > 0 && Math.floor(gg.t * 24) % 2 === 0) ctx.filter = "brightness(1.14) saturate(1.2)";
     drawGGHeroSpr(hKey, wx + hurtJx, gg.py, gg.facing < 0, 1.0, hAlpha);
+    // Dynamic Sega Genesis saber slash crescent VFX (and rapid spin arcs during "НА ТАРАН!")
+    if (gg.heroSkin === "nut" && ((gg.nutSlashT || 0) > 0 || (gg.nutRamT || 0) > 0)) {
+      const isS = (gg.nutSlashT || 0) > 0;
+      const sd = isS ? (gg.nutSlashDir || gg.facing) : (gg.nutRamDir || gg.facing);
+      const prog = isS ? Math.max(0, Math.min(1, 1 - gg.nutSlashT / 0.26)) : ((gg.t * 9.5) % 1);
+      const fade = isS ? Math.max(0, Math.min(1, gg.nutSlashT / 0.14)) : 0.72;
+      const scx = gg.px + sd * (isS ? 14 : 12), scy = gg.py - 2;
+      const rad = isS ? (42 + Math.sin(prog * Math.PI) * 14) : 36;
+      const aMid = sd >= 0 ? (-1.15 + prog * 2.15) : (Math.PI + 1.15 - prog * 2.15);
+      const span = isS ? 1.25 : 0.95;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = `rgba(255,36,71,${0.58 * fade})`; ctx.lineWidth = isS ? 7.5 : 5;
+      ctx.beginPath(); ctx.arc(scx, scy, rad + 4, aMid - span * 0.55, aMid + span * 0.55); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,224,76,${0.86 * fade})`; ctx.lineWidth = isS ? 4.2 : 3;
+      ctx.beginPath(); ctx.arc(scx, scy, rad, aMid - span * 0.48, aMid + span * 0.48); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(scx, scy, rad - 2.5, aMid - span * 0.40, aMid + span * 0.40); ctx.stroke();
+      const tAng = aMid + span * (sd >= 0 ? 0.45 : -0.45);
+      const tipX = scx + Math.cos(tAng) * rad, tipY = scy + Math.sin(tAng) * rad;
+      ctx.fillStyle = `rgba(255,255,255,${0.95 * fade})`;
+      ctx.beginPath(); ctx.arc(tipX, tipY, 3.6 * fade, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(242,250,255,${0.70 * fade})`; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(scx + Math.cos(aMid) * (rad - 14), scy + Math.sin(aMid) * (rad - 14)); ctx.lineTo(tipX, tipY); ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
     // Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
     if (gg.webT > 0 && gg.phase === "fight") {
@@ -10479,8 +10620,13 @@
           ctx.fillText("КРИТ. HP!", 8, 254);
         }
       }
-      drawMegaManBar(14, 72, gg.hpDisp, ggMaxHp(), gg.heroSkin === "nut" ? "#ff4752" : "#fff052", gg.heroSkin === "nut" ? "#c21424" : "#ff6b24", "HP");
-      drawMegaManBar(32, 72, gg.energy, 100, "#66f5ff", "#337aff", "EN");
+      if (gg.heroSkin === "nut") {
+        drawNutBar(14, 72, gg.hpDisp, ggMaxHp(), true);
+        drawNutBar(40, 72, gg.energy, 100, false);
+      } else {
+        drawMegaManBar(14, 72, gg.hpDisp, ggMaxHp(), "#fff052", "#ff6b24", "HP");
+        drawMegaManBar(32, 72, gg.energy, 100, "#66f5ff", "#337aff", "EN");
+      }
       {
         let fk = "idle_0", bCol = "rgba(107,209,255,0.92)", jx = 0, jy = 0;
         const isLowHp = gg.heroSkin === "nut" ? gg.hp < Math.ceil(ggMaxHp() * 0.5) : (gg.hp < 10);

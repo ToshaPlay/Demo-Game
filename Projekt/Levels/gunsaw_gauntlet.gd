@@ -118,6 +118,8 @@ var nut_ram_t := 0.0
 var nut_ram_dir := 1.0
 var nut_slash_t := 0.0
 var nut_slash_cd := 0.0
+var nut_slash_dir := 1.0
+var nut_slash_hits: Array = []
 var nut_taunt_cd := 0.0
 var nut_music_low := false
 var nut_gifts: Array = []
@@ -643,7 +645,7 @@ func _active_win_dlg() -> Array:
 
 
 func _max_hp() -> int:
-	return 45 if hero_skin == "nut" else MAX_HP
+	return 30 if hero_skin == "nut" else MAX_HP
 
 
 func _max_jumps() -> int:
@@ -691,7 +693,7 @@ func _toggle_hero_skin() -> void:
 	AudioManager.play_sfx("powerup" if hero_skin != "rift" else "click", 0.85 if hero_skin == "nut" else (0.95 if hero_skin == "crow" else 1.05))
 	_spawn_ring(Vector2(px, py), col, 48.0, 260.0, 3.0)
 	_spawn_particles(Vector2(px, py), 16, col, 40.0, 150.0, 90.0, 0.36, 2.2)
-	var label := "ГЕРОЙ: ЩЕЛКУНЧИК (45 HP • ТАРАН)" if hero_skin == "nut" else ("ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" if hero_skin == "crow" else "ГЕРОЙ: РИФТ (классика)")
+	var label := "ГЕРОЙ: ЩЕЛКУНЧИК (30 HP • ТАРАН)" if hero_skin == "nut" else ("ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" if hero_skin == "crow" else "ГЕРОЙ: РИФТ (классика)")
 	_popup(Vector2(W * 0.5, 42.0), label, col)
 	queue_redraw()
 
@@ -858,26 +860,15 @@ func _input(event: InputEvent) -> void:
 		if k == KEY_SHIFT or k == KEY_Z or k == KEY_E:
 			if hero_skin == "nut":
 				if nut_slash_cd <= 0.0 and nut_ram_t <= 0.0:
-					nut_slash_t = 0.24
-					nut_slash_cd = 0.42
-					var s_dir: float = facing
-					_spawn_ring(Vector2(px + s_dir * 16.0, py), Color(1.0, 0.24, 0.34, 0.90), 34.0, 220.0, 2.8)
-					_spawn_particles(Vector2(px + s_dir * 20.0, py), 10, Color(1.0, 0.88, 0.35), 40.0, 150.0, 70.0, 0.24, 2.0)
+					nut_slash_t = 0.26
+					nut_slash_cd = 0.38
+					nut_slash_dir = facing
+					nut_slash_hits.clear()
+					_spawn_ring(Vector2(px + facing * 22.0, py), Color(1.0, 0.24, 0.34, 0.90), 40.0, 260.0, 3.0)
+					_spawn_particles(Vector2(px + facing * 28.0, py), 14, Color(1.0, 0.90, 0.38), 55.0, 195.0, 70.0, 0.28, 2.2)
+					_spawn_particles(Vector2(px + facing * 34.0, py - 4.0), 6, Color(1.0, 1.0, 1.0), 75.0, 220.0, 40.0, 0.20, 1.8)
+					shake = maxf(shake, 2.4)
 					AudioManager.play_sfx("double_jump", 0.72)
-					var s_hits := 0
-					for se in enemies:
-						if not se["dead"]:
-							var dx_s: float = float(se["x"]) - px
-							var dy_s: float = absf(float(se["y"]) - py)
-							if dx_s * s_dir >= -10.0 and absf(dx_s) <= 48.0 and dy_s <= 32.0:
-								_hurt_enemy(se, 2, false)
-								_spawn_particles(Vector2(se["x"], se["y"]), 8, Color(1.0, 0.92, 0.40), 40.0, 140.0, 90.0, 0.25, 2.0)
-								s_hits += 1
-					if s_hits > 0:
-						energy = minf(100.0, energy + float(s_hits) * 6.0)
-						shake = maxf(shake, 3.8)
-						hit_stop = maxf(hit_stop, 0.03)
-						AudioManager.play_sfx("stomp", 1.18)
 			elif dash_cd <= 0.0:
 				var is_crow := hero_skin == "crow"
 				dash_t = 0.23 if is_crow else 0.19
@@ -1125,6 +1116,7 @@ func _start_fight() -> void:
 	nut_ram_t = 0.0
 	nut_slash_t = 0.0
 	nut_slash_cd = 0.0
+	nut_slash_hits.clear()
 	nut_taunt_cd = 0.0
 	nut_music_low = false
 	nut_gifts.clear()
@@ -2100,6 +2092,23 @@ func _update_hero(dt: float) -> void:
 	if on_ground and not prev_on_ground:
 		_spawn_particles(Vector2(px, py + 14.0), 6, Color(0.88, 0.62, 0.85), 25.0, 85.0, 180.0, 0.25, 2.0)
 
+	# Generous active saber slash sweep hitbox (tracks hit enemies per swing!)
+	if hero_skin == "nut" and nut_slash_t > 0.0:
+		for se in enemies:
+			if se["dead"] or nut_slash_hits.has(se):
+				continue
+			var dx_s: float = float(se["x"]) - px
+			var dy_s: float = absf(float(se["y"]) - py)
+			if dx_s * nut_slash_dir >= -16.0 and dx_s * nut_slash_dir <= 66.0 and dy_s <= 44.0:
+				nut_slash_hits.append(se)
+				_hurt_enemy(se, 2, false)
+				energy = minf(100.0, energy + 6.0)
+				shake = maxf(shake, 3.8)
+				hit_stop = maxf(hit_stop, 0.028)
+				_spawn_ring(Vector2(se["x"], se["y"]), Color(1.0, 0.90, 0.34), 34.0, 230.0, 2.8)
+				_spawn_particles(Vector2(se["x"], se["y"]), 10, Color(1.0, 0.94, 0.45), 45.0, 165.0, 80.0, 0.26, 2.1)
+				AudioManager.play_sfx("stomp", 1.18)
+
 	# Dropkick / Dash / Nutcracker Ram attack hitbox (enemies never slow down the Ram!)
 	var atk_r := 36.0 if nut_ram_t > 0.0 else (32.0 if kick_t > 0.0 else (26.0 if dash_t > 0.0 else 0.0))
 	for e in enemies:
@@ -2634,6 +2643,19 @@ func _update_projectiles(dt: float) -> void:
 				continue
 		else:
 			var dp := Vector2(p["x"] - px, p["y"] - py).length()
+			if hero_skin == "nut" and (nut_slash_t > 0.0 or nut_ram_t > 0.0):
+				var pdx: float = float(p["x"]) - px
+				var pdy: float = absf(float(p["y"]) - py)
+				var s_hit: bool = (nut_slash_t > 0.0 and pdx * nut_slash_dir >= -16.0 and pdx * nut_slash_dir <= 70.0 and pdy <= 46.0)
+				var r_hit: bool = (nut_ram_t > 0.0 and dp < float(p["r"]) + 40.0)
+				if s_hit or r_hit:
+					energy = minf(100.0, energy + 4.0)
+					_spawn_ring(Vector2(p["x"], p["y"]), Color(1.0, 0.90, 0.34), 24.0, 210.0, 2.4)
+					_spawn_particles(Vector2(p["x"], p["y"]), 10, Color(1.0, 0.94, 0.45), 55.0, 175.0, 70.0, 0.24, 2.0)
+					_spawn_particles(Vector2(p["x"], p["y"]), 5, Color(1.0, 0.24, 0.36), 40.0, 130.0, 60.0, 0.22, 1.8)
+					_popup(Vector2(p["x"], p["y"] - 10.0), "РАЗРЕЗАЛ!", Color(1.0, 0.92, 0.42))
+					AudioManager.play_sfx("tick", 1.55)
+					continue
 			if dp < p["r"] + 18.0 and kick_t > 0.0:
 				energy = minf(100.0, energy + 6.0)
 				_spawn_ring(Vector2(p["x"], p["y"]), Color(1.0, 0.88, 0.28), 22.0, 190.0, 2.2)
@@ -2739,12 +2761,12 @@ func _update_capsules(dt: float) -> void:
 		g["vy"] += GRAVITY * 0.65 * dt
 		g["y"] = minf(FLOOR_Y - 8.0, g["y"] + g["vy"] * dt)
 		if Vector2(g["x"] - px, g["y"] - py).length() < 24.0:
-			hp = mini(_max_hp(), hp + 4)
+			hp = mini(_max_hp(), hp + 1)
 			heal_t = maxf(heal_t, 0.90)
 			energy = minf(100.0, energy + 15.0)
 			_spawn_ring(Vector2(g["x"], g["y"]), Color(1.0, 0.86, 0.22), 38.0, 195.0, 2.8)
 			_spawn_particles(Vector2(g["x"], g["y"]), 14, Color(1.0, 0.24, 0.34), 45.0, 150.0, 65.0, 0.45, 2.2)
-			_popup(Vector2(g["x"], g["y"] - 20.0), "ПОДАРОК! +4 HP", Color(1.0, 0.88, 0.28))
+			_popup(Vector2(g["x"], g["y"] - 20.0), "ПОДАРОК! +1 HP", Color(1.0, 0.88, 0.28))
 			AudioManager.play_sfx("one_up", 1.32)
 		elif g["life"] > 0.0:
 			alive_gifts.append(g)
@@ -3367,6 +3389,23 @@ func _draw() -> void:
 		var hurt_jx: float = (sin(t * 70.0) * 1.4) if hero_hurt_t > 0.0 else 0.0
 		var hero_mod := Color(1.16, 0.86, 0.88, blink_a) if (hero_hurt_t > 0.0 and int(t * 24.0) % 2 == 0) else Color(1.0, 1.0, 1.0, blink_a)
 		_draw_hero_spr(h_key, Vector2(px + web_wiggle + hurt_jx, py), facing < 0.0, 1.0, hero_mod)
+		# Dynamic Sega Genesis saber slash crescent VFX (and rapid spin arcs during "НА ТАРАН!")
+		if hero_skin == "nut" and (nut_slash_t > 0.0 or nut_ram_t > 0.0):
+			var is_s: bool = nut_slash_t > 0.0
+			var sd: float = nut_slash_dir if is_s else nut_ram_dir
+			var prog: float = clampf(1.0 - nut_slash_t / 0.26, 0.0, 1.0) if is_s else fmod(t * 9.5, 1.0)
+			var fade: float = clampf(nut_slash_t / 0.14, 0.0, 1.0) if is_s else 0.72
+			var sc := Vector2(px + sd * (14.0 if is_s else 12.0), py - 2.0)
+			var rad: float = (42.0 + sin(prog * PI) * 14.0) if is_s else 36.0
+			var a_mid: float = (-1.15 + prog * 2.15) if sd >= 0.0 else (PI + 1.15 - prog * 2.15)
+			var span: float = 1.25 if is_s else 0.95
+			draw_arc(sc, rad + 4.0, a_mid - span * 0.55, a_mid + span * 0.55, 16, Color(1.0, 0.14, 0.28, 0.58 * fade), 7.5 if is_s else 5.0)
+			draw_arc(sc, rad, a_mid - span * 0.48, a_mid + span * 0.48, 16, Color(1.0, 0.88, 0.30, 0.86 * fade), 4.2 if is_s else 3.0)
+			draw_arc(sc, rad - 2.5, a_mid - span * 0.40, a_mid + span * 0.40, 14, Color(1.0, 1.0, 1.0, 0.95 * fade), 2.4)
+			# Crisp leading blade-tip crescent gleam
+			var tip_p := sc + Vector2(cos(a_mid + span * (0.45 if sd >= 0.0 else -0.45)), sin(a_mid + span * (0.45 if sd >= 0.0 else -0.45))) * rad
+			draw_circle(tip_p, 3.6 * fade, Color(1.0, 1.0, 1.0, 0.95 * fade))
+			draw_line(sc + Vector2(cos(a_mid), sin(a_mid)) * (rad - 14.0), tip_p, Color(0.95, 0.98, 1.0, 0.70 * fade), 1.6)
 		# Wrapped spider-silk cocoon + Left/Right mash struggle meter when webbed!
 		if web_t > 0.0 and phase == "fight":
 			var wx: float = px + web_wiggle
@@ -3873,7 +3912,7 @@ func _draw_setup_overlay(font: Font) -> void:
 		draw_texture_rect(_active_ftex()[fk_prev], Rect2(pbox.position + Vector2(3, 3), Vector2(60, 60)), false, Color.WHITE)
 	draw_rect(pbox, frame_col, false, 2.0)
 	draw_string(font, Vector2(114, 190), "ЩЕЛКУНЧИК" if is_nut else ("ВОРОН" if is_crow else "РИФТ"), HORIZONTAL_ALIGNMENT_CENTER, 90, 8 if is_nut else 9, frame_col)
-	draw_string(font, Vector2(112, 202), "45 HP • ТАРАН" if is_nut else ("3 прыжка • Стая" if is_crow else "2 прыжка • Волна"), HORIZONTAL_ALIGNMENT_CENTER, 94, 6, Color(0.84, 0.88, 0.96))
+	draw_string(font, Vector2(112, 202), "30 HP • ТАРАН" if is_nut else ("3 прыжка • Стая" if is_crow else "2 прыжка • Волна"), HORIZONTAL_ALIGNMENT_CENTER, 94, 6, Color(0.84, 0.88, 0.96))
 
 	# 1. Character button
 	var sbg := Color(0.32, 0.06, 0.10, 0.96) if is_nut else (Color(0.28, 0.08, 0.12, 0.96) if is_crow else Color(0.10, 0.24, 0.30, 0.92))
@@ -3966,8 +4005,12 @@ func _draw_hero_portrait() -> void:
 
 
 func _draw_hud(font: Font) -> void:
-	_draw_mm_bar(Vector2(14, 72), hp_disp, float(_max_hp()), Color(1.0, 0.28, 0.32) if hero_skin == "nut" else Color(1.0, 0.94, 0.32), Color(0.76, 0.08, 0.14) if hero_skin == "nut" else Color(1.0, 0.42, 0.14), "HP", font)
-	_draw_mm_bar(Vector2(32, 72), energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN", font)
+	if hero_skin == "nut":
+		_draw_nut_bar(Vector2(14, 72), hp_disp, float(_max_hp()), true, font)
+		_draw_nut_bar(Vector2(40, 72), energy, 100.0, false, font)
+	else:
+		_draw_mm_bar(Vector2(14, 72), hp_disp, float(_max_hp()), Color(1.0, 0.94, 0.32), Color(1.0, 0.42, 0.14), "HP", font)
+		_draw_mm_bar(Vector2(32, 72), energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN", font)
 	_draw_hero_portrait()
 	var w_lbl := ("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES])
 	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 296, 10, Color(1.0, 0.88, 0.45))
@@ -3999,6 +4042,111 @@ func _draw_mm_bar(pos: Vector2, val: float, max_v: float, c_top: Color, c_bot: C
 		else:
 			draw_rect(Rect2(pos.x + 1, sy, bw - 2, sh), Color(0.12, 0.14, 0.22, 0.82))
 	draw_string(font, Vector2(pos.x - 2, pos.y - 6), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, c_top)
+
+
+func _draw_nut_bar(pos: Vector2, val: float, max_v: float, is_hp: bool, font: Font) -> void:
+	# Vertical 16-bit Sega Genesis bar inspired by image-3.png + Christmas / New Year motif!
+	var bw := 11.0
+	var bh := 108.0
+	var cx: float = pos.x + bw * 0.5
+	var ratio: float = clampf(val / maxf(1.0, max_v), 0.0, 1.0)
+	var is_low: bool = is_hp and hp < int(ceil(float(_max_hp()) * 0.5))
+	var en_full: bool = (not is_hp) and energy >= 100.0
+	var pulse: float = 0.5 + 0.5 * sin(t * (12.0 if (is_low or en_full) else 5.5))
+
+	# Flickering golden-orange starburst flame crown (top of image-3.png!)
+	var fy: float = pos.y - 4.0
+	var ray_a: float = 0.72 + pulse * 0.28
+	var fcol := Color(1.0, 0.22 + pulse * 0.25, 0.28, ray_a) if is_low else Color(1.0, 0.64 + pulse * 0.24, 0.14, ray_a)
+	for ra in [-2.6, -2.0, -1.57, -1.1, -0.5, -0.15, 3.0]:
+		var rlen: float = (9.5 if absf(ra + 1.57) < 0.2 else 7.5) + sin(t * 18.0 + ra * 5.0) * 1.4
+		draw_line(Vector2(cx, fy + 1.0), Vector2(cx + cos(ra) * rlen, fy + 1.0 + sin(ra) * rlen), fcol, 1.5)
+	draw_circle(Vector2(cx, fy + 1.0), 2.5, Color(1.0, 0.94, 0.55, 0.92))
+	# Dark conical turret finial cap + icy steel flange collar
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - 4.0, pos.y + 1.0), Vector2(cx - 2.0, pos.y - 5.0), Vector2(cx + 2.0, pos.y - 5.0), Vector2(cx + 4.0, pos.y + 1.0)]), Color(0.08, 0.08, 0.14))
+	draw_rect(Rect2(pos.x - 2.5, pos.y + 0.5, bw + 5.0, 2.5), Color(0.56, 0.78, 0.96))
+	draw_rect(Rect2(pos.x - 1.5, pos.y + 0.5, bw + 3.0, 1.2), Color(0.88, 0.96, 1.0))
+
+	# Outer steel-ice glass tube casing (beveled 16-bit metallic blue-silver!)
+	draw_rect(Rect2(pos.x - 1.0, pos.y + 2.0, bw + 2.0, bh + 2.0), Color(0.08, 0.12, 0.24, 0.96))
+	draw_rect(Rect2(pos.x, pos.y + 3.0, bw, bh), Color(0.42, 0.62, 0.84))
+	draw_rect(Rect2(pos.x, pos.y + 3.0, 2.0, bh), Color(0.86, 0.95, 1.0))
+	draw_rect(Rect2(pos.x + bw - 1.5, pos.y + 3.0, 1.5, bh), Color(0.24, 0.36, 0.54))
+	# Dark inner frosted glass recess
+	var ix: float = pos.x + 2.0
+	var iw: float = bw - 4.0
+	draw_rect(Rect2(ix, pos.y + 4.0, iw, bh - 2.0), Color(0.10, 0.16, 0.26, 0.96))
+
+	# Festive Sega Genesis liquid fill!
+	var fill_h: float = floorf((bh - 2.0) * ratio)
+	var fy_top: float = pos.y + bh + 2.0 - fill_h
+	if fill_h > 0.0:
+		var seg_h := 4.0
+		var n_seg: int = int(ceil(fill_h / seg_h))
+		for si in range(n_seg):
+			var y0: float = maxf(fy_top, pos.y + bh + 2.0 - float(si + 1) * seg_h)
+			var y1: float = pos.y + bh + 2.0 - float(si) * seg_h
+			var sh: float = maxf(1.0, y1 - y0)
+			var col: Color
+			if is_hp:
+				if is_low:
+					# Undead Bells cursed spectral ice-crimson candy pulse!
+					col = Color(1.0, 0.18 + pulse * 0.16, 0.30) if (si + int(t * 7.0)) % 2 == 0 else Color(0.42, 0.72, 0.98)
+				else:
+					# Classic Christmas ruby candy-cane diagonal stripes!
+					col = Color(0.95, 0.14, 0.26) if (si + int(t * 3.0)) % 3 != 0 else Color(1.0, 0.90, 0.92)
+			else:
+				if en_full:
+					col = Color(1.0, 0.88, 0.26) if (si + int(t * 10.0)) % 2 == 0 else Color(1.0, 0.98, 0.78)
+				else:
+					# Frosted pine-emerald / glowing cyan garland!
+					col = Color(0.16, 0.78, 0.56) if (si + int(t * 3.0)) % 3 != 0 else Color(0.98, 0.86, 0.30)
+			draw_rect(Rect2(ix, y0, iw, sh), col)
+		# Crisp specular glass highlight ribbon down left side of liquid
+		draw_rect(Rect2(ix + 1.0, fy_top, 1.4, fill_h), Color(1.0, 1.0, 1.0, 0.48))
+
+	# 3 Horizontal steel cross-bar dividers matching image-3.png (50% EXTRA WIDE winged marker!)
+	for q in [0.25, 0.50, 0.75]:
+		var ty: float = pos.y + 3.0 + bh * (1.0 - q)
+		var wing: float = 6.5 if absf(q - 0.5) < 0.02 else 3.5
+		draw_rect(Rect2(pos.x - wing, ty - 1.0, bw + wing * 2.0, 2.6), Color(0.08, 0.12, 0.24))
+		draw_rect(Rect2(pos.x - wing + 0.5, ty - 0.6, bw + wing * 2.0 - 1.0, 1.6), Color(0.68, 0.86, 1.0) if absf(q - 0.5) < 0.02 else Color(0.46, 0.66, 0.88))
+		draw_line(Vector2(pos.x - wing + 1.0, ty - 0.6), Vector2(pos.x + bw + wing - 1.0, ty - 0.6), Color(0.92, 0.98, 1.0), 0.9)
+		if absf(q - 0.5) < 0.02:
+			# Festive ruby/gold Xmas bulbs marking the exact 15 HP (50%) Undead Bells threshold!
+			var bcol := Color(1.0, 0.22 + pulse * 0.22, 0.32) if is_hp else Color(1.0, 0.88, 0.28)
+			draw_circle(Vector2(pos.x - wing, ty + 0.2), 1.8, bcol)
+			draw_circle(Vector2(pos.x + bw + wing, ty + 0.2), 1.8, bcol)
+
+	# Sculpted frosty blue-silver 16-bit Sega pixel skull pedestal (image-3.png!)
+	var sy: float = pos.y + bh + 3.0
+	# Cranium
+	draw_rect(Rect2(cx - 7.0, sy, 14.0, 11.0), Color(0.08, 0.12, 0.24))
+	draw_rect(Rect2(cx - 6.0, sy + 1.0, 12.0, 9.0), Color(0.62, 0.80, 0.98))
+	draw_rect(Rect2(cx - 5.0, sy + 1.0, 10.0, 3.0), Color(0.90, 0.96, 1.0))
+	draw_rect(Rect2(cx - 4.0, sy + 9.0, 8.0, 5.0), Color(0.08, 0.12, 0.24))
+	draw_rect(Rect2(cx - 3.0, sy + 9.0, 6.0, 4.0), Color(0.76, 0.88, 1.0))
+	# Deep dark eye sockets (glowing red eyes in Undead Bells < 15 HP state!)
+	draw_rect(Rect2(cx - 4.8, sy + 4.2, 3.6, 3.4), Color(0.05, 0.04, 0.10))
+	draw_rect(Rect2(cx + 1.2, sy + 4.2, 3.6, 3.4), Color(0.05, 0.04, 0.10))
+	if is_low:
+		draw_rect(Rect2(cx - 3.6, sy + 5.2, 1.4, 1.4), Color(1.0, 0.22, 0.34))
+		draw_rect(Rect2(cx + 2.2, sy + 5.2, 1.4, 1.4), Color(1.0, 0.22, 0.34))
+	elif en_full:
+		draw_rect(Rect2(cx - 3.6, sy + 5.2, 1.4, 1.4), Color(1.0, 0.90, 0.30))
+		draw_rect(Rect2(cx + 2.2, sy + 5.2, 1.4, 1.4), Color(1.0, 0.90, 0.30))
+	# Triangular nose cavity + serrated skull teeth
+	draw_rect(Rect2(cx - 0.8, sy + 7.4, 1.6, 1.6), Color(0.06, 0.06, 0.12))
+	for tx in [-2.0, 0.0, 2.0]:
+		draw_line(Vector2(cx + tx, sy + 10.0), Vector2(cx + tx, sy + 12.8), Color(0.14, 0.18, 0.30), 0.9)
+	# Tiny Christmas holly leaves & red berry tucked on the skull temple!
+	draw_rect(Rect2(cx + 4.0, sy, 3.0, 2.0), Color(0.16, 0.68, 0.36))
+	draw_rect(Rect2(cx + 5.0, sy + 1.5, 2.2, 2.0), Color(0.12, 0.56, 0.30))
+	draw_circle(Vector2(cx + 4.5, sy + 1.5), 1.3, Color(1.0, 0.18, 0.28))
+
+	# Crisp numeric label above flame
+	var lcol := Color(1.0, 0.42, 0.50) if is_low else (Color(1.0, 0.90, 0.38) if is_hp else Color(0.55, 1.0, 0.86))
+	draw_string(font, Vector2(pos.x - 4.0, pos.y - 14.0), "%d" % int(round(val)) if is_hp else "EN", HORIZONTAL_ALIGNMENT_CENTER, int(bw + 8.0), 6, lcol)
 
 
 func _draw_cutscene(font: Font) -> void:
