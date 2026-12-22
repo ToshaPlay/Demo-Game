@@ -1400,19 +1400,6 @@ func _input(event: InputEvent) -> void:
 			_start_cutscene_from_setup()
 		return
 
-	if phase == "sandbox":
-		if is_esc:
-			phase = "setup"
-			setup_sub = ""
-			AudioManager.play_sfx("click", 0.9)
-			return
-		elif k == KEY_TAB:
-			sb_panel_open = not sb_panel_open
-			return
-		elif k == KEY_R:
-			hp = _max_hp()
-			energy = 100.0
-			return
 	if k == KEY_P and (phase == "fight" or phase == "sandbox"):
 		paused = not paused
 		photo_hide_hud = false
@@ -1443,6 +1430,19 @@ func _input(event: InputEvent) -> void:
 			phase = "setup"
 			setup_sub = ""
 		return
+
+	if phase == "sandbox":
+		if is_esc:
+			phase = "setup"
+			setup_sub = ""
+			AudioManager.play_sfx("click", 0.9)
+			return
+		elif k == KEY_TAB:
+			sb_panel_open = not sb_panel_open
+			return
+		elif k == KEY_R:
+			hp = _max_hp()
+			energy = 100.0
 			return
 		elif k == KEY_1:
 			_sandbox_spawn(GunsawData.ORDER[sb_sel], false)
@@ -1451,7 +1451,7 @@ func _input(event: InputEvent) -> void:
 			_sandbox_spawn(GunsawData.ORDER[sb_sel], true)
 			return
 		elif k == KEY_3:
-			barrels.append({"x": clampf(px + facing * 76.0, 56.0, ARENA_W - 56.0), "y": FLOOR_Y - 12.0, "hp": 2, "fuse": 0.0, "flash": 0.0, "dead": false})
+			_spawn_barrel_at(clampf(px + facing * 76.0, 56.0, ARENA_W - 56.0), FLOOR_Y - 12.0, GunsawRiftExt.BARREL_TYPES[sb_barrel_idx % GunsawRiftExt.BARREL_TYPES.size()])
 			return
 
 	if phase == "glory_kill":
