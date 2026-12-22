@@ -2916,8 +2916,8 @@ func _spawn_yellow_gibs(pos: Vector2) -> void:
 		var gkind: String = String(organ_plan[i])
 		var ang := rng.randf_range(-PI * 0.96, -0.04) if i < 11 else rng.randf_range(0.0, TAU)
 		var spd := rng.randf_range(95.0, 275.0)
-		var gw: float = 12.0 if gkind in ["brain", "lungs", "intestine", "heart"] else (8.0 if gkind in ["gore", "bone"] else 10.0)
-		var gh: float = 10.0 if gkind not in ["gore", "bone", "rib"] else (6.5 if gkind == "rib" else 7.0)
+		var gw: float = 7.0 if gkind in ["brain", "lungs", "intestine", "heart"] else (4.5 if gkind in ["gore", "bone"] else 5.8)
+		var gh: float = 5.8 if gkind not in ["gore", "bone", "rib"] else (3.8 if gkind == "rib" else 4.0)
 		gibs.append({
 			"x": pos.x + rng.randf_range(-6.0, 6.0),
 			"y": pos.y + rng.randf_range(-8.0, 4.0),
@@ -3180,6 +3180,9 @@ func _trigger_glory_kill(sid: String, from_menu: bool = false) -> void:
 
 
 func _popup(pos: Vector2, txt: String, col: Color) -> void:
+	# Keep Rift combat screen clean: show floating toasts only inside the pre-Rift setup screen!
+	if phase != "setup":
+		return
 	popups.append({"x": pos.x, "y": pos.y, "txt": txt, "col": col, "life": 0.92})
 
 
@@ -3946,7 +3949,7 @@ func _draw_gibs_and_stains() -> void:
 			var gkind: String = String(g.get("kind", "gore"))
 			if gib_tex.has(gkind):
 				var gtex: Texture2D = gib_tex[gkind]
-				_draw_spr_rot(gtex, Vector2(float(g["x"]), float(g["y"])), false, 0.95, rad_to_deg(float(g["rot"])), Color(1.0, 1.0, 1.0, ga))
+				_draw_spr_rot(gtex, Vector2(float(g["x"]), float(g["y"])), false, 0.54, rad_to_deg(float(g["rot"])), Color(1.0, 1.0, 1.0, ga))
 			else:
 				var gc: Color = g["col"]
 				var gw: float = float(g["w"])
