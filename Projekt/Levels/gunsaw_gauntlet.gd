@@ -86,10 +86,11 @@ const DIALOGUE_CROW := [
 	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.78, 0.28), "txt": "Стой ровно, Ворон. Двадцать волн... и постарайся не будить то, что спит в твоём глазу."},
 ]
 
-const SETUP_SKIN_RECT := Rect2(202, 108, 240, 28)
-const SETUP_ARENA_RECT := Rect2(202, 144, 240, 28)
-const SETUP_ENDLESS_RECT := Rect2(202, 180, 240, 28)
-const SETUP_START_RECT := Rect2(134, 224, 308, 36)
+const SETUP_SKIN_RECT := Rect2(202, 100, 240, 26)
+const SETUP_ARENA_RECT := Rect2(202, 134, 240, 26)
+const SETUP_ENDLESS_RECT := Rect2(202, 168, 240, 26)
+const SETUP_HARD_RECT := Rect2(202, 202, 240, 26)
+const SETUP_START_RECT := Rect2(134, 244, 308, 34)
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
 
@@ -123,6 +124,7 @@ var nut_slash_hits: Array = []
 var nut_taunt_cd := 0.0
 var nut_music_low := false
 var nut_gifts: Array = []
+var hard_mode := false
 
 var hero_tex := {}
 var crow_tex := {}
@@ -705,6 +707,13 @@ func _toggle_endless() -> void:
 	queue_redraw()
 
 
+func _toggle_hard_mode() -> void:
+	hard_mode = not hard_mode
+	AudioManager.play_sfx("powerup" if hard_mode else "click", 0.78 if hard_mode else 0.92)
+	_popup(Vector2(W * 0.5, 42.0), "ХАРДМОД: ВКЛ (2× HP + АТАКИ)" if hard_mode else "ХАРДМОД: ВЫКЛ", Color(1.0, 0.24, 0.34) if hard_mode else Color(0.75, 0.82, 0.92))
+	queue_redraw()
+
+
 func _exit_gauntlet() -> void:
 	AudioManager.reset_bgm_fx()
 	AudioManager.play_sfx("click", 0.9)
@@ -726,6 +735,9 @@ func _input(event: InputEvent) -> void:
 				return
 			if SETUP_ENDLESS_RECT.has_point(mp):
 				_toggle_endless()
+				return
+			if SETUP_HARD_RECT.has_point(mp):
+				_toggle_hard_mode()
 				return
 			if SETUP_START_RECT.has_point(mp):
 				_start_cutscene_from_setup()
@@ -764,6 +776,8 @@ func _input(event: InputEvent) -> void:
 			_cycle_arena()
 		elif k == KEY_B or k == KEY_TAB:
 			_toggle_endless()
+		elif k == KEY_M:
+			_toggle_hard_mode()
 		elif k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
 			_start_cutscene_from_setup()
 		return
@@ -1307,7 +1321,7 @@ func _materialize_wave() -> void:
 		var sp: Dictionary = ps["sp"]
 		var sx: float = float(ps["x"])
 		var sy: float = float(ps["y"])
-		var base_hp: int = int(ps["hp"])
+		var base_hp: int = int(ps["hp"]) * (2 if hard_mode else 1)
 		var speed_mult: float = float(ps["spd_mult"])
 		enemies.append({
 			"id": sid,
@@ -1330,6 +1344,9 @@ func _materialize_wave() -> void:
 			"dead_t": 0.0,
 			"tongue_t": 0.0,
 			"tongue_len": 0.0,
+			"tongue_ang": 0.0,
+			"kick_cd": rng.randf_range(0.4, 1.2),
+			"hm_volley_cd": rng.randf_range(3.2, 5.2),
 			"rage": false,
 			"jump_cd": rng.randf_range(0.6, 1.8),
 			"dodge_cd": rng.randf_range(0.8, 2.2),
@@ -2347,12 +2364,59 @@ func _update_enemies(dt: float) -> void:
 		if e["tongue_t"] > 0.0:
 			e["tongue_t"] -= dt
 			e["tongue_len"] = sin(clampf(float(e["tongue_t"]) / 0.45, 0.0, 1.0) * PI) * 165.0
-			if absf((float(e["x"]) + float(e["dir"]) * float(e["tongue_len"])) - px) < 22.0 and absf(float(e["y"]) - py) < 28.0:
+			var tang: float = float(e.get("tongue_ang", 0.0 if float(e["dir"]) >= 0.0 else PI))
+			var tp0 := Vector2(float(e["x"]), float(e["y"]) - 4.0)
+			var tp1 := tp0 + Vector2(cos(tang), sin(tang)) * float(e["tongue_len"])
+			var seg_v := tp1 - tp0
+			var seg_l2: float = maxf(1.0, seg_v.length_squared())
+			var proj_t: float = clampf((Vector2(px, py) - tp0).dot(seg_v) / seg_l2, 0.0, 1.0)
+			var closest := tp0 + seg_v * proj_t
+			if closest.distance_to(Vector2(px, py)) < 16.0:
 				_damage_hero(sid, 2, e["x"])
 				e["tongue_t"] = 0.0
 				e["tongue_len"] = 0.0
 		else:
 			e["tongue_len"] = 0.0
+
+		# HARD MODE 2 Bonus Attacks (ONLY active when hard_mode == true!)
+		if hard_mode and not e["dead"] and phase == "fight":
+			e["kick_cd"] = float(e.get("kick_cd", 0.0)) - dt
+			e["hm_volley_cd"] = float(e.get("hm_volley_cd", 4.0)) - dt
+			var hdist_hm: float = absf(float(e["x"]) - px)
+			var vdist_hm: float = absf(float(e["y"]) - py)
+			# Bonus Attack #1: Close-range heavy knockback kick (Baron & Icke kick especially hard!)
+			if hdist_hm < 38.0 and vdist_hm < 28.0 and float(e["kick_cd"]) <= 0.0 and nut_ram_t <= 0.0:
+				var is_heavy_k: bool = sid in ["baron", "icke"]
+				e["kick_cd"] = 2.1 if is_heavy_k else 2.8
+				var kdir: float = 1.0 if px >= float(e["x"]) else -1.0
+				e["dir"] = kdir
+				e["state"] = "attack"
+				e["st_t"] = 0.36
+				_spawn_ring(Vector2(e["x"] + kdir * 14.0, e["y"]), Color(1.0, 0.32, 0.22), 34.0, 220.0, 3.0)
+				_spawn_particles(Vector2(e["x"] + kdir * 16.0, e["y"]), 12, Color(1.0, 0.72, 0.24), 50.0, 175.0, 90.0, 0.28, 2.2)
+				_popup(Vector2(e["x"], e["y"] - 28.0), "ОТВАЛИ!" if sid == "icke" else ("ПИНОК БАРОНА!" if sid == "baron" else "ПИНОК!"), Color(1.0, 0.42, 0.26))
+				AudioManager.play_sfx("stomp", 0.72)
+				_damage_hero(sid, 1, float(e["x"]))
+				if invuln > 0.0 and hero_hurt_t >= 0.30:
+					vx = kdir * (365.0 if is_heavy_k else 305.0)
+					vy = -225.0 if is_heavy_k else -195.0
+			# Bonus Attack #2: Extra 3-way fan spread (ranged) or ground shockwave (brawlers)
+			elif float(e["hm_volley_cd"]) <= 0.0 and hdist_hm < 320.0:
+				e["hm_volley_cd"] = rng.randf_range(3.8, 5.6)
+				e["state"] = "attack"
+				e["st_t"] = 0.34
+				var hm_p := Vector2(float(e["x"]) + float(e["dir"]) * 12.0, float(e["y"]) - 4.0)
+				if sid in ["albino", "roza", "velvet", "shelly", "orange", "crystal"]:
+					var d_hm := _lead_target(e, 195.0)
+					for fa in [-0.28, 0.0, 0.28]:
+						projs.append({"x": hm_p.x, "y": hm_p.y, "vx": d_hm.rotated(fa).x * 195.0, "vy": d_hm.rotated(fa).y * 195.0, "col": Color(1.0, 0.24, 0.34), "r": 5.0, "src": sid, "fx": "none", "life": 2.6, "parried": false})
+					_popup(Vector2(e["x"], e["y"] - 28.0), "ВЕЕР!", Color(1.0, 0.34, 0.40))
+				else:
+					var wdir_hm: float = 1.0 if px >= float(e["x"]) else -1.0
+					projs.append({"x": hm_p.x, "y": minf(FLOOR_Y - 8.0, float(e["y"]) + 6.0), "vx": wdir_hm * 218.0, "vy": 0.0, "col": Color(1.0, 0.42, 0.16), "r": 7.2, "src": sid, "fx": "heavy", "life": 2.4, "parried": false})
+					_spawn_ring(Vector2(hm_p.x, hm_p.y + 8.0), Color(1.0, 0.42, 0.18), 32.0, 190.0, 2.8)
+					_popup(Vector2(e["x"], e["y"] - 28.0), "ВОЛНА!", Color(1.0, 0.56, 0.20))
+				AudioManager.play_sfx("click", 0.65)
 
 		if e["burst"] > 0:
 			e["burst_t"] -= dt
@@ -2380,6 +2444,17 @@ func _update_enemies(dt: float) -> void:
 						_fire_enemy(e)
 					elif sid == "crystal":
 						e["tongue_t"] = 0.48
+						var cdx: float = px - float(e["x"])
+						var cdy: float = py - (float(e["y"]) - 4.0)
+						var cdir: float = float(e["dir"])
+						# Strictly clamp tongue angle inside the hemisphere Crystal is facing!
+						if cdir >= 0.0:
+							cdx = maxf(6.0, cdx)
+							e["tongue_ang"] = clampf(atan2(cdy, cdx), -1.32, 1.32)
+						else:
+							cdx = minf(-6.0, cdx)
+							var raw_a: float = atan2(cdy, -cdx)
+							e["tongue_ang"] = PI - clampf(raw_a, -1.32, 1.32)
 						AudioManager.play_sfx("click", 0.55)
 					elif sid == "milky":
 						_fire_enemy(e)
@@ -2753,7 +2828,18 @@ func _update_capsules(dt: float) -> void:
 				_enemy_say(heal_live[rng.randi() % heal_live.size()], "hero_heal", true)
 			continue
 		if c["life"] > 0.0:
-			alive.append(c)
+			var e_stole := false
+			if hard_mode:
+				for he in enemies:
+					if not he["dead"] and int(he["hp"]) < int(he["max_hp"]) and Vector2(c["x"] - he["x"], c["y"] - he["y"]).length() < 22.0:
+						he["hp"] = mini(int(he["max_hp"]), int(he["hp"]) + 2)
+						_spawn_ring(Vector2(c["x"], c["y"]), Color(1.0, 0.34, 0.42), 30.0, 170.0, 2.5)
+						_popup(Vector2(he["x"], he["y"] - 26.0), "ВРАГ +2 HP!", Color(1.0, 0.42, 0.48))
+						AudioManager.play_sfx("one_up", 0.78)
+						e_stole = true
+						break
+			if not e_stole:
+				alive.append(c)
 	capsules = alive
 	var alive_gifts: Array = []
 	for g in nut_gifts:
@@ -2769,7 +2855,18 @@ func _update_capsules(dt: float) -> void:
 			_popup(Vector2(g["x"], g["y"] - 20.0), "ПОДАРОК! +1 HP", Color(1.0, 0.88, 0.28))
 			AudioManager.play_sfx("one_up", 1.32)
 		elif g["life"] > 0.0:
-			alive_gifts.append(g)
+			var g_stole := false
+			if hard_mode:
+				for he in enemies:
+					if not he["dead"] and int(he["hp"]) < int(he["max_hp"]) and Vector2(g["x"] - he["x"], g["y"] - he["y"]).length() < 22.0:
+						he["hp"] = mini(int(he["max_hp"]), int(he["hp"]) + 2)
+						_spawn_ring(Vector2(g["x"], g["y"]), Color(1.0, 0.38, 0.28), 32.0, 180.0, 2.5)
+						_popup(Vector2(he["x"], he["y"] - 26.0), "УКРАЛ ПОДАРОК!", Color(1.0, 0.56, 0.26))
+						AudioManager.play_sfx("one_up", 0.72)
+						g_stole = true
+						break
+			if not g_stole:
+				alive_gifts.append(g)
 	nut_gifts = alive_gifts
 
 
@@ -3030,7 +3127,10 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	blocking = false
 	block_t = 0.0
 	hero_hurt_t = 0.36
-	hp = maxi(0, hp - dmg)
+	var eff_dmg: int = dmg * 2 if hero_skin == "nut" else dmg
+	hp = maxi(0, hp - eff_dmg)
+	if hero_skin == "nut":
+		_popup(Vector2(px, py - 24.0), "-%d (×2!)" % eff_dmg, Color(1.0, 0.24, 0.32))
 	invuln = 1.35 if hero_skin == "nut" else 0.72
 	shake = 6.2
 	flash_a = 0.15
@@ -3257,7 +3357,8 @@ func _draw() -> void:
 				draw_rect(Rect2(float(e["x"]) + (10.0 if e["dir"] >= 0.0 else -12.0), sw_y, 2.0, 3.0), Color(0.55, 0.92, 1.0, 0.85))
 		if e["tongue_len"] > 2.0:
 			var p0 := Vector2(e["x"], e["y"] - 4.0)
-			var p1 := Vector2(e["x"] + e["dir"] * e["tongue_len"], e["y"] - 4.0)
+			var tang_d: float = float(e.get("tongue_ang", 0.0 if float(e["dir"]) >= 0.0 else PI))
+			var p1 := p0 + Vector2(cos(tang_d), sin(tang_d)) * float(e["tongue_len"])
 			draw_line(p0, p1, Color(1.0, 0.42, 0.72), 4.5)
 			draw_circle(p1, 4.5, Color(1.0, 0.68, 0.88))
 		if not e["dead"]:
@@ -3893,7 +3994,7 @@ func _draw_low_hp_fx(font: Font) -> void:
 func _draw_setup_overlay(font: Font) -> void:
 	# Clean translucent pre-launch setup window before entering the Rift!
 	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.02, 0.06, 0.56))
-	var panel := Rect2(106, 42, 364, 240)
+	var panel := Rect2(106, 30, 364, 266)
 	var is_crow := hero_skin == "crow"
 	var is_nut := hero_skin == "nut"
 	var c_un := _crow_unlocked()
@@ -3934,19 +4035,26 @@ func _draw_setup_overlay(font: Font) -> void:
 	var ebd := Color(0.42, 0.96, 1.0) if endless_mode else Color(0.62, 0.42, 0.68)
 	draw_rect(SETUP_ENDLESS_RECT, ebg)
 	draw_rect(SETUP_ENDLESS_RECT, ebd, false, 1.8)
-	draw_string(font, SETUP_ENDLESS_RECT.position + Vector2(0, 18), "БЕСКОНЕЧНО: ВКЛ  [B]" if endless_mode else "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ENDLESS_RECT.size.x), 8, Color(0.78, 1.0, 1.0) if endless_mode else Color(0.88, 0.80, 0.96))
+	draw_string(font, SETUP_ENDLESS_RECT.position + Vector2(0, 17), "БЕСКОНЕЧНО: ВКЛ  [B]" if endless_mode else "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ENDLESS_RECT.size.x), 8, Color(0.78, 1.0, 1.0) if endless_mode else Color(0.88, 0.80, 0.96))
+
+	# 4. Hard Mode button (2x enemy HP + 2 bonus attacks + enemy pickup heals!)
+	var hbg := Color(0.46, 0.08, 0.14, 0.96) if hard_mode else Color(0.18, 0.12, 0.20, 0.92)
+	var hbd := Color(1.0, 0.28, 0.36) if hard_mode else Color(0.56, 0.42, 0.56)
+	draw_rect(SETUP_HARD_RECT, hbg)
+	draw_rect(SETUP_HARD_RECT, hbd, false, 1.8)
+	draw_string(font, SETUP_HARD_RECT.position + Vector2(0, 17), "ХАРДМОД: ВКЛ (2× HP + АТАКИ)  [M]" if hard_mode else "ХАРДМОД: ВЫКЛ  [M]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_HARD_RECT.size.x), 8, Color(1.0, 0.86, 0.88) if hard_mode else Color(0.84, 0.78, 0.88))
 
 	# Big Start CTA button
 	var pulse := 0.5 + 0.5 * sin(t * 5.0)
 	draw_rect(SETUP_START_RECT, Color(0.16 + pulse * 0.08, 0.46 + pulse * 0.10, 0.26, 0.98))
 	draw_rect(SETUP_START_RECT, Color(0.62, 1.0, 0.72), false, 2.2)
-	draw_string(font, SETUP_START_RECT.position + Vector2(0, 23), "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_START_RECT.size.x), 12, Color(0.95, 1.0, 0.96))
+	draw_string(font, SETUP_START_RECT.position + Vector2(0, 22), "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_START_RECT.size.x), 12, Color(0.95, 1.0, 0.96))
 
 	# Subtle footer hint & inline toast message when locked/toggled
 	if not popups.is_empty():
 		var lp_p: Dictionary = popups[popups.size() - 1]
 		draw_string(font, Vector2(panel.position.x, panel.position.y - 8), String(lp_p["txt"]), HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 8, lp_p["col"])
-	draw_string(font, Vector2(panel.position.x, panel.end.y - 8), "Клик или H / N / B  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 7, Color(0.74, 0.78, 0.88))
+	draw_string(font, Vector2(panel.position.x, panel.end.y - 7), "Клик или H / N / B / M  •  ESC — выход", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 7, Color(0.74, 0.78, 0.88))
 
 
 func _draw_hero_portrait() -> void:
@@ -4013,7 +4121,9 @@ func _draw_hud(font: Font) -> void:
 		_draw_mm_bar(Vector2(32, 72), energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN", font)
 	_draw_hero_portrait()
 	var w_lbl := ("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES])
-	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 296, 10, Color(1.0, 0.88, 0.45))
+	if hard_mode:
+		w_lbl += " • HARD"
+	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 360, 10, Color(1.0, 0.34, 0.42) if hard_mode else Color(1.0, 0.88, 0.45))
 	if combo >= 2:
 		draw_string(font, Vector2(W - 140, 44), "КОМБО ×%d" % combo, HORIZONTAL_ALIGNMENT_CENTER, 128, 12, Color(1.0, 0.42, 0.72))
 	var ctrl_txt := "A/D: Марш • SPACE: Прыжок • F: ЗАВОД • SHIFT: САБЛЯ • C/X: Выпад • Q: НА ТАРАН! • ESC: Выход" if hero_skin == "nut" else "A/D: Бег • SPACE: Прыжок • F: БЛОК • C/X/↓+SPACE: Дропкик • SHIFT: PARRY • Q: OVERDRIVE • ESC: Выход"

@@ -6499,10 +6499,11 @@
       const mx = ((e.clientX - rc.left) / rc.width) * CAM_W;
       const my = ((e.clientY - rc.top) / rc.height) * CAM_H;
       if (gg.phase === "setup") {
-        if (mx >= 202 && mx <= 442 && my >= 108 && my <= 136) { toggleGGHeroSkin(); return; }
-        if (mx >= 202 && mx <= 442 && my >= 144 && my <= 172) { cycleGGArena(); return; }
-        if (mx >= 202 && mx <= 442 && my >= 180 && my <= 208) { toggleGGEndless(); return; }
-        if (mx >= 134 && mx <= 442 && my >= 224 && my <= 260) {
+        if (mx >= 202 && mx <= 442 && my >= 100 && my <= 126) { toggleGGHeroSkin(); return; }
+        if (mx >= 202 && mx <= 442 && my >= 134 && my <= 160) { cycleGGArena(); return; }
+        if (mx >= 202 && mx <= 442 && my >= 168 && my <= 194) { toggleGGEndless(); return; }
+        if (mx >= 202 && mx <= 442 && my >= 202 && my <= 228) { toggleGGHardMode(); return; }
+        if (mx >= 134 && mx <= 442 && my >= 244 && my <= 278) {
           gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return;
         }
         return;
@@ -7861,6 +7862,12 @@
     playSfx("click", gg.endless ? 1.25 : 0.85);
     ggPopup(CAM_W / 2, 42, `БЕСКОНЕЧНЫЙ РЕЖИМ: ${gg.endless ? "ВКЛ" : "ВЫКЛ"}`, gg.endless ? "#73f5ff" : "#ffb86b");
   }
+  function toggleGGHardMode() {
+    if (!gg) return;
+    gg.hardMode = !gg.hardMode;
+    playSfx(gg.hardMode ? "powerup" : "click", gg.hardMode ? 0.78 : 0.92);
+    ggPopup(CAM_W / 2, 42, gg.hardMode ? "ХАРДМОД: ВКЛ (2× HP + АТАКИ)" : "ХАРДМОД: ВЫКЛ", gg.hardMode ? "#ff3d57" : "#bfd1eb");
+  }
 
   function enterGunsawGauntlet(fromDev = true) {
     stopWellDoneVideo();
@@ -8013,13 +8020,14 @@
     const isBoss = wnum === 20 || wnum % 5 === 0;
     const n = gg.pendingSpawns.length;
     gg.pendingSpawns.forEach((ps, i) => {
-      const { id: sid, sp, x: sx, y: sy, hp: mhp, spdMult: sm } = ps;
+      const { id: sid, sp, x: sx, y: sy, hp: mhpRaw, spdMult: sm } = ps;
+      const mhp = mhpRaw * (gg.hardMode ? 2 : 1);
       gg.enemies.push({
         id: sid, sp, x: sx, y: sy, vx: 0, vy: 0, dir: -1,
         hp: mhp, maxHp: mhp, spdMult: sm,
         state: "alert", stT: 0.55, atkCd: (sp.atkCd * (0.55 + Math.random() * 0.6)) / sm,
         burst: 0, burstT: 0, flash: 0, dead: false, deadT: 0,
-        tongueT: 0, tongueLen: 0, rage: false,
+        tongueT: 0, tongueLen: 0, tongueAng: 0, kickCd: 0.4 + Math.random() * 0.8, hmVolleyCd: 3.2 + Math.random() * 2.0, rage: false,
         jumpCd: 0.6 + Math.random() * 1.2, dodgeCd: 0.8 + Math.random() * 1.4, dropT: 0, sayCd: 1.2 + Math.random() * 1.8,
         aliveT: 0, longAliveSaid: false, lastOneSaid: false, waveMulti: n >= 2, panicT: 0, hurtT: 0, grounded: false,
       });
@@ -8352,7 +8360,9 @@
     gg.kickCharging = false; gg.kickCharge = 0;
     gg.blocking = false; gg.blockT = 0;
     gg.heroHurtT = 0.36;
-    gg.hp = Math.max(0, gg.hp - dmg);
+    const effDmg = gg.heroSkin === "nut" ? dmg * 2 : dmg;
+    gg.hp = Math.max(0, gg.hp - effDmg);
+    if (gg.heroSkin === "nut") ggPopup(gg.px, gg.py - 24, `-${effDmg} (×2!)`, "#ff3d52");
     gg.invuln = gg.heroSkin === "nut" ? 1.35 : 0.72;
     gg.shake = 5.4;
     gg.flashA = 0.13;
@@ -8403,7 +8413,17 @@
         e.vy = -235;
         addP(d * 175, 14, 3.5, sp.color, "bullet", 0, 2);
         addP(d * 175, 58, 3.5, sp.color, "bullet", 0, 2);
-      } else if (sid === "crystal") e.tongueT = 0.48;
+      } else if (sid === "crystal") {
+        e.tongueT = 0.48;
+        let cdx = gg.px - e.x, cdy = gg.py - (e.y - 4);
+        if (e.dir >= 0) {
+          cdx = Math.max(6, cdx);
+          e.tongueAng = Math.max(-1.32, Math.min(1.32, Math.atan2(cdy, cdx)));
+        } else {
+          cdx = Math.min(-6, cdx);
+          e.tongueAng = Math.PI - Math.max(-1.32, Math.min(1.32, Math.atan2(cdy, -cdx)));
+        }
+      }
       else if (sid === "velvet") addP(d * 150, -70, 6, "#f2f7ff", "web", 220, 2, 2.8);
       else if (sid === "icke") { e.vy = -260; e.vx = d * (e.rage ? 185 : 135); addP(d * 215, 0, 5, "#ff7357", "heavy", 0, 3, 1.9); }
       else if (sid === "shelly") addP(d * 125, -180, 5.6, "#bdff00", "acid", 420, 3, 1.35);
@@ -8531,6 +8551,7 @@
       if (code === "KeyH") { toggleGGHeroSkin(); return; }
       if (code === "KeyN") { cycleGGArena(); return; }
       if (code === "KeyB" || code === "Tab") { toggleGGEndless(); return; }
+      if (code === "KeyM") { toggleGGHardMode(); return; }
       if (code === "Space" || code === "Enter") { gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return; }
       return;
     }
@@ -9089,12 +9110,56 @@
       if (e.tongueT > 0) {
         e.tongueT -= dt;
         e.tongueLen = (1 - Math.abs(e.tongueT / 0.24 - 1)) * 124;
-        const tx = e.x + e.dir * e.tongueLen, ty = e.y - 4;
-        if (Math.hypot(tx - gg.px, ty - gg.py) < 16) {
-          gg.vx = -e.dir * 230; gg.vy = -150; e.tongueT = 0;
+        const tang = e.tongueAng !== undefined ? e.tongueAng : (e.dir >= 0 ? 0 : Math.PI);
+        const tp0x = e.x, tp0y = e.y - 4;
+        const svx = Math.cos(tang) * e.tongueLen, svy = Math.sin(tang) * e.tongueLen;
+        const sl2 = Math.max(1, svx * svx + svy * svy);
+        const pt = Math.max(0, Math.min(1, ((gg.px - tp0x) * svx + (gg.py - tp0y) * svy) / sl2));
+        const cx = tp0x + svx * pt, cy = tp0y + svy * pt;
+        if (Math.hypot(cx - gg.px, cy - gg.py) < 16) {
+          gg.vx = -Math.sign(svx || e.dir) * 230; gg.vy = -150; e.tongueT = 0; e.tongueLen = 0;
           damageGGHero(e.id, 2, e.x);
         }
       } else e.tongueLen = 0;
+
+      // HARD MODE 2 Bonus Attacks (ONLY active when gg.hardMode == true!)
+      if (gg.hardMode && !e.dead && gg.phase === "fight") {
+        e.kickCd = (e.kickCd || 0) - dt;
+        e.hmVolleyCd = (e.hmVolleyCd !== undefined ? e.hmVolleyCd : 4.0) - dt;
+        const hDistHm = Math.abs(e.x - gg.px), vDistHm = Math.abs(e.y - gg.py);
+        if (hDistHm < 38 && vDistHm < 28 && e.kickCd <= 0 && (gg.nutRamT || 0) <= 0) {
+          const isHeavyK = e.id === "baron" || e.id === "icke";
+          e.kickCd = isHeavyK ? 2.1 : 2.8;
+          const kdir = gg.px >= e.x ? 1 : -1;
+          e.dir = kdir; e.state = "attack"; e.stT = 0.36;
+          ggSpawnRing(e.x + kdir * 14, e.y, "#ff5238", 34, 220, 3.0);
+          ggSpawnParticles(e.x + kdir * 16, e.y, 12, "#ffb83d", 50, 175, 90, 0.28, 2.2);
+          ggPopup(e.x, e.y - 28, e.id === "icke" ? "ОТВАЛИ!" : e.id === "baron" ? "ПИНОК БАРОНА!" : "ПИНОК!", "#ff6b42");
+          playSfx("stomp", 0.72);
+          damageGGHero(e.id, 1, e.x);
+          if (gg.invuln > 0 && (gg.heroHurtT || 0) >= 0.30) {
+            gg.vx = kdir * (isHeavyK ? 365 : 305);
+            gg.vy = isHeavyK ? -225 : -195;
+          }
+        } else if (e.hmVolleyCd <= 0 && hDistHm < 320) {
+          e.hmVolleyCd = 3.8 + Math.random() * 1.8;
+          e.state = "attack"; e.stT = 0.34;
+          const hmx = e.x + e.dir * 12, hmy = e.y - 4;
+          if (["albino", "roza", "velvet", "shelly", "orange", "crystal"].includes(e.id)) {
+            const ang0 = Math.atan2(gg.py - hmy, gg.px - hmx);
+            for (const fa of [-0.28, 0, 0.28]) {
+              gg.projs.push({ x: hmx, y: hmy, vx: Math.cos(ang0 + fa) * 195, vy: Math.sin(ang0 + fa) * 195, r: 5.0, col: "#ff3d57", kind: "bullet", grav: 0, src: e.id, dmg: 1, ref: false, life: 2.6 });
+            }
+            ggPopup(e.x, e.y - 28, "ВЕЕР!", "#ff5766");
+          } else {
+            const wdirHm = gg.px >= e.x ? 1 : -1;
+            gg.projs.push({ x: hmx, y: Math.min(GG_FLOOR_Y - 8, e.y + 6), vx: wdirHm * 218, vy: 0, r: 7.2, col: "#ff6b29", kind: "heavy", grav: 0, src: e.id, dmg: 2, ref: false, life: 2.4 });
+            ggSpawnRing(hmx, hmy + 8, "#ff6b2e", 32, 190, 2.8);
+            ggPopup(e.x, e.y - 28, "ВОЛНА!", "#ff8f33");
+          }
+          playSfx("click", 0.65);
+        }
+      }
 
       e.stT -= dt; e.atkCd -= dt;
       e.jumpCd = Math.max(0, (e.jumpCd || 0) - dt);
@@ -9295,6 +9360,16 @@
         if (healLive.length) ggEnemySay(healLive[Math.floor(Math.random() * healLive.length)], "hero_heal", true);
         gg.capsules.splice(i, 1);
       } else if (c.life <= 0) gg.capsules.splice(i, 1);
+      else if (gg.hardMode) {
+        const thief = gg.enemies.find((he) => !he.dead && he.hp < he.maxHp && Math.hypot(c.x - he.x, c.y - he.y) < 22);
+        if (thief) {
+          thief.hp = Math.min(thief.maxHp, thief.hp + 2);
+          ggSpawnRing(c.x, c.y, "#ff576b", 30, 170, 2.5);
+          ggPopup(thief.x, thief.y - 26, "ВРАГ +2 HP!", "#ff6b7a");
+          playSfx("one_up", 0.78);
+          gg.capsules.splice(i, 1);
+        }
+      }
     }
     gg.nutGifts = gg.nutGifts || [];
     for (let i = gg.nutGifts.length - 1; i >= 0; i--) {
@@ -9310,6 +9385,16 @@
         playSfx("one_up", 1.32);
         gg.nutGifts.splice(i, 1);
       } else if (g.life <= 0) gg.nutGifts.splice(i, 1);
+      else if (gg.hardMode) {
+        const gThief = gg.enemies.find((he) => !he.dead && he.hp < he.maxHp && Math.hypot(g.x - he.x, g.y - he.y) < 22);
+        if (gThief) {
+          gThief.hp = Math.min(gThief.maxHp, gThief.hp + 2);
+          ggSpawnRing(g.x, g.y, "#ff6147", 32, 180, 2.5);
+          ggPopup(gThief.x, gThief.y - 26, "УКРАЛ ПОДАРОК!", "#ff8f42");
+          playSfx("one_up", 0.72);
+          gg.nutGifts.splice(i, 1);
+        }
+      }
     }
 
     updateGGGibs(dt);
@@ -9787,7 +9872,7 @@
     const isNut = gg.heroSkin === "nut";
     const cUn = isGGCrowUnlocked();
     const frameCol = isNut ? "#ff2e42" : isCrow ? "#ff3d5c" : "#73e0ff";
-    const px = 106, py = 42, pw = 364, ph = 240;
+    const px = 106, py = 30, pw = 364, ph = 266;
     ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(px + 3, py + 3, pw, ph);
     ctx.fillStyle = "rgba(15,13,28,0.95)"; ctx.fillRect(px, py, pw, ph);
     ctx.strokeStyle = frameCol; ctx.lineWidth = 2.2; ctx.strokeRect(px, py, pw, ph);
@@ -9806,35 +9891,43 @@
 
     // 1. Character button
     ctx.fillStyle = isNut ? "rgba(82,15,26,0.96)" : isCrow ? "rgba(71,20,31,0.96)" : "rgba(26,61,77,0.92)";
-    ctx.fillRect(202, 108, 240, 28);
-    ctx.strokeStyle = isNut ? "#ff3847" : isCrow ? "#ff4766" : "#6be0ff"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 108, 240, 28);
+    ctx.fillRect(202, 100, 240, 26);
+    ctx.strokeStyle = isNut ? "#ff3847" : isCrow ? "#ff4766" : "#6be0ff"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 100, 240, 26);
     ctx.fillStyle = isNut ? "#ffe6d1" : isCrow ? "#ffdbe6" : "#dbfaff"; ctx.font = "bold 9px monospace";
-    ctx.fillText(isNut ? "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" : isCrow ? "ГЕРОЙ: ВОРОН  [H]" : cUn ? "ГЕРОЙ: РИФТ  [H]" : "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]", 322, 126);
+    ctx.fillText(isNut ? "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" : isCrow ? "ГЕРОЙ: ВОРОН  [H]" : cUn ? "ГЕРОЙ: РИФТ  [H]" : "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]", 322, 117);
 
     // 2. Arena button
     const ca = gg.curArena || "rift";
     ctx.fillStyle = ca === "xmas" ? "rgba(46,66,36,0.94)" : ca === "exe" ? "rgba(82,20,31,0.94)" : ca === "backrooms" ? "rgba(87,77,36,0.94)" : "rgba(46,31,71,0.94)";
-    ctx.fillRect(202, 144, 240, 28);
+    ctx.fillRect(202, 134, 240, 26);
     ctx.strokeStyle = ca === "xmas" ? "#8cf5b8" : ca === "exe" ? "#ff4757" : ca === "backrooms" ? "#f2db6b" : "#b875eb";
-    ctx.lineWidth = 1.8; ctx.strokeRect(202, 144, 240, 28);
+    ctx.lineWidth = 1.8; ctx.strokeRect(202, 134, 240, 26);
     ctx.fillStyle = "#fff5e0"; ctx.font = "bold 9px monospace";
-    ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"}  [N]`, 322, 162);
+    ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"}  [N]`, 322, 151);
 
     // 3. Endless button
     const on = gg.endless;
     ctx.fillStyle = on ? "rgba(26,97,122,0.94)" : "rgba(46,31,61,0.92)";
-    ctx.fillRect(202, 180, 240, 28);
-    ctx.strokeStyle = on ? "#6bf5ff" : "#9e6bad"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 180, 240, 28);
+    ctx.fillRect(202, 168, 240, 26);
+    ctx.strokeStyle = on ? "#6bf5ff" : "#9e6bad"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 168, 240, 26);
     ctx.fillStyle = on ? "#c7ffff" : "#e0ccf5"; ctx.font = "bold 8px monospace";
-    ctx.fillText(on ? "БЕСКОНЕЧНО: ВКЛ  [B]" : "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", 322, 198);
+    ctx.fillText(on ? "БЕСКОНЕЧНО: ВКЛ  [B]" : "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", 322, 185);
+
+    // 4. Hard Mode button (2x enemy HP + 2 bonus attacks + enemy pickup heals!)
+    const hm = !!gg.hardMode;
+    ctx.fillStyle = hm ? "rgba(117,20,36,0.96)" : "rgba(46,31,51,0.92)";
+    ctx.fillRect(202, 202, 240, 26);
+    ctx.strokeStyle = hm ? "#ff475c" : "#8f6b8f"; ctx.lineWidth = 1.8; ctx.strokeRect(202, 202, 240, 26);
+    ctx.fillStyle = hm ? "#ffdbde" : "#d6c7e0"; ctx.font = "bold 8px monospace";
+    ctx.fillText(hm ? "ХАРДМОД: ВКЛ (2× HP + АТАКИ)  [M]" : "ХАРДМОД: ВЫКЛ  [M]", 322, 219);
 
     // Start CTA button
     const pulse = 0.5 + 0.5 * Math.sin(gg.t * 5.0);
     ctx.fillStyle = `rgba(${Math.round(41 + pulse * 20)},${Math.round(117 + pulse * 26)},66,0.98)`;
-    ctx.fillRect(134, 224, 308, 36);
-    ctx.strokeStyle = "#9effb8"; ctx.lineWidth = 2.2; ctx.strokeRect(134, 224, 308, 36);
+    ctx.fillRect(134, 244, 308, 34);
+    ctx.strokeStyle = "#9effb8"; ctx.lineWidth = 2.2; ctx.strokeRect(134, 244, 308, 34);
     ctx.fillStyle = "#f2fff5"; ctx.font = "bold 12px monospace";
-    ctx.fillText("▶ НАЧАТЬ РАЗЛОМ  [SPACE]", 288, 247);
+    ctx.fillText("▶ НАЧАТЬ РАЗЛОМ  [SPACE]", 288, 266);
 
     // Toast feedback (e.g. locked message!)
     if (gg.popups && gg.popups.length) {
@@ -9843,7 +9936,7 @@
       ctx.fillText(lp.txt, px + pw / 2, py - 8);
     }
     ctx.fillStyle = "#bdc7e0"; ctx.font = "7px monospace";
-    ctx.fillText("Клик или H / N / B  •  ESC — выход", px + pw / 2, py + ph - 8);
+    ctx.fillText("Клик или H / N / B / M  •  ESC — выход", px + pw / 2, py + ph - 7);
   }
 
   function renderGunsawGauntlet() {
@@ -10332,8 +10425,11 @@
         ctx.fillRect(Math.round(e.x + (e.dir >= 0 ? 10 : -12)), Math.round(swY), 2, 3);
       }
       if (e.tongueLen > 2) {
+        const tangD = e.tongueAng !== undefined ? e.tongueAng : (e.dir >= 0 ? 0 : Math.PI);
+        const tx1 = e.x + Math.cos(tangD) * e.tongueLen, ty1 = (e.y - 4) + Math.sin(tangD) * e.tongueLen;
         ctx.strokeStyle = "#ff6bb8"; ctx.lineWidth = 4.5;
-        ctx.beginPath(); ctx.moveTo(e.x, e.y - 4); ctx.lineTo(e.x + e.dir * e.tongueLen, e.y - 4); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(e.x, e.y - 4); ctx.lineTo(tx1, ty1); ctx.stroke();
+        ctx.fillStyle = "#ffade0"; ctx.beginPath(); ctx.arc(tx1, ty1, 4.5, 0, Math.PI * 2); ctx.fill();
       }
       if (!e.dead) {
         ctx.fillStyle = "rgba(0,0,0,0.82)"; ctx.fillRect(e.x - 12, e.y - 24, 24, 3.5);
@@ -10673,8 +10769,8 @@
         ctx.strokeStyle = bCol; ctx.lineWidth = 1.8; ctx.strokeRect(10, 206, 36, 36);
         ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(12, 208, 32, 1.5);
       }
-      const wLbl = gg.endless && gg.waveNum > GG_TOTAL_WAVES ? `БЕСКОНЕЧНО • ВОЛНА ${gg.waveNum}` : `ВОЛНА ${gg.waveNum} / ${GG_TOTAL_WAVES}`;
-      ctx.fillStyle = "#ffe073"; ctx.font = "bold 10px monospace"; ctx.textAlign = "left";
+      const wLbl = (gg.endless && gg.waveNum > GG_TOTAL_WAVES ? `БЕСКОНЕЧНО • ВОЛНА ${gg.waveNum}` : `ВОЛНА ${gg.waveNum} / ${GG_TOTAL_WAVES}`) + (gg.hardMode ? " • HARD" : "");
+      ctx.fillStyle = gg.hardMode ? "#ff576b" : "#ffe073"; ctx.font = "bold 10px monospace"; ctx.textAlign = "left";
       ctx.fillText(`РАЗЛОМ • ${wLbl} • ${gg.score}`, 10, 18);
       ctx.textAlign = "center";
       if (gg.combo >= 2) { ctx.fillStyle = "#ff6bb8"; ctx.font = "bold 12px monospace"; ctx.fillText(`КОМБО ×${gg.combo}`, CAM_W - 76, 44); }
