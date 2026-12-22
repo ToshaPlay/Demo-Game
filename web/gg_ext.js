@@ -70,17 +70,62 @@
     return `${skin}_${hard ? "hard" : "norm"}${mk ? "_m" + mk : ""}`;
   }
 
+  const BARREL_TYPES = ["fire", "ice", "shock", "toxic"];
+  const EVENT_ORDER = ["", "blackout", "blood_rain", "ambush", "low_grav", "storm", "phantoms", "gold_rush"];
+  const EVENT_LABELS = {
+    "": "НЕТ", blackout: "ТЬМА", blood_rain: "ДОЖДЬ", ambush: "ЗАСАДА",
+    low_grav: "ГРАВИТ.", storm: "БУРЯ", phantoms: "ФАНТОМЫ", gold_rush: "ЗОЛОТО",
+  };
+  const BOSS_RUSH_ORDER = [
+    "experiment", "albino", "leapy", "chompy", "milky",
+    "roza", "voyager", "chik", "crystal", "velvet",
+    "icke", "orange", "shelly", "dune", "baron",
+  ];
+  const ACHIEVEMENTS = [
+    { id: "first_kill",    title: "ПЕРВАЯ КРОВЬ",      desc: "Убей первого врага в Разломе.",       col: "#ff8585" },
+    { id: "combo_10",      title: "СЕРИЯ ×10",         desc: "Достигни комбо ×10.",                 col: "#ffa6d9" },
+    { id: "combo_20",      title: "НЕОСТАНОВИМЫЙ",     desc: "Достигни комбо ×20.",                 col: "#ff6bb8" },
+    { id: "overkill_10",   title: "В ЩЕПКИ!",          desc: "Сделай 10 оверкиллов за забег.",      col: "#ffdb40" },
+    { id: "parry_10",      title: "СТАЛЬНАЯ СТЕНА",    desc: "Сделай 10 парри/блоков за забег.",    col: "#8cf2ff" },
+    { id: "barrel_king",   title: "КОРОЛЬ БОЧЕК",      desc: "Убей 5 врагов бочками за забег.",     col: "#ff8f38" },
+    { id: "ice_breaker",   title: "АБСОЛЮТНЫЙ НОЛЬ",   desc: "Заморозь 3+ врагов ледяной бочкой.",  col: "#75e6ff" },
+    { id: "shock_chain",   title: "ВЫСОКОЕ НАПР.",     desc: "Порази 3+ врагов цепной молнией.",    col: "#faf057" },
+    { id: "toxic_melt",    title: "ХИМИЧЕСКАЯ АТАКА",  desc: "Добей врага токсичным облаком.",      col: "#9eff4d" },
+    { id: "blind_win",     title: "В ТЕМНОТЕ НАОЩУПЬ", desc: "Пройди волну с событием ЗАТЕМНЕНИЕ.", col: "#bf94ff" },
+    { id: "rank_s",        title: "МАСТЕР СТИЛЯ",      desc: "Достигни ранга стиля S.",             col: "#ff6b3d" },
+    { id: "rank_ss",       title: "ЛЕГЕНДА РАЗЛОМА",   desc: "Достигни ранга стиля SS.",            col: "#ff3375" },
+    { id: "phase2_baron",  title: "ГНЕВ БАРОНА",       desc: "Доведи Альфа-Барона до 2-й фазы.",    col: "#ff4d40" },
+    { id: "boss_rush_win", title: "ПАЛАЧ ЭЛИТ",        desc: "Пройди режим БОСС-РАШ (15 боссов).",  col: "#ffcc42" },
+    { id: "hard_win",      title: "ЗАКАЛЁННЫЙ АДОМ",   desc: "Пройди 20 волн в ХАРДМОДЕ.",          col: "#ff385c" },
+    { id: "endless_30",    title: "СКВОЗЬ ВЕЧНОСТЬ",   desc: "Дойди до 30-й волны в Бескон.",       col: "#73faff" },
+  ];
+  const FX_SKINS = [
+    { id: "default", name: "КЛАССИКА", req: 0,  trail: "#73f0ff", saber: "#ffe04d", frame: "#73e0ff" },
+    { id: "crimson", name: "АЛЫЙ",     req: 3,  trail: "#ff3857", saber: "#ff5270", frame: "#ff3d5c" },
+    { id: "gold",    name: "ЗОЛОТО",   req: 6,  trail: "#ffd638", saber: "#fff075", frame: "#ffd13d" },
+    { id: "neon",    name: "НЕОН",     req: 10, trail: "#42ffd1", saber: "#61ffeb", frame: "#47ffd6" },
+    { id: "void",    name: "БЕЗДНА",   req: 14, trail: "#c257ff", saber: "#e07aff", frame: "#c761ff" },
+  ];
+  function fxSkinDef(sid) {
+    return FX_SKINS.find((s) => s.id === sid) || FX_SKINS[0];
+  }
+
   function loadStore() {
     try {
       const raw = localStorage.getItem(STATS_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
-          return { records: parsed.records || {}, bestiary: parsed.bestiary || {} };
+          return {
+            records: parsed.records || {},
+            bestiary: parsed.bestiary || {},
+            achs: parsed.achs || {},
+            fxSkin: parsed.fxSkin || "default",
+          };
         }
       }
     } catch (_e) {}
-    return { records: {}, bestiary: {} };
+    return { records: {}, bestiary: {}, achs: {}, fxSkin: "default" };
   }
 
   function saveStore(store) {
@@ -138,6 +183,7 @@
     COWARD_SPECIES, RAGE_SPECIES, PROTECT_TANKS, PROTECT_VIP,
     COWARD_IDS: COWARD_SPECIES, RAGE_IDS: RAGE_SPECIES, PROTECT_IDS: PROTECT_VIP,
     ELITE_TITLES, BESTIARY, ENEMY_EYES,
+    BARREL_TYPES, EVENT_ORDER, EVENT_LABELS, BOSS_RUSH_ORDER, ACHIEVEMENTS, FX_SKINS, fxSkinDef,
     styleRankIdx, modsKey, recordKey, loadStore, saveStore, setHeartbeat, playHeartbeat,
   };
 })();

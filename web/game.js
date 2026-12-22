@@ -452,6 +452,7 @@
     "gg_br_wall", "gg_br_ceiling", "gg_br_ceiling_off", "gg_br_floor", "gg_br_plat", "gg_br_door",
     ...["brain","heart","kidney","lungs","liver","spleen","intestine","stomach","rib","skull_chip","gore","bone"].map((k) => `gg_gib_${k}`),
     ...["bullet","shadow","heavy","frost","web","acid","parry"].flatMap((k) => [`gg_proj_${k}_0`, `gg_proj_${k}_1`]),
+    ...["fire","ice","shock","toxic"].flatMap((k) => [`gg_barrel_${k}_0`, `gg_barrel_${k}_1`, `gg_barrel_boom_${k}_0`, `gg_barrel_boom_${k}_1`, `gg_barrel_boom_${k}_2`, `gg_barrel_boom_${k}_3`]),
     "hero_land", "hero_skid", "hero_crouch", "hero_dash_0", "hero_dash_1",
     "hero_hurt", "hero_grabbed", "hero_victory_0", "hero_victory_1", "hero_ko", "hero_icon",
     "hero_panic_idle_0", "hero_panic_idle_1", "hero_panic_idle_2", "hero_panic_idle_3",
@@ -6518,14 +6519,21 @@
           if (mx >= 220 && mx <= 356 && my >= 266 && my <= 290) { gg.setupSub = ""; return; }
           return;
         }
-        if (mx >= 202 && mx <= 442 && my >= 86 && my <= 110) { toggleGGHeroSkin(); return; }
-        if (mx >= 202 && mx <= 442 && my >= 114 && my <= 138) { cycleGGArena(); return; }
-        if (mx >= 202 && mx <= 442 && my >= 142 && my <= 166) { toggleGGEndless(); return; }
-        if (mx >= 202 && mx <= 442 && my >= 170 && my <= 194) { toggleGGHardMode(); return; }
-        if (mx >= 126 && mx <= 228 && my >= 200 && my <= 222) { gg.setupSub = "mods"; playSfx("click", 1.05); return; }
-        if (mx >= 236 && mx <= 338 && my >= 200 && my <= 222) { gg.setupSub = "bestiary"; playSfx("click", 1.05); return; }
-        if (mx >= 346 && mx <= 442 && my >= 200 && my <= 222) { enterGGSandbox(); return; }
-        if (mx >= 134 && mx <= 442 && my >= 232 && my <= 264) {
+        if (sub === "achs") {
+          if (mx >= 106 && mx <= 272 && my >= 258 && my <= 282) { cycleGGFxSkin(); return; }
+          if (mx >= 304 && mx <= 470 && my >= 258 && my <= 282) { gg.setupSub = ""; return; }
+          return;
+        }
+        if (mx >= 202 && mx <= 442 && my >= 82 && my <= 104) { toggleGGHeroSkin(); return; }
+        if (mx >= 202 && mx <= 442 && my >= 108 && my <= 130) { cycleGGArena(); return; }
+        if (mx >= 202 && mx <= 442 && my >= 134 && my <= 156) { toggleGGEndless(); return; }
+        if (mx >= 202 && mx <= 320 && my >= 160 && my <= 182) { toggleGGHardMode(); return; }
+        if (mx >= 324 && mx <= 442 && my >= 160 && my <= 182) { toggleGGBossRush(); return; }
+        if (mx >= 126 && mx <= 202 && my >= 188 && my <= 210) { gg.setupSub = "mods"; playSfx("click", 1.05); return; }
+        if (mx >= 206 && mx <= 282 && my >= 188 && my <= 210) { gg.setupSub = "bestiary"; playSfx("click", 1.05); return; }
+        if (mx >= 286 && mx <= 362 && my >= 188 && my <= 210) { gg.setupSub = "achs"; playSfx("click", 1.05); return; }
+        if (mx >= 366 && mx <= 442 && my >= 188 && my <= 210) { enterGGSandbox(); return; }
+        if (mx >= 134 && mx <= 442 && my >= 222 && my <= 256) {
           gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return;
         }
         return;
@@ -7824,9 +7832,10 @@
   }
   function ggSpawnAfter(hk, col) {
     if (!gg) return;
+    const tc = (gg.extStore && gg.extStore.fxSkin && gg.extStore.fxSkin !== "default") ? ggCurFx().trail : col;
     const pfx = (gg.lastStandActive && gg.hp < 10) ? "ls_low_" : gg.lastStandActive ? "ls_" : gg.hp < 10 ? "low_" : "";
     const shk = (pfx && imgs[`gg_hero_${pfx}${hk}`]) ? `${pfx}${hk}` : hk;
-    gg.afterimages.push({ x: gg.px, y: gg.py, hk: shk, flip: gg.facing < 0, life: 0.22, max: 0.22, col });
+    gg.afterimages.push({ x: gg.px, y: gg.py, hk: shk, flip: gg.facing < 0, life: 0.22, max: 0.22, col: tc });
   }
   function ggSpawnBolt() {
     if (!gg) return;
@@ -7999,6 +8008,51 @@
     gg.lastRecSnap = nextR;
     window.GG_EXT.saveStore(gg.extStore);
   }
+  function ggCurFx() {
+    ggExtEnsure();
+    return (window.GG_EXT && window.GG_EXT.fxSkinDef(gg.extStore.fxSkin || "default")) || { id: "default", name: "КЛАССИКА", trail: "#73f0ff", saber: "#ffe04d", frame: "#73e0ff" };
+  }
+  function ggAchCount() {
+    ggExtEnsure();
+    return Object.values(gg.extStore.achs || {}).filter(Boolean).length;
+  }
+  function unlockGGAch(aid) {
+    if (gg.phase === "sandbox" || !window.GG_EXT) return;
+    ggExtEnsure();
+    gg.extStore.achs = gg.extStore.achs || {};
+    if (gg.extStore.achs[aid]) return;
+    gg.extStore.achs[aid] = true;
+    window.GG_EXT.saveStore(gg.extStore);
+    const df = window.GG_EXT.ACHIEVEMENTS.find((a) => a.id === aid);
+    if (df) {
+      gg.achToasts = gg.achToasts || [];
+      gg.achToasts.push({ title: df.title, col: df.col, life: 3.4 });
+      playSfx("one_up", 1.25);
+    }
+  }
+  function cycleGGFxSkin() {
+    if (!window.GG_EXT) return;
+    ggExtEnsure();
+    const cnt = ggAchCount();
+    const avail = window.GG_EXT.FX_SKINS.filter((s) => cnt >= s.req).map((s) => s.id);
+    if (!avail.length) avail.push("default");
+    const idx = avail.indexOf(gg.extStore.fxSkin || "default");
+    gg.extStore.fxSkin = avail[(idx + 1) % avail.length];
+    window.GG_EXT.saveStore(gg.extStore);
+    playSfx("click", 1.15);
+  }
+  function toggleGGBossRush() {
+    gg.bossRush = !gg.bossRush;
+    if (gg.bossRush) gg.endless = false;
+    playSfx("click", gg.bossRush ? 1.2 : 0.85);
+    ggPopup(CAM_W / 2, 42, gg.bossRush ? "БОСС-РАШ (15 ЭЛИТ): ВКЛ" : "БОСС-РАШ: ВЫКЛ", gg.bossRush ? "#ffd147" : "#ccc");
+  }
+  function spawnGGBarrelAt(bx, by, bkind) {
+    const types = (window.GG_EXT && window.GG_EXT.BARREL_TYPES) || ["fire", "ice", "shock", "toxic"];
+    const k = bkind || types[Math.floor(Math.random() * types.length)];
+    gg.barrels = gg.barrels || [];
+    gg.barrels.push({ x: bx, y: by, hp: 2, fuse: 0, flash: 0, dead: false, kind: k });
+  }
   function spawnGGBarrels(count) {
     gg.barrels = [];
     const spots = [150, 320, 480, 640, 810];
@@ -8006,10 +8060,15 @@
       const j = Math.floor(Math.random() * (k + 1));
       [spots[k], spots[j]] = [spots[j], spots[k]];
     }
+    const types = ((window.GG_EXT && window.GG_EXT.BARREL_TYPES) || ["fire", "ice", "shock", "toxic"]).slice();
+    for (let k = types.length - 1; k > 0; k--) {
+      const j = Math.floor(Math.random() * (k + 1));
+      [types[k], types[j]] = [types[j], types[k]];
+    }
     for (let i = 0; i < Math.min(count, spots.length); i++) {
       let bx = spots[i] + (Math.random() * 52 - 26);
       if (Math.abs(bx - gg.px) < 70) bx = Math.min(GG_ARENA_W - 60, Math.max(60, bx + 140));
-      gg.barrels.push({ x: bx, y: GG_FLOOR_Y - 12, hp: 2, fuse: 0, flash: 0, dead: false });
+      spawnGGBarrelAt(bx, GG_FLOOR_Y - 12, types[i % types.length]);
     }
   }
   function damageGGBarrel(b, dmg) {
@@ -8020,28 +8079,87 @@
   function explodeGGBarrel(b) {
     if (b.dead) return;
     b.dead = true;
+    const bkind = b.kind || "fire";
     gg.shake = Math.max(gg.shake, 11);
-    gg.camZoomKick = Math.max(gg.camZoomKick || 0, 0.048);
-    gg.flashA = Math.max(gg.flashA, 0.30); gg.flashCol = "#ff8f29";
-    ggSpawnRing(b.x, b.y, "#ff731f", 86, 360, 5.5);
-    ggSpawnRing(b.x, b.y, "#ffeb61", 54, 280, 3.0);
-    ggSpawnParticles(b.x, b.y, 28, "#ff8a24", 70, 270, 260, 0.62, 3.2);
-    ggSpawnParticles(b.x, b.y, 14, "#fff075", 40, 200, 120, 0.42, 2.4);
-    playSfx("shockwave", 0.88);
-    let killedAny = false;
-    for (const e of gg.enemies) {
-      if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 84) {
-        if (e.elite) e.shieldT = 0;
-        const wasAlive = !e.dead;
-        hurtGGEnemy(e, 6, true);
-        if (wasAlive && e.dead) { killedAny = true; if (gg.runStats) gg.runStats.barrelKills++; }
+    gg.camZoomKick = Math.max(gg.camZoomKick || 0, 0.052);
+    gg.barrelAnims = gg.barrelAnims || [];
+    gg.barrelAnims.push({ x: b.x, y: b.y - 4, kind: bkind, t: 0, dur: 0.42 });
+    if (bkind === "ice") {
+      gg.flashA = Math.max(gg.flashA, 0.24); gg.flashCol = "#8cf0ff";
+      ggSpawnRing(b.x, b.y, "#85f0ff", 94, 340, 4.5);
+      ggSpawnParticles(b.x, b.y, 22, "#c0faff", 60, 240, 140, 0.58, 2.8);
+      gg.icePatches = gg.icePatches || [];
+      gg.icePatches.push({ x: Math.max(36, Math.min(GG_ARENA_W - 36, b.x)), w: 110, life: 6.5 });
+      if (gg.icePatches.length > 7) gg.icePatches.shift();
+      playSfx("shockwave", 1.25);
+      let frCnt = 0;
+      for (const e of gg.enemies) {
+        if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 96) { e.freezeT = 3.2; e.vx = 0; hurtGGEnemy(e, 2, true); frCnt++; }
       }
+      if (frCnt >= 3) unlockGGAch("ice_breaker");
+    } else if (bkind === "shock") {
+      gg.flashA = Math.max(gg.flashA, 0.28); gg.flashCol = "#d9faff";
+      ggSpawnRing(b.x, b.y, "#fff057", 90, 380, 4.2);
+      ggSpawnParticles(b.x, b.y, 20, "#85f5ff", 75, 280, 90, 0.44, 2.4);
+      playSfx("lightning", 1.28);
+      const cands = gg.enemies.filter((e) => !e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 190).sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y)).slice(0, 4);
+      gg.shockArcs = gg.shockArcs || [];
+      let prevX = b.x, prevY = b.y;
+      cands.forEach((ce) => {
+        gg.shockArcs.push({ ax: prevX, ay: prevY, bx: ce.x, by: ce.y, life: 0.36 });
+        prevX = ce.x; prevY = ce.y;
+        ce.hurtT = Math.max(ce.hurtT || 0, 0.58); ce.shieldT = 0;
+        const wasA = !ce.dead;
+        hurtGGEnemy(ce, 4, true);
+        if (wasA && ce.dead && gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); }
+      });
+      if (cands.length >= 3) unlockGGAch("shock_chain");
+    } else if (bkind === "toxic") {
+      gg.flashA = Math.max(gg.flashA, 0.20); gg.flashCol = "#8fff47";
+      ggSpawnRing(b.x, b.y, "#94ff42", 78, 260, 4.0);
+      ggSpawnParticles(b.x, b.y, 22, "#adff52", 45, 175, -40, 0.65, 2.8);
+      gg.toxicClouds = gg.toxicClouds || [];
+      gg.toxicClouds.push({ x: b.x, y: b.y - 4, r: 68, life: 5.5, tick: 0.15 });
+      playSfx("shockwave", 0.72);
+      for (const e of gg.enemies) {
+        if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 68) {
+          const wasA = !e.dead; hurtGGEnemy(e, 2, true);
+          if (wasA && e.dead) { unlockGGAch("toxic_melt"); if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); } }
+        }
+      }
+    } else {
+      gg.flashA = Math.max(gg.flashA, 0.30); gg.flashCol = "#ff8f29";
+      ggSpawnRing(b.x, b.y, "#ff731f", 86, 360, 5.5);
+      ggSpawnRing(b.x, b.y, "#ffeb61", 54, 280, 3.0);
+      ggSpawnParticles(b.x, b.y, 28, "#ff8a24", 70, 270, 260, 0.62, 3.2);
+      ggSpawnParticles(b.x, b.y, 14, "#fff075", 40, 200, 120, 0.42, 2.4);
+      playSfx("shockwave", 0.88);
+      let killedAny = false;
+      for (const e of gg.enemies) {
+        if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 84) {
+          if (e.elite) e.shieldT = 0;
+          const wasAlive = !e.dead;
+          hurtGGEnemy(e, 6, true);
+          if (wasAlive && e.dead) { killedAny = true; if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); } }
+        }
+      }
+      if (killedAny) addGGStyle("barrel_kill", 22);
     }
-    if (killedAny) addGGStyle("barrel_kill", 22);
     for (const ob of gg.barrels || []) {
       if (ob !== b && !ob.dead && Math.hypot(ob.x - b.x, ob.y - b.y) <= 92) ob.fuse = Math.max(ob.fuse || 0, 0.01);
     }
-    if (gg.phase === "fight" && Math.hypot(gg.px - b.x, gg.py - b.y) <= 54) damageGGHero("baron", 1, b.x);
+    if (bkind === "fire" && gg.phase === "fight" && Math.hypot(gg.px - b.x, gg.py - b.y) <= 54) damageGGHero("baron", 1, b.x);
+  }
+  function saveGGPhotoShot() {
+    try {
+      const a = document.createElement("a");
+      a.download = `rift_photo_${Date.now()}.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+      gg.photoMsg = "ФОТО СОХРАНЕНО: rift_photo.png";
+      gg.photoMsgT = 2.6;
+      playSfx("click", 1.35);
+    } catch (_e) {}
   }
   function makeGGEnemy(sid, sp, sx, sy, mhp, sm, isElite, waveMulti) {
     return {
@@ -8093,7 +8211,11 @@
       if (mx >= 162 && mx <= 182) { gg.sbSel = (gg.sbSel + 1) % GUNSAW_ORDER.length; return true; }
       if (mx >= 188 && mx <= 250) { spawnGGSandboxEnemy(GUNSAW_ORDER[gg.sbSel], false); return true; }
       if (mx >= 254 && mx <= 310) { spawnGGSandboxEnemy(GUNSAW_ORDER[gg.sbSel], true); return true; }
-      if (mx >= 314 && mx <= 370) { gg.barrels = gg.barrels || []; gg.barrels.push({ x: Math.min(GG_ARENA_W - 56, Math.max(56, gg.px + gg.facing * 76)), y: GG_FLOOR_Y - 12, hp: 2, fuse: 0, flash: 0, dead: false }); return true; }
+      if (mx >= 314 && mx <= 370) {
+        const types = (window.GG_EXT && window.GG_EXT.BARREL_TYPES) || ["fire", "ice", "shock", "toxic"];
+        spawnGGBarrelAt(Math.min(GG_ARENA_W - 56, Math.max(56, gg.px + gg.facing * 76)), GG_FLOOR_Y - 12, types[(gg.sbBarrelIdx || 0) % types.length]);
+        return true;
+      }
       if (mx >= 374 && mx <= 436) { gg.sbAi = !gg.sbAi; playSfx("click", gg.sbAi ? 1.1 : 0.8); return true; }
       if (mx >= 440 && mx <= 498) { gg.enemies = []; gg.projs = []; gg.webTraps = []; gg.icePatches = []; return true; }
       if (mx >= 502 && mx <= 570) { gg.enemies.forEach((en) => { if (!en.dead) ggEnemySay(en, gg.sbAi ? "attack" : "death", true); }); return true; }
@@ -8101,8 +8223,17 @@
       if (mx >= 10 && mx <= 102) { toggleGGHeroSkin(); gg.hp = ggMaxHp(); gg.hpDisp = gg.hp; gg.energy = 100; return true; }
       if (mx >= 108 && mx <= 194) { gg.hp = ggMaxHp(); gg.energy = 100; return true; }
       if (mx >= 200 && mx <= 292) { cycleGGArena(); return true; }
-      if (mx >= 298 && mx <= 406) { gg.waveEvent = gg.waveEvent === "" ? "blackout" : gg.waveEvent === "blackout" ? "blood_rain" : ""; return true; }
-      if (mx >= 412 && mx <= 486) { spawnGGBarrels(3); return true; }
+      if (mx >= 298 && mx <= 406) {
+        const ord = (window.GG_EXT && window.GG_EXT.EVENT_ORDER) || ["", "blackout", "blood_rain"];
+        gg.waveEvent = ord[(ord.indexOf(gg.waveEvent || "") + 1) % ord.length];
+        return true;
+      }
+      if (mx >= 412 && mx <= 486) {
+        const types = (window.GG_EXT && window.GG_EXT.BARREL_TYPES) || ["fire", "ice", "shock", "toxic"];
+        gg.sbBarrelIdx = ((gg.sbBarrelIdx || 0) + 1) % types.length;
+        spawnGGBarrels(3);
+        return true;
+      }
       if (mx >= 492 && mx <= 570) { gg.phase = "setup"; gg.setupSub = ""; return true; }
     }
     return true;
@@ -8114,7 +8245,8 @@
     gg.stylePts = 0; gg.lastStyleAct = ""; gg.styleFlash = 0;
     gg.runStats = { kills: 0, overkills: 0, parries: 0, barrelKills: 0, eliteKills: 0, saberSlices: 0, maxCombo: 0, maxRank: 0, dmgTaken: 0 };
     gg.lastRecIsNew = false;
-    gg.barrels = []; gg.icePatches = []; gg.webTraps = []; gg.waveEvent = ""; gg.ambushQueue = []; gg.ambushT = 0;
+    gg.barrels = []; gg.barrelAnims = []; gg.icePatches = []; gg.webTraps = []; gg.toxicClouds = []; gg.shockArcs = []; gg.goldCoins = []; gg.waveEvent = ""; gg.ambushQueue = []; gg.ambushT = 0;
+    gg.paused = false; gg.photoHideHud = false; gg.photoZoom = 1.0; gg.photoPanX = 0; gg.photoPanY = 0; gg.photoMsg = ""; gg.photoMsgT = 0; gg.achToasts = [];
     gg.spotX = 280; gg.spotDir = 1; gg.camZoomKick = 0; gg.finSlowT = 0; gg.finSlowUsed = false; gg.traumaA = 0; gg.hbCd = 0;
     gg.px = 110; gg.py = GG_FLOOR_Y - 16; gg.vx = 0; gg.vy = 0; gg.facing = 1;
     gg.onGround = true; gg.prevOnGround = true; gg.jumpsLeft = ggMaxJumps();
@@ -8148,6 +8280,10 @@
   }
 
   function buildGGWaveList(wnum) {
+    if (gg.bossRush) {
+      const ord = (window.GG_EXT && window.GG_EXT.BOSS_RUSH_ORDER) || ["baron"];
+      return [ord[Math.max(0, Math.min(ord.length - 1, wnum - 1))]];
+    }
     const list = [];
     let count = 3, pool = GG_POOL_EARLY;
     if (wnum <= 2) { count = 2; pool = GG_POOL_EARLY; }
@@ -8205,19 +8341,22 @@
       const sy = spPt.y;
       gg.pendingSpawns.push({ id: sid, sp, x: sx, y: sy, hp: mhp, spdMult: sm });
     });
-    gg.waveEvent = ""; gg.ambushQueue = []; gg.ambushT = 0; gg.icePatches = []; gg.webTraps = []; gg.finSlowUsed = false;
-    if (wnum >= 3 && (wnum % 3 === 0 || (wnum > GG_TOTAL_WAVES && wnum % 2 === 1))) {
-      const evPool = ["blackout", "blood_rain", "ambush"];
-      gg.waveEvent = evPool[Math.floor(wnum / 3 - 1) % evPool.length];
+    gg.waveEvent = ""; gg.ambushQueue = []; gg.ambushT = 0; gg.icePatches = []; gg.webTraps = []; gg.toxicClouds = []; gg.goldCoins = []; gg.finSlowUsed = false;
+    if (!gg.bossRush && wnum >= 3 && (wnum % 2 === 1 || wnum % 3 === 0 || wnum > GG_TOTAL_WAVES)) {
+      const evPool = ["blackout", "blood_rain", "ambush", "low_grav", "storm", "phantoms", "gold_rush"];
+      gg.waveEvent = evPool[Math.floor(wnum - 3) % evPool.length];
     }
     gg.waveBannerT = delaySec + 1.4;
-    if (wnum === 20) { gg.waveBannerTxt = "ФИНАЛЬНАЯ ВОЛНА 20 / 20"; gg.waveBannerCol = "#ffc73d"; }
+    if (gg.bossRush) { gg.waveBannerTxt = `БОСС-РАШ • ДУЭЛЬ ${wnum} / 15`; gg.waveBannerCol = "#ffd147"; }
+    else if (wnum === 20) { gg.waveBannerTxt = "ФИНАЛЬНАЯ ВОЛНА 20 / 20"; gg.waveBannerCol = "#ffc73d"; }
     else if (wnum > GG_TOTAL_WAVES) { gg.waveBannerTxt = `БЕСКОНЕЧНО • ВОЛНА ${wnum}`; gg.waveBannerCol = "#8cefff"; }
     else if (isBoss) { gg.waveBannerTxt = `ЭЛИТНАЯ ВОЛНА ${wnum} / ${GG_TOTAL_WAVES}`; gg.waveBannerCol = "#ff6b42"; }
     else { gg.waveBannerTxt = `ВОЛНА ${wnum} / ${GG_TOTAL_WAVES}`; gg.waveBannerCol = "#ff618f"; }
-    if (gg.waveEvent === "blackout") { gg.waveBannerTxt += " • ЗАТЕМНЕНИЕ"; gg.waveBannerCol = "#bf94ff"; }
-    else if (gg.waveEvent === "blood_rain") { gg.waveBannerTxt += " • КРОВАВЫЙ ДОЖДЬ"; gg.waveBannerCol = "#ff3d52"; }
-    else if (gg.waveEvent === "ambush") { gg.waveBannerTxt += " • ЗАСАДА"; gg.waveBannerCol = "#ffa83d"; }
+    const evLbl = (window.GG_EXT && window.GG_EXT.EVENT_LABELS && window.GG_EXT.EVENT_LABELS[gg.waveEvent]) || "";
+    if (evLbl) {
+      gg.waveBannerTxt += ` • ${evLbl}`;
+      gg.waveBannerCol = ({ blackout: "#bf94ff", blood_rain: "#ff3d52", ambush: "#ffa83d", low_grav: "#73f5ff", storm: "#a6d1ff", phantoms: "#c28cff", gold_rush: "#ffe64d" })[gg.waveEvent] || gg.waveBannerCol;
+    }
   }
 
   function materializeGGWave() {
@@ -8228,12 +8367,21 @@
     const eliteIdx = (isBoss && n > 0) ? n - 1 : -1;
     const built = gg.pendingSpawns.map((ps, i) => {
       const { id: sid, sp, x: sx, y: sy, hp: mhpRaw, spdMult: sm } = ps;
-      const isEl = i === eliteIdx;
+      const isEl = gg.bossRush || (i === eliteIdx);
       let mhp = mhpRaw * (gg.hardMode ? 2 : 1);
-      if (isEl) mhp = Math.max(10, Math.round(mhp * 2.6));
+      if (isEl) mhp = Math.max(10, Math.round(mhp * (gg.bossRush ? 2.2 : 2.6)));
       if (gg.mods && gg.mods.one_shot) mhp = 1;
-      return makeGGEnemy(sid, sp, sx, sy, mhp, sm, isEl, n >= 2);
+      const en = makeGGEnemy(sid, sp, sx, sy, mhp, sm, isEl, n >= 2);
+      if (gg.bossRush && sid === "baron") en.finalBoss = true;
+      return en;
     });
+    if (gg.waveEvent === "phantoms" && built.length > 0) {
+      built.slice(0, 2).forEach((orig) => {
+        const ph = makeGGEnemy(orig.id, orig.sp, Math.min(GG_ARENA_W - 42, Math.max(42, orig.x + (Math.random() < 0.5 ? -36 : 36))), orig.y, 1, orig.spdMult, false, true);
+        ph.phantom = true;
+        built.push(ph);
+      });
+    }
     if (gg.waveEvent === "ambush" && built.length > 2) {
       built.forEach((en, i) => {
         if (i < 2) { gg.enemies.push(en); ggEnemySay(en, "spawn", true); ggSpawnRing(en.x, en.y, en.sp.color, 36, 175, 2.5); }
@@ -8473,6 +8621,24 @@
     const hpBefore = e.hp;
     const effD = (gg.phase === "fight" && gg.mods && gg.mods.one_shot) ? hpBefore + 1 : dmg;
     e.hp -= effD;
+    // True 2-phase final battle (Alpha-Baron on wave 20 or Boss Rush finale!)
+    if (!e.phase2 && !e.phantom && e.id === "baron" && (gg.waveNum === 20 || gg.bossRush || e.finalBoss) && e.hp > 0 && e.hp <= Math.ceil(e.maxHp * 0.5)) {
+      e.phase2 = true; e.spdMult *= 1.38; e.shieldT = 0; e.hurtT = 0.65;
+      gg.shake = Math.max(gg.shake, 14); gg.camZoomKick = Math.max(gg.camZoomKick || 0, 0.14);
+      gg.flashA = Math.max(gg.flashA, 0.55); gg.flashCol = "#ff2947";
+      ggSpawnRing(e.x, e.y, "#ff2e47", 110, 360, 6);
+      ggSpawnParticles(e.x, e.y, 32, "#ff4d5e", 80, 260, 140, 0.72, 3.2);
+      ggPopup(e.x, e.y - 34, "ФАЗА II: ПРОБУЖДЕНИЕ БАРОНА!", "#ff5966");
+      playSfx("shockwave", 0.68);
+      unlockGGAch("phase2_baron");
+      spawnGGBarrelAt(Math.max(60, e.x - 105), GG_FLOOR_Y - 12, "fire");
+      spawnGGBarrelAt(Math.min(GG_ARENA_W - 60, e.x + 105), GG_FLOOR_Y - 12, "shock");
+      ["experiment", "albino"].forEach((msid, mi) => {
+        const msp = GUNSAW_SPECIES[msid];
+        const mn = makeGGEnemy(msid, msp, Math.min(GG_ARENA_W - 44, Math.max(44, e.x + (mi === 0 ? -130 : 130))), GG_FLOOR_Y - 17, gg.mods && gg.mods.one_shot ? 1 : 3, 1.15, false, true);
+        mn.phantom = true; gg.enemies.push(mn);
+      });
+    }
     e.flash = 0.22;
     if (e.sp.trait === "rage" && e.hp > 0) e.rage = true;
     if (e.hp > 0) e.hurtT = 0.28;
@@ -8491,10 +8657,17 @@
         if (isOverkill) gg.runStats.overkills++;
         if (isEl) gg.runStats.eliteKills++;
       }
+      unlockGGAch("first_kill");
+      if (gg.combo >= 10) unlockGGAch("combo_10");
+      if (gg.combo >= 20) unlockGGAch("combo_20");
+      if (gg.runStats && gg.runStats.overkills >= 10) unlockGGAch("overkill_10");
       if (isOverkill) addGGStyle("overkill", 18);
       if (isEl) addGGStyle("elite_kill", 26);
       if (!gg.onGround) addGGStyle("air_kill", 14);
       else if (!isOverkill && !isEl) addGGStyle("kill", 9);
+      const curRk = window.GG_EXT ? window.GG_EXT.rankIdx(gg.stylePts || 0) : 0;
+      if (curRk >= 4) unlockGGAch("rank_s");
+      if (curRk >= 5) unlockGGAch("rank_ss");
       recordGGBestiary(e.id, "kills");
       const pts = (200 + e.maxHp * 60 + (isEl ? 600 : 0)) * Math.min(12, gg.combo);
       gg.score += pts;
@@ -8572,6 +8745,7 @@
     gg.blockHitT = 0.28;
     if (gg.runStats) gg.runStats.parries++;
     addGGStyle("parry", 15);
+    if (gg.runStats && gg.runStats.parries >= 10) unlockGGAch("parry_10");
     gg.camZoomKick = Math.max(gg.camZoomKick || 0, 0.042);
     gg.energy = Math.min(100, gg.energy + (isCrowB ? 7 : 5));
     gg.vx = (gg.px >= srcX ? 1 : -1) * 110;
@@ -8830,13 +9004,20 @@
         else if (code === "ArrowDown" || code === "KeyS") gg.bestIdx = (gg.bestIdx + 3) % nb;
         return;
       }
+      if (sub === "achs") {
+        if (code === "Escape" || code === "KeyJ") gg.setupSub = "";
+        else if (code === "KeyF") cycleGGFxSkin();
+        return;
+      }
       if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
       if (code === "KeyH") { toggleGGHeroSkin(); return; }
       if (code === "KeyN") { cycleGGArena(); return; }
       if (code === "KeyB" || code === "Tab") { toggleGGEndless(); return; }
       if (code === "KeyM") { toggleGGHardMode(); return; }
+      if (code === "KeyU") { toggleGGBossRush(); return; }
       if (code === "KeyC") { gg.setupSub = "mods"; playSfx("click", 1.05); return; }
       if (code === "KeyX") { gg.setupSub = "bestiary"; playSfx("click", 1.05); return; }
+      if (code === "KeyJ") { gg.setupSub = "achs"; playSfx("click", 1.05); return; }
       if (code === "KeyT") { enterGGSandbox(); return; }
       if (code === "Space" || code === "Enter") { gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return; }
       return;
@@ -8980,6 +9161,19 @@
   function updateGunsawGauntlet(rawDt) {
     if (!gg) return;
     ggExtEnsure();
+    if (gg.photoMsgT > 0) gg.photoMsgT = Math.max(0, gg.photoMsgT - rawDt);
+    if (gg.paused && (gg.phase === "fight" || gg.phase === "sandbox")) {
+      const pspd = 260 / Math.max(0.75, gg.photoZoom || 1.0);
+      let pdx = 0, pdy = 0;
+      if (keys.has("ArrowLeft") || keys.has("KeyA")) pdx -= 1;
+      if (keys.has("ArrowRight") || keys.has("KeyD")) pdx += 1;
+      if (keys.has("ArrowUp") || keys.has("KeyW")) pdy -= 1;
+      if (keys.has("ArrowDown") || keys.has("KeyS")) pdy += 1;
+      gg.photoPanX = Math.max(-320, Math.min(320, (gg.photoPanX || 0) + pdx * pspd * rawDt));
+      gg.photoPanY = Math.max(-140, Math.min(140, (gg.photoPanY || 0) + pdy * pspd * rawDt));
+      if (window.GG_EXT && window.GG_EXT.setHeartbeat) window.GG_EXT.setHeartbeat(0, muted);
+      return;
+    }
     let timeM = 1.0;
     if (gg.phase === "fight" && gg.mods && gg.mods.turbo) timeM = 1.25;
     if ((gg.finSlowT || 0) > 0) { gg.finSlowT = Math.max(0, gg.finSlowT - rawDt); timeM *= 0.24; }
@@ -9278,13 +9472,51 @@
     // Sweeping spotlight beam + blood rain + ice patches + web traps + barrels
     gg.spotX = (gg.spotX !== undefined ? gg.spotX : 280) + (gg.spotDir || 1) * (gg.waveEvent === "blackout" ? 72 : 42) * dt;
     if (gg.spotX > GG_ARENA_W - 60) gg.spotDir = -1; else if (gg.spotX < 60) gg.spotDir = 1;
-    if (gg.waveEvent === "blood_rain" && gg.rainDrops) {
+    if ((gg.waveEvent === "blood_rain" || gg.waveEvent === "storm") && gg.rainDrops) {
       for (const rd of gg.rainDrops) {
-        rd.y += rd.spd * dt; rd.x -= 48 * dt;
+        rd.y += rd.spd * dt * (gg.waveEvent === "storm" ? 1.2 : 1.0);
+        rd.x -= (gg.waveEvent === "storm" ? 195 : 48) * dt;
         if (rd.y >= GG_FLOOR_Y) { rd.y = -4 - Math.random() * 26; rd.x = Math.random() * (GG_ARENA_W + 40); }
         if (rd.x < -20) rd.x = GG_ARENA_W + 20;
       }
     }
+    if (gg.waveEvent === "storm" && gg.phase === "fight" && gg.dashT <= 0 && gg.nutRamT <= 0) {
+      gg.px = Math.max(22, Math.min(GG_ARENA_W - 22, gg.px - 56 * dt));
+    }
+    if (gg.waveEvent === "gold_rush" && gg.phase === "fight") {
+      gg.goldCoins = gg.goldCoins || [];
+      if (gg.goldCoins.length < 5 && Math.random() < dt * 1.4) {
+        gg.goldCoins.push({ x: 60 + Math.random() * (GG_ARENA_W - 120), y: GG_FLOOR_Y - 14 - Math.random() * 88, life: 7.5 });
+      }
+      gg.goldCoins = gg.goldCoins.filter((gc) => {
+        gc.life -= dt;
+        if (Math.hypot(gg.px - gc.x, gg.py - gc.y) <= 24) {
+          gg.score += 350; gg.energy = Math.min(100, gg.energy + 12);
+          ggPopup(gc.x, gc.y - 12, "+350 GOLD", "#ffe64d");
+          ggSpawnParticles(gc.x, gc.y, 8, "#ffe64d", 30, 110, 60, 0.35, 2.0);
+          playSfx("click", 1.55); return false;
+        }
+        return gc.life > 0;
+      });
+    }
+    if (gg.barrelAnims) gg.barrelAnims = gg.barrelAnims.filter((ba) => (ba.t += rawDt) < ba.dur);
+    if (gg.shockArcs) gg.shockArcs = gg.shockArcs.filter((sa) => (sa.life -= rawDt) > 0);
+    if (gg.toxicClouds) {
+      gg.toxicClouds = gg.toxicClouds.filter((tc) => {
+        tc.life -= dt; tc.tick -= dt;
+        if (tc.tick <= 0) {
+          tc.tick = 0.55;
+          for (const e of gg.enemies) {
+            if (!e.dead && Math.hypot(e.x - tc.x, e.y - tc.y) <= tc.r) {
+              const wasA = !e.dead; hurtGGEnemy(e, 1, true);
+              if (wasA && e.dead) { unlockGGAch("toxic_melt"); if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); } }
+            }
+          }
+        }
+        return tc.life > 0;
+      });
+    }
+    if (gg.achToasts) gg.achToasts = gg.achToasts.filter((at) => (at.life -= rawDt) > 0);
     if (gg.icePatches) gg.icePatches = gg.icePatches.filter((ip) => (ip.life -= dt) > 0);
     if (gg.webTraps) {
       gg.webTraps = gg.webTraps.filter((wt) => {
@@ -9368,14 +9600,15 @@
       gg.blocking = false; gg.webT = 0; gg.frostT = 0; gg.kickCharging = false; gg.kickT = 0; gg.dashT = 0;
       gg.nutRamT = Math.max(0, gg.nutRamT - dt);
       gg.invuln = Math.max(gg.invuln, 0.15);
-      gg.facing = gg.nutRamDir; gg.vx = gg.nutRamDir * 365; gg.vy = Math.min(gg.vy + GG_GRAV * dt, 520);
+      const gravF = gg.waveEvent === "low_grav" ? 0.48 : 1.0;
+      gg.facing = gg.nutRamDir; gg.vx = gg.nutRamDir * 365; gg.vy = Math.min(gg.vy + GG_GRAV * gravF * dt, 520);
       if (gg.afterCd <= 0) { gg.afterCd = 0.032; ggSpawnAfter("ram_0", "#ff2942"); }
       if (Math.floor(gg.t * 28) % 2 === 0) ggSpawnParticles(gg.px + gg.nutRamDir * 16, gg.py, 1, "#ffe042", 20, 90, 60, 0.22, 1.9);
       if (gg.nutRamT <= 0) gg.vx = gg.nutRamDir * 90;
     } else if (gg.webT > 0) {
       gg.blocking = false; gg.blockT = 0;
       gg.vx += (0 - gg.vx) * Math.min(1, dt * 22);
-      gg.vy += GG_GRAV * dt;
+      gg.vy += GG_GRAV * (gg.waveEvent === "low_grav" ? 0.48 : 1.0) * dt;
       gg.dashT = 0; gg.kickT = 0; gg.kickCharging = false;
     } else if (gg.dashT > 0) {
       gg.blocking = false;
@@ -9390,7 +9623,7 @@
       gg.kickCharge = Math.min(1, (gg.kickCharge || 0) + dt * (isCrowU ? 1.55 : 1.15));
       if (moveIn !== 0) gg.facing = moveIn;
       gg.vx = moveIn * 218 * spMult * (isCrowU ? 0.45 : 0.38);
-      gg.vy += GG_GRAV * dt;
+      gg.vy += GG_GRAV * (gg.waveEvent === "low_grav" ? 0.48 : 1.0) * dt;
       if (Math.floor(gg.t * 24) % 3 === 0) {
         const sc = gg.kickCharge >= 0.62 ? (isCrowU ? "#ff3352" : "#fff047") : gg.kickCharge >= 0.30 ? "#ff9e3d" : "#ff6b80";
         ggSpawnParticles(gg.px + (Math.random() * 20 - 10), gg.py + (Math.random() * 18 - 8), 1, sc, 25, 75, -40, 0.22, 1.8);
@@ -9398,16 +9631,16 @@
     } else if (gg.blocking) {
       if (moveIn !== 0) gg.facing = moveIn;
       gg.vx = moveIn * 218 * spMult * (isCrowU ? 0.52 : 0.42);
-      gg.vy += GG_GRAV * dt;
+      gg.vy += GG_GRAV * (gg.waveEvent === "low_grav" ? 0.48 : 1.0) * dt;
     } else if ((gg.heroHurtT || 0) > 0.14) {
       gg.vx += (0 - gg.vx) * Math.min(1, dt * 3.5);
-      gg.vy += GG_GRAV * dt;
+      gg.vy += GG_GRAV * (gg.waveEvent === "low_grav" ? 0.48 : 1.0) * dt;
     } else {
       const onIce = gg.onGround && (gg.icePatches || []).some((ip) => Math.abs(gg.px - ip.x) <= ip.w * 0.5);
       if (onIce) gg.vx += (moveIn * hBaseSpd * spMult * 1.18 - gg.vx) * Math.min(1, dt * 1.9);
       else gg.vx = moveIn * hBaseSpd * spMult;
       if (moveIn !== 0) gg.facing = moveIn;
-      gg.vy += GG_GRAV * dt;
+      gg.vy += GG_GRAV * (gg.waveEvent === "low_grav" ? 0.48 : 1.0) * dt;
     }
 
     const prevY = gg.py;
@@ -9445,6 +9678,13 @@
       e.panicT = Math.max(0, (e.panicT || 0) - dt);
       if (e.dead) { e.deadT += dt; e.vy += GG_GRAV * dt; e.y = Math.min(GG_FLOOR_Y - 12, e.y + e.vy * dt); continue; }
       alive++;
+      if ((e.freezeT || 0) > 0) {
+        e.freezeT = Math.max(0, e.freezeT - dt);
+        e.vx = 0; e.vy = Math.min(350, e.vy + GG_GRAV * dt);
+        e.y = Math.min(GG_FLOOR_Y - 14, e.y + e.vy * dt);
+        e.state = "idle";
+        continue;
+      }
       e.aliveT = (e.aliveT || 0) + dt;
       if (livingCount === 1 && gg.pendingSpawns.length === 0 && e.waveMulti) {
         e.panicT = Math.max(e.panicT, 0.9);
@@ -9870,9 +10110,19 @@
       gg.waveDelayT -= dt;
       if (gg.waveDelayT <= 0) { gg.waveDelayT = 0; materializeGGWave(); }
     } else if (alive === 0 && (!gg.ambushQueue || gg.ambushQueue.length === 0)) {
+      if (gg.waveEvent === "blackout") unlockGGAch("blind_win");
       gg.enemies = [];
-      if (gg.waveNum < GG_TOTAL_WAVES || gg.endless) queueGGWave(gg.waveNum + 1, 2.5);
-      else startGGWinCutscene();
+      if (gg.bossRush) {
+        if (gg.waveNum % 3 === 0) { gg.hp = Math.min(ggMaxHp(), gg.hp + 4); ggPopup(gg.px, gg.py - 28, "+4 HP (БОСС-РАШ)", "#73ffb8"); }
+        if (gg.waveNum < 15) queueGGWave(gg.waveNum + 1, 2.5);
+        else { unlockGGAch("boss_rush_win"); startGGWinCutscene(); }
+      } else if (gg.waveNum < GG_TOTAL_WAVES || gg.endless) {
+        if (gg.waveNum >= 30) unlockGGAch("endless_30");
+        queueGGWave(gg.waveNum + 1, 2.5);
+      } else {
+        if (gg.hardMode) unlockGGAch("hard_win");
+        startGGWinCutscene();
+      }
     }
   }
 
@@ -10352,25 +10602,62 @@
       ctx.moveTo(wt.x + wt.r * 0.7, GG_FLOOR_Y - 9); ctx.lineTo(wt.x - wt.r * 0.7, GG_FLOOR_Y + 2);
       ctx.stroke();
     }
-    // Explosive barrels
+    // Explosive barrels (Sega 16-bit sprites for fire / ice / shock / toxic + 4-frame boom animation!)
     for (const b of gg.barrels || []) {
       if (b.dead) continue;
-      ctx.fillStyle = b.flash > 0 ? "#fff" : "#cf2b2e"; ctx.fillRect(Math.round(b.x - 9), Math.round(b.y - 12), 18, 24);
-      ctx.fillStyle = b.flash > 0 ? "#fff" : "#332629";
-      ctx.fillRect(Math.round(b.x - 10), Math.round(b.y - 10), 20, 3);
-      ctx.fillRect(Math.round(b.x - 10), Math.round(b.y + 6), 20, 3);
-      ctx.fillStyle = "#ffe047"; ctx.beginPath(); ctx.moveTo(b.x, b.y - 5); ctx.lineTo(b.x + 5, b.y + 3); ctx.lineTo(b.x - 5, b.y + 3); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#1a0a0d"; ctx.lineWidth = 1.2; ctx.strokeRect(Math.round(b.x - 9), Math.round(b.y - 12), 18, 24);
+      const bk = b.kind || "fire";
+      const spKey = (b.hp === 1 || b.fuse > 0 || b.flash > 0) ? `gg_barrel_${bk}_1` : `gg_barrel_${bk}_0`;
+      const bim = imgs[spKey];
+      if (bim && bim.naturalWidth) {
+        ctx.drawImage(bim, Math.round(b.x - bim.naturalWidth * 0.5), Math.round(b.y - bim.naturalHeight * 0.5 - 1));
+      } else {
+        ctx.fillStyle = b.flash > 0 ? "#fff" : "#cf2b2e"; ctx.fillRect(Math.round(b.x - 9), Math.round(b.y - 12), 18, 24);
+      }
       if (b.hp === 1 || b.fuse > 0) {
         const spA = 0.55 + 0.45 * Math.sin(gg.t * 32);
-        ctx.fillStyle = `rgba(255,219,77,${spA})`; ctx.beginPath(); ctx.arc(b.x, b.y - 14, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255,235,102,${spA})`; ctx.beginPath(); ctx.arc(b.x, b.y - 14, 3.5, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // Blood rain droplets
+    // 4-frame barrel explosion sprites
+    for (const ba of gg.barrelAnims || []) {
+      const fi = Math.min(3, Math.floor((ba.t / ba.dur) * 4));
+      const eim = imgs[`gg_barrel_boom_${ba.kind || "fire"}_${fi}`];
+      if (eim && eim.naturalWidth) {
+        const sc = 1.0 + fi * 0.16;
+        const dw = eim.naturalWidth * sc, dh = eim.naturalHeight * sc;
+        ctx.drawImage(eim, Math.round(ba.x - dw * 0.5), Math.round(ba.y - dh * 0.5), Math.round(dw), Math.round(dh));
+      }
+    }
+    // Shock chain lightning arcs
+    for (const sa of gg.shockArcs || []) {
+      const a = Math.max(0, Math.min(1, sa.life / 0.36));
+      const mx = (sa.ax + sa.bx) * 0.5 + Math.sin(gg.t * 60 + sa.ax) * 9;
+      const my = (sa.ay + sa.by) * 0.5 - 10;
+      ctx.strokeStyle = `rgba(115,245,255,${a})`; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.moveTo(sa.ax, sa.ay); ctx.lineTo(mx, my); ctx.lineTo(sa.bx, sa.by); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,204,${a})`; ctx.lineWidth = 1.8; ctx.stroke();
+    }
+    // Toxic clouds
+    for (const tc of gg.toxicClouds || []) {
+      const a = Math.max(0, Math.min(1, tc.life * 0.6));
+      ctx.fillStyle = `rgba(133,245,61,${0.26 * a})`; ctx.beginPath(); ctx.arc(tc.x, tc.y - 6, tc.r * (0.85 + 0.12 * Math.sin(gg.t * 5)), 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(199,255,115,${0.22 * a})`; ctx.beginPath(); ctx.arc(tc.x + Math.sin(gg.t * 3.1) * 14, tc.y - 16, tc.r * 0.55, 0, Math.PI * 2); ctx.fill();
+    }
+    // Gold rush coins
+    for (const gc of gg.goldCoins || []) {
+      const pulse = 0.72 + 0.28 * Math.sin(gg.t * 14 + gc.x);
+      ctx.fillStyle = `rgba(255,224,61,${pulse})`; ctx.beginPath(); ctx.arc(gc.x, gc.y, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fff8c2"; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    // Blood rain droplets / Storm wind streaks
     if (gg.waveEvent === "blood_rain" && gg.rainDrops) {
       ctx.strokeStyle = "rgba(255,46,71,0.56)"; ctx.lineWidth = 1.3;
       ctx.beginPath();
       for (const rd of gg.rainDrops) { ctx.moveTo(rd.x, rd.y); ctx.lineTo(rd.x - 3, rd.y + rd.len); }
+      ctx.stroke();
+    } else if (gg.waveEvent === "storm" && gg.rainDrops) {
+      ctx.strokeStyle = "rgba(173,219,255,0.58)"; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (const rd of gg.rainDrops) { ctx.moveTo(rd.x, rd.y); ctx.lineTo(rd.x - 14, rd.y + rd.len * 0.65); }
       ctx.stroke();
     }
     ctx.restore();
@@ -10438,6 +10725,37 @@
     ctx.fillStyle = "#eef9ff"; ctx.font = "bold 9px monospace"; ctx.fillText("← НАЗАД [ESC]", 288, 282);
   }
 
+  function drawGGAchsOverlay() {
+    ggExtEnsure();
+    const px = 76, py = 20, pw = 424, ph = 282;
+    ctx.fillStyle = "rgba(0,0,0,0.72)"; ctx.fillRect(px + 3, py + 3, pw, ph);
+    ctx.fillStyle = "rgba(13,10,23,0.97)"; ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = "#ffd147"; ctx.lineWidth = 2.2; ctx.strokeRect(px, py, pw, ph);
+    const list = (window.GG_EXT && window.GG_EXT.ACHIEVEMENTS) || [];
+    const cnt = ggAchCount();
+    ctx.textAlign = "center"; ctx.fillStyle = "#ffe67a"; ctx.font = "bold 11px monospace";
+    ctx.fillText(`АЧИВКИ РАЗЛОМА (${cnt} / ${list.length})`, px + pw / 2, py + 20);
+    const achs = gg.extStore.achs || {};
+    list.forEach((df, i) => {
+      const ci = i % 2, ri = Math.floor(i / 2);
+      const ax = 90 + ci * 202, ay = 50 + ri * 25;
+      const done = !!achs[df.id];
+      ctx.fillStyle = done ? "rgba(31,56,41,0.95)" : "rgba(23,18,36,0.92)"; ctx.fillRect(ax, ay, 196, 21);
+      ctx.strokeStyle = done ? df.col : "#5c4f75"; ctx.lineWidth = done ? 1.5 : 1.0; ctx.strokeRect(ax, ay, 196, 21);
+      ctx.textAlign = "left"; ctx.fillStyle = done ? df.col : "#a89ec2"; ctx.font = "bold 7px monospace";
+      ctx.fillText(`${done ? "★" : "○"} ${df.title}`, ax + 6, ay + 9);
+      ctx.fillStyle = "#c7bdd9"; ctx.font = "6px monospace"; ctx.fillText(df.desc, ax + 6, ay + 17);
+    });
+    const fx = ggCurFx();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(33,26,56,0.96)"; ctx.fillRect(106, 258, 166, 24);
+    ctx.strokeStyle = fx.trail; ctx.lineWidth = 1.6; ctx.strokeRect(106, 258, 166, 24);
+    ctx.fillStyle = fx.trail; ctx.font = "bold 8px monospace"; ctx.fillText(`ЭФФЕКТЫ: ${fx.name} [F]`, 189, 273);
+    ctx.fillStyle = "#36456b"; ctx.fillRect(304, 258, 166, 24);
+    ctx.strokeStyle = "#8ce0ff"; ctx.lineWidth = 1.6; ctx.strokeRect(304, 258, 166, 24);
+    ctx.fillStyle = "#eef9ff"; ctx.font = "bold 8px monospace"; ctx.fillText("← НАЗАД [ESC]", 387, 273);
+  }
+
   function drawGGSandboxUI() {
     ctx.fillStyle = "rgba(13,18,31,0.88)"; ctx.fillRect(496, 4, 78, 18);
     ctx.strokeStyle = "#8ce0ff"; ctx.lineWidth = 1.2; ctx.strokeRect(496, 4, 78, 18);
@@ -10464,8 +10782,11 @@
     btn(10, 50, 92, 20, "#ff5c7a", `ГЕРОЙ: ${gg.heroSkin.toUpperCase()}`);
     btn(108, 50, 86, 20, "#75f0a6", "ХИЛ + ЗАР.");
     btn(200, 50, 92, 20, "#c78cff", `АРЕНА: ${(gg.curArena || "rift").toUpperCase()}`);
-    btn(298, 50, 108, 20, "#ff6175", `СОБ.: ${gg.waveEvent || "НЕТ"}`);
-    btn(412, 50, 74, 20, "#ff8c42", "3 БОЧКИ");
+    const bTypes = (window.GG_EXT && window.GG_EXT.BARREL_TYPES) || ["fire", "ice", "shock", "toxic"];
+    const curBk = bTypes[(gg.sbBarrelIdx || 0) % bTypes.length];
+    const evLbl = (window.GG_EXT && window.GG_EXT.EVENT_LABELS && window.GG_EXT.EVENT_LABELS[gg.waveEvent || ""]) || "НЕТ";
+    btn(298, 50, 108, 20, "#ff6175", `СОБ.: ${evLbl}`);
+    btn(412, 50, 74, 20, "#ff8c42", `БОЧКА: ${curBk.toUpperCase()}`);
     btn(492, 50, 78, 20, "#9ec2ff", "МЕНЮ [ESC]");
   }
 
@@ -10491,12 +10812,14 @@
   function drawGGSetupOverlay() {
     if (gg.setupSub === "mods") { drawGGModsOverlay(); return; }
     if (gg.setupSub === "bestiary") { drawGGBestiaryOverlay(); return; }
+    if (gg.setupSub === "achs") { drawGGAchsOverlay(); return; }
     ctx.fillStyle = "rgba(8,5,15,0.56)";
     ctx.fillRect(0, 0, CAM_W, CAM_H);
     const isCrow = gg.heroSkin === "crow";
     const isNut = gg.heroSkin === "nut";
     const cUn = isGGCrowUnlocked();
-    const frameCol = isNut ? "#ff2e42" : isCrow ? "#ff3d5c" : "#73e0ff";
+    const fx = ggCurFx();
+    const frameCol = (gg.extStore && gg.extStore.fxSkin && gg.extStore.fxSkin !== "default") ? fx.frame : (isNut ? "#ff2e42" : isCrow ? "#ff3d5c" : "#73e0ff");
     const px = 106, py = 30, pw = 364, ph = 266;
     ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(px + 3, py + 3, pw, ph);
     ctx.fillStyle = "rgba(15,13,28,0.95)"; ctx.fillRect(px, py, pw, ph);
@@ -10532,30 +10855,36 @@
 
     const hm = !!gg.hardMode;
     ctx.fillStyle = hm ? "rgba(117,20,36,0.96)" : "rgba(46,31,51,0.92)";
-    ctx.fillRect(202, 170, 240, 24); ctx.strokeStyle = hm ? "#ff475c" : "#8f6b8f"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 170, 240, 24);
-    ctx.fillStyle = hm ? "#ffdbde" : "#d6c7e0"; ctx.font = "bold 8px monospace";
-    ctx.fillText(hm ? "ХАРДМОД: ВКЛ (2× HP + АТАКИ)  [M]" : "ХАРДМОД: ВЫКЛ  [M]", 322, 186);
+    ctx.fillRect(202, 160, 118, 22); ctx.strokeStyle = hm ? "#ff475c" : "#8f6b8f"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 160, 118, 22);
+    ctx.fillStyle = hm ? "#ffdbde" : "#d6c7e0"; ctx.font = "bold 7px monospace";
+    ctx.fillText(hm ? "ХАРДМОД: ВКЛ [M]" : "ХАРДМОД [M]", 261, 174);
+    const br = !!gg.bossRush;
+    ctx.fillStyle = br ? "rgba(130,89,20,0.96)" : "rgba(38,31,46,0.92)";
+    ctx.fillRect(324, 160, 118, 22); ctx.strokeStyle = br ? "#ffd147" : "#8a7554"; ctx.lineWidth = 1.6; ctx.strokeRect(324, 160, 118, 22);
+    ctx.fillStyle = br ? "#fff2bf" : "#d9d1c2"; ctx.fillText(br ? "БОСС-РАШ: ВКЛ [U]" : "БОСС-РАШ [U]", 383, 174);
 
     const modCnt = gg.mods ? Object.values(gg.mods).filter(Boolean).length : 0;
+    const achCnt = ggAchCount();
     const subBtn = (x, y, w, h, bg, bd, tx) => {
       ctx.fillStyle = bg; ctx.fillRect(x, y, w, h); ctx.strokeStyle = bd; ctx.lineWidth = 1.4; ctx.strokeRect(x, y, w, h);
-      ctx.fillStyle = "#fff"; ctx.font = "bold 7px monospace"; ctx.fillText(tx, x + w / 2, y + 14);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 6.5px monospace"; ctx.fillText(tx, x + w / 2, y + 14);
     };
-    subBtn(126, 200, 102, 22, modCnt > 0 ? "rgba(102,46,20,0.94)" : "rgba(38,31,56,0.94)", modCnt > 0 ? "#ffb840" : "#8073a6", modCnt > 0 ? `МОДЫ (${modCnt}) [C]` : "МОДЫ [C]");
-    subBtn(236, 200, 102, 22, "rgba(23,51,71,0.94)", "#73d9ff", "БЕСТИАРИЙ [X]");
-    subBtn(346, 200, 96, 22, "rgba(20,66,46,0.94)", "#75f0a6", "ПОЛИГОН [T]");
+    subBtn(126, 188, 76, 22, modCnt > 0 ? "rgba(102,46,20,0.94)" : "rgba(38,31,56,0.94)", modCnt > 0 ? "#ffb840" : "#8073a6", modCnt > 0 ? `МОДЫ (${modCnt})` : "МОДЫ [C]");
+    subBtn(206, 188, 76, 22, "rgba(23,51,71,0.94)", "#73d9ff", "БЕСТИАР. [X]");
+    subBtn(286, 188, 76, 22, "rgba(74,56,23,0.94)", "#ffd147", `АЧИВКИ ${achCnt}/16`);
+    subBtn(366, 188, 76, 22, "rgba(20,66,46,0.94)", "#75f0a6", "ПОЛИГОН [T]");
 
     const pulse = 0.5 + 0.5 * Math.sin(gg.t * 5.0);
     ctx.fillStyle = `rgba(${Math.round(41 + pulse * 20)},${Math.round(117 + pulse * 26)},66,0.98)`;
-    ctx.fillRect(134, 232, 308, 32); ctx.strokeStyle = "#9effb8"; ctx.lineWidth = 2.2; ctx.strokeRect(134, 232, 308, 32);
-    ctx.fillStyle = "#f2fff5"; ctx.font = "bold 12px monospace"; ctx.fillText("▶ НАЧАТЬ РАЗЛОМ  [SPACE]", 288, 252);
+    ctx.fillRect(134, 222, 308, 34); ctx.strokeStyle = "#9effb8"; ctx.lineWidth = 2.2; ctx.strokeRect(134, 222, 308, 34);
+    ctx.fillStyle = "#f2fff5"; ctx.font = "bold 12px monospace"; ctx.fillText("▶ НАЧАТЬ РАЗЛОМ  [SPACE]", 288, 243);
 
     if (gg.popups && gg.popups.length) {
       const lp = gg.popups[gg.popups.length - 1];
       ctx.fillStyle = lp.col || "#fff"; ctx.font = "bold 8px monospace"; ctx.fillText(lp.txt, px + pw / 2, py - 8);
     }
     ctx.fillStyle = "#bdc7e0"; ctx.font = "7px monospace";
-    ctx.fillText("H/N/B/M • C: Моды • X: Бестиарий • T: Полигон • ESC", px + pw / 2, py + ph - 7);
+    ctx.fillText("H/N/B/M/U • C: Моды • X: Бестиарий • J: Ачивки • T: Полигон", px + pw / 2, py + ph - 7);
   }
 
   function renderGunsawGauntlet() {
@@ -10568,9 +10897,12 @@
     const sx = (Math.random() * 2 - 1) * gg.shake * shM, sy = (Math.random() * 2 - 1) * gg.shake * shM;
     // Save unzoomed world frame so HUD/vignette always sit cleanly on screen!
     ctx.save();
+    const pz = gg.paused ? (gg.photoZoom || 1.0) : 1.0;
+    const ppx = gg.paused ? (gg.photoPanX || 0) : 0;
+    const ppy = gg.paused ? (gg.photoPanY || 0) : 0;
     ctx.translate(CAM_W / 2 + sx, CAM_H / 2 + sy);
-    ctx.scale(gg.camZoom || 1.0, gg.camZoom || 1.0);
-    ctx.translate(-(gg.camFocusX || CAM_W / 2), -(gg.camFocusY || CAM_H / 2));
+    ctx.scale((gg.camZoom || 1.0) * pz, (gg.camZoom || 1.0) * pz);
+    ctx.translate(-((gg.camFocusX || CAM_W / 2) + ppx), -((gg.camFocusY || CAM_H / 2) + ppy));
 
     // Overhauled Multi-Layer Thematic Arena (960px wide!) + Live Music-Reactive Visuals!
     const hpRatio = Math.max(0, Math.min(1, gg.hpDisp / ggMaxHp()));
@@ -11032,17 +11364,31 @@
         st = ii === 0 ? "idle" : `idle_${ii}`;
       }
       const im = imgs[`gunsaw_${e.id}_${st}`] || imgs[`gunsaw_${e.id}_idle`] || imgs[`gunsaw_${e.id}`];
-      const al = e.sp.trait === "cloak" ? 0.52 + 0.36 * Math.sin(gg.t * 4.5) : 1.0;
+      const baseAl = e.sp.trait === "cloak" ? 0.52 + 0.36 * Math.sin(gg.t * 4.5) : 1.0;
+      const al = e.phantom ? 0.42 : baseAl;
       const eSc = e.elite ? 1.28 : 1.0;
       const jx = eHurt > 0 ? Math.sin(gg.t * 72 + e.x) * 2.2 : ((isPanicking && !isStoic) ? Math.sin(gg.t * 58 + e.x * 0.13) * (e.isPanicking ? 2.4 : 1.15) : 0);
+      if (e.phase2) {
+        const p2p = 0.65 + 0.35 * Math.sin(gg.t * 14);
+        ctx.fillStyle = `rgba(255,33,56,${0.28 * p2p})`; ctx.beginPath(); ctx.arc(e.x, e.y, 29, 0, Math.PI * 2); ctx.fill();
+      }
       if (e.elite) {
         const ep = 0.55 + 0.45 * Math.sin(gg.t * 6);
         ctx.fillStyle = `rgba(255,214,66,${0.18 * ep})`; ctx.beginPath(); ctx.arc(e.x, e.y, 24, 0, Math.PI * 2); ctx.fill();
       }
+      if (e.phantom) {
+        ctx.fillStyle = "rgba(184,115,255,0.22)"; ctx.beginPath(); ctx.arc(e.x, e.y, 20, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.save();
       if (e.flash > 0 && Math.floor(gg.t * 30) % 2 === 0) ctx.filter = "brightness(2.0)";
+      else if ((e.freezeT || 0) > 0) ctx.filter = "hue-rotate(155deg) saturate(1.4) brightness(1.25)";
+      else if (e.phantom) ctx.filter = "hue-rotate(240deg) saturate(1.3)";
       drawGGSpr(im, e.x + jx, e.y - (e.elite ? 4 : 0), e.dir < 0, eSc, al);
       ctx.restore();
+      if ((e.freezeT || 0) > 0) {
+        ctx.fillStyle = "rgba(148,242,255,0.34)"; ctx.fillRect(Math.round(e.x - 14), Math.round(e.y - 18), 28, 34);
+        ctx.strokeStyle = "rgba(220,255,255,0.88)"; ctx.lineWidth = 1.4; ctx.strokeRect(Math.round(e.x - 14), Math.round(e.y - 18), 28, 34);
+      }
       if (e.elite) {
         ctx.fillStyle = "#ffe047";
         ctx.beginPath();
@@ -11345,8 +11691,8 @@
           gg.darkCanvas.height = CAM_H;
           gg.darkCtx = gg.darkCanvas.getContext("2d");
         }
-        const z = gg.camZoom || 1.0;
-        const cfx = gg.camFocusX || CAM_W / 2, cfy = gg.camFocusY || CAM_H / 2;
+        const z = (gg.camZoom || 1.0) * pz;
+        const cfx = (gg.camFocusX || CAM_W / 2) + ppx, cfy = (gg.camFocusY || CAM_H / 2) + ppy;
         const hxS = CAM_W / 2 + (gg.px - cfx) * z;
         const hyS = CAM_H / 2 + (gg.py - cfy) * z;
         const dctx = gg.darkCtx;
@@ -11427,13 +11773,13 @@
         ctx.strokeStyle = sri >= 5 ? `rgba(255,61,102,${0.32 + 0.14 * Math.sin(gg.t * 9)})` : `rgba(255,214,66,${0.22 + 0.10 * Math.sin(gg.t * 7)})`;
         ctx.lineWidth = sri >= 5 ? 4 : 3; ctx.strokeRect(2, 2, CAM_W - 4, CAM_H - 4);
       }
-      if (gg.phase === "sandbox") drawGGSandboxUI();
+      if (gg.phase === "sandbox" && !(gg.paused && gg.photoHideHud)) drawGGSandboxUI();
       if (gg.frostT > 0) { ctx.strokeStyle = "rgba(140,240,255,0.28)"; ctx.lineWidth = 8; ctx.strokeRect(4, 4, CAM_W - 8, CAM_H - 8); }
       if (gg.webT > 0) {
         ctx.strokeStyle = "rgba(242,247,255,0.24)"; ctx.lineWidth = 1.5;
         for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(0, i * 54); ctx.lineTo(CAM_W, CAM_H - i * 40); ctx.stroke(); }
       }
-      if (gg.waveDelayT > 0) {
+      if (gg.waveDelayT > 0 && !(gg.paused && gg.photoHideHud)) {
         ctx.fillStyle = "rgba(255,235,122,0.95)"; ctx.font = "bold 11px monospace"; ctx.textAlign = "center";
         ctx.fillText(`ВОЛНА ${gg.pendingWave} ЧЕРЕЗ ${gg.waveDelayT.toFixed(1)}с`, CAM_W / 2, 62);
       }
@@ -11971,6 +12317,30 @@
 
     if (gg.flashA > 0.01) {
       ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1;
+    }
+    // Achievement unlock toasts
+    for (let ti = 0; ti < Math.min(2, (gg.achToasts || []).length); ti++) {
+      const at = gg.achToasts[ti];
+      const ta = Math.max(0, Math.min(1, at.life));
+      const ty = 34 + ti * 30;
+      ctx.fillStyle = `rgba(18,15,31,${0.92 * ta})`; ctx.fillRect(CAM_W / 2 - 118, ty, 236, 24);
+      ctx.strokeStyle = at.col || "#ffd147"; ctx.globalAlpha = ta; ctx.lineWidth = 1.6; ctx.strokeRect(CAM_W / 2 - 118, ty, 236, 24);
+      ctx.textAlign = "center"; ctx.fillStyle = "#fff5b8"; ctx.font = "bold 7.5px monospace";
+      ctx.fillText(`★ АЧИВКА: ${at.title}`, CAM_W / 2, ty + 15);
+      ctx.globalAlpha = 1;
+    }
+    // Pause / Photo Mode top bar
+    if (gg.paused && (gg.phase === "fight" || gg.phase === "sandbox")) {
+      if (!gg.photoHideHud) {
+        ctx.fillStyle = "rgba(10,8,20,0.88)"; ctx.fillRect(0, 0, CAM_W, 24);
+        ctx.strokeStyle = "#8ce0ff"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(CAM_W, 24); ctx.stroke();
+        ctx.textAlign = "center"; ctx.fillStyle = "#ffe67a"; ctx.font = "bold 7.5px monospace";
+        ctx.fillText(`ПАУЗА / ФОТО  •  WASD: камера  •  +/-: зум (${(gg.photoZoom || 1).toFixed(2)}×)  •  H: HUD  •  S: скрин  •  P: играть`, CAM_W / 2, 15);
+      }
+      if (gg.photoMsgT > 0 && gg.photoMsg) {
+        ctx.textAlign = "center"; ctx.fillStyle = "#9effb8"; ctx.font = "bold 8px monospace";
+        ctx.fillText(gg.photoMsg, CAM_W / 2, CAM_H - 12);
+      }
     }
     ctx.filter = "none";
     ctx.restore();

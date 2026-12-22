@@ -86,14 +86,16 @@ const DIALOGUE_CROW := [
 	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.78, 0.28), "txt": "Стой ровно, Ворон. Двадцать волн... и постарайся не будить то, что спит в твоём глазу."},
 ]
 
-const SETUP_SKIN_RECT := Rect2(202, 86, 240, 24)
-const SETUP_ARENA_RECT := Rect2(202, 114, 240, 24)
-const SETUP_ENDLESS_RECT := Rect2(202, 142, 240, 24)
-const SETUP_HARD_RECT := Rect2(202, 170, 240, 24)
-const SETUP_MODS_RECT := Rect2(126, 200, 102, 22)
-const SETUP_BEST_RECT := Rect2(236, 200, 102, 22)
-const SETUP_SAND_RECT := Rect2(346, 200, 96, 22)
-const SETUP_START_RECT := Rect2(134, 232, 308, 32)
+const SETUP_SKIN_RECT := Rect2(202, 82, 240, 22)
+const SETUP_ARENA_RECT := Rect2(202, 108, 240, 22)
+const SETUP_ENDLESS_RECT := Rect2(202, 134, 240, 22)
+const SETUP_HARD_RECT := Rect2(202, 160, 118, 22)
+const SETUP_BOSSRUSH_RECT := Rect2(324, 160, 118, 22)
+const SETUP_MODS_RECT := Rect2(126, 188, 76, 22)
+const SETUP_BEST_RECT := Rect2(206, 188, 76, 22)
+const SETUP_ACH_RECT := Rect2(286, 188, 76, 22)
+const SETUP_SAND_RECT := Rect2(366, 188, 76, 22)
+const SETUP_START_RECT := Rect2(134, 222, 308, 34)
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
 
@@ -166,6 +168,26 @@ var sb_sel := 0
 var sb_ai := true
 var sb_panel_open := true
 var sb_wave_idx := 0
+var sb_barrel_idx := 0
+
+# Iter 73: Boss Rush (5), 4 Sega barrel types + anims (8), 4 new events (9), Achievements + FX skins (11), Pause/Photo (13)
+var boss_rush := false
+var barrel_tex := {}
+var barrel_anims: Array = []
+var toxic_clouds: Array = []
+var shock_arcs: Array = []
+var wind_dir := 1.0
+var wind_t := 0.0
+var gold_coins: Array = []
+var coin_cd := 0.0
+var ach_toasts: Array = []
+var ach_scroll := 0
+var paused := false
+var photo_hide_hud := false
+var photo_zoom := 1.0
+var photo_pan := Vector2.ZERO
+var photo_msg := ""
+var photo_msg_t := 0.0
 
 var hero_tex := {}
 var crow_tex := {}
@@ -560,6 +582,18 @@ func _load_textures() -> void:
 			var pp_res: String = "res://Assets/Sprites/gg_proj_%s.png" % pkey
 			if ResourceLoader.exists(pp_res):
 				proj_tex[pkey] = load(pp_res)
+	# 16-bit Sega barrel sprites & 4-frame explosion animations (fire, ice, shock, toxic)!
+	for bk in GunsawRiftExt.BARREL_TYPES:
+		for bd in range(2):
+			var bkey: String = "%s_%d" % [bk, bd]
+			var bp_res: String = "res://Assets/Sprites/gg_barrel_%s.png" % bkey
+			if ResourceLoader.exists(bp_res):
+				barrel_tex[bkey] = load(bp_res)
+		for bf in range(4):
+			var bfkey: String = "boom_%s_%d" % [bk, bf]
+			var bfp_res: String = "res://Assets/Sprites/gg_barrel_%s.png" % bfkey
+			if ResourceLoader.exists(bfp_res):
+				barrel_tex[bfkey] = load(bfp_res)
 	var face_keys := [
 		"idle_0", "idle_1", "hurt", "block", "parry", "kick", "heal",
 		"low_0", "low_1", "low_hurt", "low_block", "low_parry", "low_kick", "low_heal",
@@ -665,6 +699,7 @@ func _spawn_muzzle(pos: Vector2, col: Color, rad: float = 14.0) -> void:
 
 
 func _spawn_afterimage(tint: Color) -> void:
+	var tc: Color = _cur_fx()["trail"] if String(ext_store.get("fx_skin", "default")) != "default" else tint
 	afterimages.append({
 		"x": px,
 		"y": py,
@@ -672,7 +707,7 @@ func _spawn_afterimage(tint: Color) -> void:
 		"flip": facing < 0.0,
 		"life": 0.22,
 		"max": 0.22,
-		"col": tint,
+		"col": Color(tc.r, tc.g, tc.b, tint.a),
 	})
 
 
@@ -839,15 +874,76 @@ func _finalize_run_record(won: bool) -> void:
 	GunsawRiftExt.save_store(ext_store)
 
 
+func _cur_fx() -> Dictionary:
+	return GunsawRiftExt.fx_skin_def(String(ext_store.get("fx_skin", "default")))
+
+
+func _ach_count() -> int:
+	var a: Dictionary = ext_store.get("achs", {})
+	var c := 0
+	for k in a.keys():
+		if bool(a[k]):
+			c += 1
+	return c
+
+
+func _unlock_ach(aid: String) -> void:
+	if phase == "sandbox":
+		return
+	var a: Dictionary = ext_store.get("achs", {})
+	if bool(a.get(aid, false)):
+		return
+	a[aid] = true
+	ext_store["achs"] = a
+	GunsawRiftExt.save_store(ext_store)
+	for df in GunsawRiftExt.ACHIEVEMENTS:
+		if String(df["id"]) == aid:
+			ach_toasts.append({"title": String(df["title"]), "col": df["col"], "life": 3.4})
+			AudioManager.play_sfx("one_up", 1.25)
+			break
+
+
+func _cycle_fx_skin() -> void:
+	var cnt := _ach_count()
+	var avail: Array = []
+	for s in GunsawRiftExt.FX_SKINS:
+		if cnt >= int(s["req"]):
+			avail.append(String(s["id"]))
+	if avail.is_empty():
+		avail.append("default")
+	var cur := String(ext_store.get("fx_skin", "default"))
+	var idx := avail.find(cur)
+	ext_store["fx_skin"] = String(avail[(idx + 1) % avail.size()])
+	GunsawRiftExt.save_store(ext_store)
+	AudioManager.play_sfx("click", 1.15)
+
+
+func _toggle_boss_rush() -> void:
+	boss_rush = not boss_rush
+	if boss_rush:
+		endless_mode = false
+	AudioManager.play_sfx("click", 1.2 if boss_rush else 0.85)
+	_popup(Vector2(W * 0.5, 42), "БОСС-РАШ (15 ЭЛИТ): ВКЛ" if boss_rush else "БОСС-РАШ: ВЫКЛ", Color(1.0, 0.82, 0.28) if boss_rush else Color(0.8, 0.8, 0.9))
+
+
+func _spawn_barrel_at(bx: float, by: float, bkind: String = "") -> void:
+	var k := bkind
+	if k == "":
+		k = String(GunsawRiftExt.BARREL_TYPES[rng.randi() % GunsawRiftExt.BARREL_TYPES.size()])
+	barrels.append({"x": bx, "y": by, "hp": 2, "fuse": 0.0, "flash": 0.0, "dead": false, "kind": k})
+
+
 func _spawn_barrels(count: int) -> void:
 	barrels.clear()
 	var spots := [150.0, 320.0, 480.0, 640.0, 810.0]
 	spots.shuffle()
+	var types := GunsawRiftExt.BARREL_TYPES.duplicate()
+	types.shuffle()
 	for i in range(mini(count, spots.size())):
 		var bx: float = float(spots[i]) + rng.randf_range(-26.0, 26.0)
 		if absf(bx - px) < 70.0:
 			bx = clampf(bx + 140.0, 60.0, ARENA_W - 60.0)
-		barrels.append({"x": bx, "y": FLOOR_Y - 12.0, "hp": 2, "fuse": 0.0, "flash": 0.0, "dead": false})
+		_spawn_barrel_at(bx, FLOOR_Y - 12.0, String(types[i % types.size()]))
 
 
 func _damage_barrel(b: Dictionary, dmg: int) -> void:
@@ -864,34 +960,116 @@ func _explode_barrel(b: Dictionary) -> void:
 		return
 	b["dead"] = true
 	var bp := Vector2(float(b["x"]), float(b["y"]))
+	var bkind := String(b.get("kind", "fire"))
 	shake = maxf(shake, 11.0)
-	cam_zoom_kick = maxf(cam_zoom_kick, 0.048)
-	flash_a = maxf(flash_a, 0.30)
-	flash_col = Color(1.0, 0.56, 0.16)
-	_spawn_ring(bp, Color(1.0, 0.45, 0.12), 86.0, 360.0, 5.5)
-	_spawn_ring(bp, Color(1.0, 0.92, 0.38), 54.0, 280.0, 3.0)
-	_spawn_particles(bp, 28, Color(1.0, 0.54, 0.14), 70.0, 270.0, 260.0, 0.62, 3.2)
-	_spawn_particles(bp, 14, Color(1.0, 0.94, 0.46), 40.0, 200.0, 120.0, 0.42, 2.4)
-	AudioManager.play_sfx("shockwave", 0.88)
-	var killed_any := false
-	for e in enemies:
-		if e["dead"]:
-			continue
-		if Vector2(float(e["x"]) - bp.x, float(e["y"]) - bp.y).length() <= 84.0:
-			var was_alive := not bool(e["dead"])
-			if bool(e.get("elite", false)):
-				e["shield_t"] = 0.0
-			_hurt_enemy(e, 6, true)
-			if was_alive and bool(e["dead"]):
-				killed_any = true
+	cam_zoom_kick = maxf(cam_zoom_kick, 0.052)
+	barrel_anims.append({"x": bp.x, "y": bp.y - 4.0, "kind": bkind, "t": 0.0, "dur": 0.42})
+	if bkind == "ice":
+		flash_a = maxf(flash_a, 0.24)
+		flash_col = Color(0.55, 0.94, 1.0)
+		_spawn_ring(bp, Color(0.52, 0.94, 1.0), 94.0, 340.0, 4.5)
+		_spawn_particles(bp, 22, Color(0.75, 0.98, 1.0), 60.0, 240.0, 140.0, 0.58, 2.8)
+		ice_patches.append({"x": clampf(bp.x, 36.0, ARENA_W - 36.0), "w": 110.0, "life": 6.5})
+		if ice_patches.size() > 7:
+			ice_patches.pop_front()
+		AudioManager.play_sfx("shockwave", 1.25)
+		var frozen_cnt := 0
+		for e in enemies:
+			if not e["dead"] and Vector2(float(e["x"]) - bp.x, float(e["y"]) - bp.y).length() <= 96.0:
+				e["freeze_t"] = 3.2
+				e["vx"] = 0.0
+				_hurt_enemy(e, 2, true)
+				frozen_cnt += 1
+		if frozen_cnt >= 3:
+			_unlock_ach("ice_breaker")
+	elif bkind == "shock":
+		flash_a = maxf(flash_a, 0.28)
+		flash_col = Color(0.85, 0.98, 1.0)
+		_spawn_ring(bp, Color(1.0, 0.94, 0.34), 90.0, 380.0, 4.2)
+		_spawn_particles(bp, 20, Color(0.52, 0.96, 1.0), 75.0, 280.0, 90.0, 0.44, 2.4)
+		AudioManager.play_sfx("lightning", 1.28)
+		# Chain lightning to up to 4 nearest living enemies within 190 px!
+		var cands: Array = []
+		for e in enemies:
+			if not e["dead"]:
+				var d := Vector2(float(e["x"]) - bp.x, float(e["y"]) - bp.y).length()
+				if d <= 190.0:
+					cands.append([d, e])
+		cands.sort_custom(func(a, c): return float(a[0]) < float(c[0]))
+		var prev_p := bp
+		var chain_cnt := 0
+		for ci in range(mini(4, cands.size())):
+			var ce: Dictionary = cands[ci][1]
+			var cp := Vector2(float(ce["x"]), float(ce["y"]))
+			shock_arcs.append({"a": prev_p, "b": cp, "life": 0.36})
+			prev_p = cp
+			ce["hurt_t"] = maxf(float(ce.get("hurt_t", 0.0)), 0.58)
+			ce["shield_t"] = 0.0
+			var was_a := not bool(ce["dead"])
+			_hurt_enemy(ce, 4, true)
+			if was_a and bool(ce["dead"]):
 				run_stats["barrel_kills"] = int(run_stats["barrel_kills"]) + 1
-	if killed_any:
-		_add_style("barrel_kill", 22.0)
+				if int(run_stats["barrel_kills"]) >= 5:
+					_unlock_ach("barrel_king")
+			chain_cnt += 1
+		if chain_cnt >= 3:
+			_unlock_ach("shock_chain")
+	elif bkind == "toxic":
+		flash_a = maxf(flash_a, 0.20)
+		flash_col = Color(0.56, 1.0, 0.28)
+		_spawn_ring(bp, Color(0.58, 1.0, 0.26), 78.0, 260.0, 4.0)
+		_spawn_particles(bp, 22, Color(0.68, 1.0, 0.32), 45.0, 175.0, -40.0, 0.65, 2.8)
+		toxic_clouds.append({"x": bp.x, "y": bp.y - 4.0, "r": 68.0, "life": 5.5, "tick": 0.15})
+		AudioManager.play_sfx("shockwave", 0.72)
+		for e in enemies:
+			if not e["dead"] and Vector2(float(e["x"]) - bp.x, float(e["y"]) - bp.y).length() <= 68.0:
+				var was_a := not bool(e["dead"])
+				_hurt_enemy(e, 2, true)
+				if was_a and bool(e["dead"]):
+					_unlock_ach("toxic_melt")
+					run_stats["barrel_kills"] = int(run_stats["barrel_kills"]) + 1
+					if int(run_stats["barrel_kills"]) >= 5:
+						_unlock_ach("barrel_king")
+	else:
+		# Classic Fire barrel explosion!
+		flash_a = maxf(flash_a, 0.30)
+		flash_col = Color(1.0, 0.56, 0.16)
+		_spawn_ring(bp, Color(1.0, 0.45, 0.12), 86.0, 360.0, 5.5)
+		_spawn_ring(bp, Color(1.0, 0.92, 0.38), 54.0, 280.0, 3.0)
+		_spawn_particles(bp, 28, Color(1.0, 0.54, 0.14), 70.0, 270.0, 260.0, 0.62, 3.2)
+		_spawn_particles(bp, 14, Color(1.0, 0.94, 0.46), 40.0, 200.0, 120.0, 0.42, 2.4)
+		AudioManager.play_sfx("shockwave", 0.88)
+		var killed_any := false
+		for e in enemies:
+			if e["dead"]:
+				continue
+			if Vector2(float(e["x"]) - bp.x, float(e["y"]) - bp.y).length() <= 84.0:
+				var was_alive := not bool(e["dead"])
+				if bool(e.get("elite", false)):
+					e["shield_t"] = 0.0
+				_hurt_enemy(e, 6, true)
+				if was_alive and bool(e["dead"]):
+					killed_any = true
+					run_stats["barrel_kills"] = int(run_stats["barrel_kills"]) + 1
+					if int(run_stats["barrel_kills"]) >= 5:
+						_unlock_ach("barrel_king")
+		if killed_any:
+			_add_style("barrel_kill", 22.0)
 	for ob in barrels:
 		if ob != b and not bool(ob["dead"]) and Vector2(float(ob["x"]) - bp.x, float(ob["y"]) - bp.y).length() <= 92.0:
 			ob["fuse"] = maxf(float(ob["fuse"]), 0.01)
-	if phase == "fight" and Vector2(px - bp.x, py - bp.y).length() <= 54.0:
+	if bkind == "fire" and phase == "fight" and Vector2(px - bp.x, py - bp.y).length() <= 54.0:
 		_damage_hero("baron", 1, bp.x)
+
+
+func _save_photo_shot() -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		var fname := "user://rift_photo_%d.png" % int(Time.get_unix_time_from_system())
+		img.save_png(fname)
+		photo_msg = "ФОТО СОХРАНЕНО: " + fname
+		photo_msg_t = 2.8
+		AudioManager.play_sfx("click", 1.35)
 
 
 func _update_barrels(dt: float) -> void:
@@ -1018,7 +1196,8 @@ func _click_sandbox_ui(mp: Vector2) -> bool:
 			_sandbox_spawn(GunsawData.ORDER[sb_sel], true)
 			return true
 		if Rect2(314, 26, 56, 20).has_point(mp):
-			barrels.append({"x": clampf(px + facing * 76.0, 56.0, ARENA_W - 56.0), "y": FLOOR_Y - 12.0, "hp": 2, "fuse": 0.0, "flash": 0.0, "dead": false})
+			var bk := String(GunsawRiftExt.BARREL_TYPES[sb_barrel_idx % GunsawRiftExt.BARREL_TYPES.size()])
+			_spawn_barrel_at(clampf(px + facing * 76.0, 56.0, ARENA_W - 56.0), FLOOR_Y - 12.0, bk)
 			AudioManager.play_sfx("click", 0.9)
 			return true
 		if Rect2(374, 26, 62, 20).has_point(mp):
@@ -1051,14 +1230,11 @@ func _click_sandbox_ui(mp: Vector2) -> bool:
 			_cycle_arena()
 			return true
 		if Rect2(298, 50, 108, 18).has_point(mp):
-			if wave_event == "":
-				wave_event = "blackout"
-			elif wave_event == "blackout":
-				wave_event = "blood_rain"
-			else:
-				wave_event = ""
+			var eidx := GunsawRiftExt.EVENT_ORDER.find(wave_event)
+			wave_event = String(GunsawRiftExt.EVENT_ORDER[(eidx + 1) % GunsawRiftExt.EVENT_ORDER.size()])
 			return true
 		if Rect2(412, 50, 74, 18).has_point(mp):
+			sb_barrel_idx = (sb_barrel_idx + 1) % GunsawRiftExt.BARREL_TYPES.size()
 			_spawn_barrels(3)
 			return true
 		if Rect2(492, 50, 78, 18).has_point(mp):
@@ -1102,6 +1278,14 @@ func _input(event: InputEvent) -> void:
 					setup_sub = ""
 					return
 				return
+			if setup_sub == "achs":
+				if Rect2(106, 258, 166, 24).has_point(mp):
+					_cycle_fx_skin()
+					return
+				if Rect2(304, 258, 166, 24).has_point(mp):
+					setup_sub = ""
+					return
+				return
 			if SETUP_SKIN_RECT.has_point(mp):
 				_toggle_hero_skin()
 				return
@@ -1114,12 +1298,19 @@ func _input(event: InputEvent) -> void:
 			if SETUP_HARD_RECT.has_point(mp):
 				_toggle_hard_mode()
 				return
+			if SETUP_BOSSRUSH_RECT.has_point(mp):
+				_toggle_boss_rush()
+				return
 			if SETUP_MODS_RECT.has_point(mp):
 				setup_sub = "mods"
 				AudioManager.play_sfx("click", 1.05)
 				return
 			if SETUP_BEST_RECT.has_point(mp):
 				setup_sub = "bestiary"
+				AudioManager.play_sfx("click", 1.05)
+				return
+			if SETUP_ACH_RECT.has_point(mp):
+				setup_sub = "achs"
 				AudioManager.play_sfx("click", 1.05)
 				return
 			if SETUP_SAND_RECT.has_point(mp):
@@ -1176,6 +1367,12 @@ func _input(event: InputEvent) -> void:
 			elif k == KEY_DOWN or k == KEY_S:
 				best_idx = (best_idx + 3) % nb
 			return
+		if setup_sub == "achs":
+			if is_esc or k == KEY_J:
+				setup_sub = ""
+			elif k == KEY_F or k == KEY_SPACE:
+				_cycle_fx_skin()
+			return
 		if is_esc:
 			_exit_gauntlet()
 		elif k == KEY_H:
@@ -1192,6 +1389,11 @@ func _input(event: InputEvent) -> void:
 		elif k == KEY_X:
 			setup_sub = "bestiary"
 			AudioManager.play_sfx("click", 1.05)
+		elif k == KEY_J:
+			setup_sub = "achs"
+			AudioManager.play_sfx("click", 1.05)
+		elif k == KEY_U:
+			_toggle_boss_rush()
 		elif k == KEY_T:
 			_enter_sandbox()
 		elif k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
@@ -1210,6 +1412,37 @@ func _input(event: InputEvent) -> void:
 		elif k == KEY_R:
 			hp = _max_hp()
 			energy = 100.0
+			return
+	if k == KEY_P and (phase == "fight" or phase == "sandbox"):
+		paused = not paused
+		photo_hide_hud = false
+		photo_zoom = 1.0
+		photo_pan = Vector2.ZERO
+		if paused and hb_player != null:
+			hb_player.stop()
+		AudioManager.play_sfx("click", 1.0 if paused else 1.2)
+		return
+	if paused and (phase == "fight" or phase == "sandbox"):
+		if k == KEY_SPACE or k == KEY_ENTER:
+			paused = false
+			photo_hide_hud = false
+			photo_zoom = 1.0
+			photo_pan = Vector2.ZERO
+		elif k == KEY_H:
+			photo_hide_hud = not photo_hide_hud
+			AudioManager.play_sfx("click", 1.1)
+		elif k == KEY_S:
+			_save_photo_shot()
+		elif k == KEY_EQUAL or k == KEY_PLUS or k == KEY_KP_ADD:
+			photo_zoom = clampf(photo_zoom + 0.18, 0.8, 2.4)
+		elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
+			photo_zoom = clampf(photo_zoom - 0.18, 0.8, 2.4)
+		elif is_esc:
+			paused = false
+			photo_hide_hud = false
+			phase = "setup"
+			setup_sub = ""
+		return
 			return
 		elif k == KEY_1:
 			_sandbox_spawn(GunsawData.ORDER[sb_sel], false)
@@ -1560,6 +1793,17 @@ func _click_gk_menu(mp: Vector2) -> void:
 
 func _start_fight() -> void:
 	phase = "fight"
+	paused = false
+	photo_hide_hud = false
+	photo_zoom = 1.0
+	photo_pan = Vector2.ZERO
+	barrel_anims.clear()
+	toxic_clouds.clear()
+	shock_arcs.clear()
+	gold_coins.clear()
+	coin_cd = 0.0
+	wind_t = 0.0
+	wind_dir = 1.0
 	px = 110.0
 	py = FLOOR_Y - 16.0
 	vx = 0.0
@@ -1673,6 +1917,9 @@ func _start_fight() -> void:
 
 
 func _build_wave_list(wnum: int) -> Array:
+	if boss_rush:
+		var bi := clampi(wnum - 1, 0, GunsawRiftExt.BOSS_RUSH_ORDER.size() - 1)
+		return [String(GunsawRiftExt.BOSS_RUSH_ORDER[bi])]
 	var list: Array = []
 	var count := 3
 	var pool: Array = POOL_EARLY
@@ -1757,18 +2004,24 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 			"hp": base_hp,
 			"spd_mult": speed_mult,
 		})
-	# Wave events rotation (blackout / blood_rain / ambush) starting wave 3!
+	# Wave events rotation (7 events) starting wave 3 (none in Boss Rush)!
 	wave_event = ""
 	ambush_queue.clear()
 	ambush_t = 0.0
 	ice_patches.clear()
 	web_traps.clear()
+	toxic_clouds.clear()
+	gold_coins.clear()
+	coin_cd = 0.8
 	fin_slow_used = false
-	if wnum >= 3 and (wnum % 3 == 0 or (wnum > TOTAL_WAVES and wnum % 2 == 1)):
-		var ev_pool := ["blackout", "blood_rain", "ambush"]
+	if not boss_rush and wnum >= 3 and (wnum % 3 == 0 or (wnum > TOTAL_WAVES and wnum % 2 == 1)):
+		var ev_pool := ["blackout", "blood_rain", "ambush", "low_grav", "storm", "phantoms", "gold_rush"]
 		wave_event = String(ev_pool[int((wnum / 3) - 1) % ev_pool.size()])
 	wave_banner_t = delay_sec + 1.4
-	if wnum == 20:
+	if boss_rush:
+		wave_banner_txt = "БОСС-РАШ %d / %d" % [wnum, GunsawRiftExt.BOSS_RUSH_ORDER.size()]
+		wave_banner_col = Color(1.0, 0.80, 0.24)
+	elif wnum == 20:
 		wave_banner_txt = "ФИНАЛЬНАЯ ВОЛНА 20 / 20"
 		wave_banner_col = Color(1.0, 0.78, 0.24)
 	elif wnum > TOTAL_WAVES:
@@ -1780,22 +2033,29 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	else:
 		wave_banner_txt = "ВОЛНА %d / %d" % [wnum, TOTAL_WAVES]
 		wave_banner_col = Color(1.0, 0.38, 0.56)
-	if wave_event == "blackout":
-		wave_banner_txt += " • ЗАТЕМНЕНИЕ"
-		wave_banner_col = Color(0.75, 0.58, 1.0)
-	elif wave_event == "blood_rain":
-		wave_banner_txt += " • КРОВАВЫЙ ДОЖДЬ"
-		wave_banner_col = Color(1.0, 0.24, 0.32)
-	elif wave_event == "ambush":
-		wave_banner_txt += " • ЗАСАДА"
-		wave_banner_col = Color(1.0, 0.66, 0.24)
+	if wave_event != "":
+		wave_banner_txt += " • " + String(GunsawRiftExt.EVENT_LABELS.get(wave_event, wave_event.to_upper()))
+		if wave_event == "blackout":
+			wave_banner_col = Color(0.75, 0.58, 1.0)
+		elif wave_event == "blood_rain":
+			wave_banner_col = Color(1.0, 0.24, 0.32)
+		elif wave_event == "low_grav":
+			wave_banner_col = Color(0.45, 0.94, 1.0)
+		elif wave_event == "storm":
+			wave_banner_col = Color(0.70, 0.86, 1.0)
+		elif wave_event == "phantoms":
+			wave_banner_col = Color(0.84, 0.48, 1.0)
+		elif wave_event == "gold_rush":
+			wave_banner_col = Color(1.0, 0.88, 0.24)
+		else:
+			wave_banner_col = Color(1.0, 0.66, 0.24)
 
 
 func _materialize_wave() -> void:
 	var wnum: int = pending_wave
-	var is_boss: bool = (wnum == 20 or (wnum % 5 == 0))
+	var is_boss: bool = boss_rush or (wnum == 20 or (wnum % 5 == 0))
 	var n: int = pending_spawns.size()
-	# Spawn 2-3 explosive barrels per wave!
+	# Spawn 2-3 varied Sega barrels per wave!
 	_spawn_barrels(3 if is_boss else 2)
 	var elite_idx: int = (n - 1) if is_boss and n > 0 else -1
 	var built: Array = []
@@ -1808,12 +2068,20 @@ func _materialize_wave() -> void:
 		var is_el: bool = (i == elite_idx)
 		var base_hp: int = int(ps["hp"]) * (2 if hard_mode else 1)
 		if is_el:
-			base_hp = maxi(10, int(round(float(base_hp) * 2.6)))
+			base_hp = maxi(10, int(round(float(base_hp) * (2.2 if boss_rush else 2.6))))
 		if bool(mods.get("one_shot", false)):
 			base_hp = 1
 		var speed_mult: float = float(ps["spd_mult"])
 		var en := _make_enemy_dict(sid, sp, sx, sy, base_hp, speed_mult, is_el, n >= 2)
 		built.append(en)
+	# Phantoms event: spawn 2 flickering 1-HP clone decoys!
+	if wave_event == "phantoms" and built.size() > 0:
+		for pi in range(2):
+			var src_e: Dictionary = built[pi % built.size()]
+			var psx: float = clampf(float(src_e["x"]) + (-72.0 if pi == 0 else 72.0), 46.0, ARENA_W - 46.0)
+			var ph := _make_enemy_dict(String(src_e["id"]), src_e["sp"], psx, float(src_e["y"]), 1, 1.05, false, false)
+			ph["phantom"] = true
+			built.append(ph)
 	if wave_event == "ambush" and built.size() > 2:
 		for i in range(built.size()):
 			if i < 2:
@@ -2099,6 +2367,25 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
+	if paused:
+		if photo_msg_t > 0.0:
+			photo_msg_t = maxf(0.0, photo_msg_t - delta)
+		var pan_spd := 180.0 / maxf(0.8, photo_zoom)
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			photo_pan.x -= pan_spd * delta
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			photo_pan.x += pan_spd * delta
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+			photo_pan.y -= pan_spd * delta
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			pass # KEY_S reserved for screenshot in photo mode!
+		photo_pan.x = clampf(photo_pan.x, -260.0, 260.0)
+		photo_pan.y = clampf(photo_pan.y, -110.0, 110.0)
+		cam_zoom = photo_zoom
+		cam_focus = Vector2(clampf(cam_x + photo_pan.x, W * 0.5, ARENA_W - W * 0.5), clampf(H * 0.5 + photo_pan.y, 60.0, H - 60.0))
+		queue_redraw()
+		return
+
 	if hit_stop > 0.0:
 		hit_stop -= dt
 		queue_redraw()
@@ -2237,6 +2524,78 @@ func _process(delta: float) -> void:
 	web_traps = alive_wt
 	_update_barrels(dt)
 
+	# 4-frame Sega barrel explosion animations, shock arcs, toxic clouds, storm wind, gold rush coins & ach toasts!
+	var next_ba: Array = []
+	for ba in barrel_anims:
+		ba["t"] = float(ba["t"]) + dt
+		if float(ba["t"]) < float(ba["dur"]):
+			next_ba.append(ba)
+	barrel_anims = next_ba
+	var next_sa: Array = []
+	for sa in shock_arcs:
+		sa["life"] = float(sa["life"]) - dt
+		if float(sa["life"]) > 0.0:
+			next_sa.append(sa)
+	shock_arcs = next_sa
+	var next_tc: Array = []
+	for tc in toxic_clouds:
+		tc["life"] = float(tc["life"]) - dt
+		tc["tick"] = float(tc["tick"]) - dt
+		if float(tc["tick"]) <= 0.0:
+			tc["tick"] = 0.72
+			var tpos := Vector2(float(tc["x"]), float(tc["y"]))
+			for e in enemies:
+				if not e["dead"] and Vector2(float(e["x"]) - tpos.x, float(e["y"]) - tpos.y).length() <= float(tc["r"]):
+					var wa := not bool(e["dead"])
+					_hurt_enemy(e, 1, true)
+					if wa and bool(e["dead"]):
+						_unlock_ach("toxic_melt")
+						run_stats["barrel_kills"] = int(run_stats["barrel_kills"]) + 1
+						if int(run_stats["barrel_kills"]) >= 5:
+							_unlock_ach("barrel_king")
+		if float(tc["life"]) > 0.0:
+			next_tc.append(tc)
+	toxic_clouds = next_tc
+	if wave_event == "storm":
+		wind_t += dt
+		if wind_t >= 2.6:
+			wind_t = 0.0
+			wind_dir = -wind_dir
+		if phase == "fight" or phase == "sandbox":
+			px = clampf(px + wind_dir * 42.0 * dt, 18.0, ARENA_W - 18.0)
+			for p in projs:
+				p["vx"] = float(p["vx"]) + wind_dir * 135.0 * dt
+	if wave_event == "gold_rush":
+		coin_cd -= dt
+		if coin_cd <= 0.0 and gold_coins.size() < 6:
+			coin_cd = 1.05
+			gold_coins.append({"x": rng.randf_range(60.0, ARENA_W - 60.0), "y": 24.0, "vy": 0.0, "life": 8.5})
+	var next_gc: Array = []
+	for gc in gold_coins:
+		gc["life"] = float(gc["life"]) - dt
+		gc["vy"] = minf(240.0, float(gc["vy"]) + 420.0 * dt)
+		gc["y"] = minf(FLOOR_Y - 8.0, float(gc["y"]) + float(gc["vy"]) * dt)
+		if Vector2(px - float(gc["x"]), py - float(gc["y"])).length() < 22.0:
+			score += 250
+			energy = minf(100.0, energy + 8.0)
+			_spawn_ring(Vector2(float(gc["x"]), float(gc["y"])), Color(1.0, 0.88, 0.24), 22.0, 140.0, 2.0)
+			AudioManager.play_sfx("one_up", 1.4)
+			continue
+		var stolen := false
+		for e in enemies:
+			if not e["dead"] and Vector2(float(e["x"]) - float(gc["x"]), float(e["y"]) - float(gc["y"])).length() < 18.0:
+				stolen = true
+				break
+		if not stolen and float(gc["life"]) > 0.0:
+			next_gc.append(gc)
+	gold_coins = next_gc
+	var next_at: Array = []
+	for at in ach_toasts:
+		at["life"] = float(at["life"]) - delta
+		if float(at["life"]) > 0.0:
+			next_at.append(at)
+	ach_toasts = next_at
+
 	# Low-HP trauma vignette + BGM low-pass + looping heartbeatloop.mp3!
 	var hp_rat: float = float(hp) / maxf(1.0, float(_max_hp()))
 	var want_tr: float = 0.0
@@ -2335,10 +2694,22 @@ func _process(delta: float) -> void:
 			wave_delay_t = 0.0
 			_materialize_wave()
 	elif alive == 0 and ambush_queue.is_empty():
-		if wave_num < TOTAL_WAVES or endless_mode:
+		if wave_event == "blackout":
+			_unlock_ach("blind_win")
+		var max_w := GunsawRiftExt.BOSS_RUSH_ORDER.size() if boss_rush else TOTAL_WAVES
+		if boss_rush and wave_num % 3 == 0 and wave_num < max_w and not bool(mods.get("no_heal", false)):
+			hp = mini(_max_hp(), hp + 4)
+			heal_t = 0.75
+		if wave_num < max_w or (endless_mode and not boss_rush):
 			enemies.clear()
+			if wave_num + 1 >= 30 and endless_mode and not boss_rush:
+				_unlock_ach("endless_30")
 			_queue_wave(wave_num + 1, 2.5)
 		else:
+			if boss_rush:
+				_unlock_ach("boss_rush_win")
+			if hard_mode and not boss_rush:
+				_unlock_ach("hard_win")
 			_start_win_cutscene()
 	queue_redraw()
 
@@ -2581,7 +2952,7 @@ func _update_hero(dt: float) -> void:
 		invuln = maxf(invuln, 0.15)
 		facing = nut_ram_dir
 		vx = nut_ram_dir * 365.0
-		vy = minf(vy + GRAVITY * dt, 520.0)
+		vy = minf(vy + GRAVITY * (0.48 if wave_event == "low_grav" else 1.0) * dt, 520.0)
 		if after_cd <= 0.0:
 			after_cd = 0.032
 			_spawn_afterimage(Color(1.0, 0.16, 0.26, 0.80))
@@ -2594,7 +2965,7 @@ func _update_hero(dt: float) -> void:
 		blocking = false
 		block_t = 0.0
 		vx = lerpf(vx, 0.0, minf(1.0, dt * 22.0))
-		vy += GRAVITY * dt
+		vy += GRAVITY * (0.48 if wave_event == "low_grav" else 1.0) * dt
 		dash_t = 0.0
 		kick_t = 0.0
 		kick_charging = false
@@ -2620,7 +2991,7 @@ func _update_hero(dt: float) -> void:
 		if inp != 0.0:
 			facing = inp
 		vx = lerpf(vx, inp * spd * (0.45 if is_crow else 0.38), minf(1.0, dt * 12.0))
-		vy += GRAVITY * dt
+		vy += GRAVITY * (0.48 if wave_event == "low_grav" else 1.0) * dt
 		if int(t * 24.0) % 3 == 0:
 			var sc_c := Color(1.0, 0.20, 0.32) if (is_crow and kick_charge >= 0.62) else (Color(1.0, 0.94, 0.28) if kick_charge >= 0.62 else (Color(1.0, 0.62, 0.24) if kick_charge >= 0.30 else Color(1.0, 0.42, 0.50)))
 			_spawn_particles(Vector2(px + rng.randf_range(-10.0, 10.0), py + rng.randf_range(-8.0, 10.0)), 1, sc_c, 25.0, 75.0, -40.0, 0.22, 1.8)
@@ -2628,10 +2999,10 @@ func _update_hero(dt: float) -> void:
 		if inp != 0.0:
 			facing = inp
 		vx = lerpf(vx, inp * spd * (0.52 if is_crow else 0.42), minf(1.0, dt * 14.0))
-		vy += GRAVITY * dt
+		vy += GRAVITY * (0.48 if wave_event == "low_grav" else 1.0) * dt
 	elif hero_hurt_t > 0.14:
 		vx = lerpf(vx, 0.0, minf(1.0, dt * 3.5))
-		vy += GRAVITY * dt
+		vy += GRAVITY * (0.48 if wave_event == "low_grav" else 1.0) * dt
 	else:
 		var on_ice := false
 		if on_ground:
@@ -2640,7 +3011,7 @@ func _update_hero(dt: float) -> void:
 					on_ice = true
 					break
 		vx = lerpf(vx, inp * (spd * (1.26 if on_ice else 1.0)), minf(1.0, dt * (2.4 if on_ice else 15.0)))
-		vy += GRAVITY * dt
+		vy += GRAVITY * (0.48 if wave_event == "low_grav" else 1.0) * dt
 
 	var prev_y := py
 	var next_px := px + vx * dt
@@ -2845,6 +3216,13 @@ func _update_enemies(dt: float) -> void:
 		e["shield_t"] = maxf(0.0, float(e.get("shield_t", 0.0)) - dt)
 		e["elite_cd"] = maxf(0.0, float(e.get("elite_cd", 2.8)) - dt)
 		e["is_panicking"] = false
+		if float(e.get("freeze_t", 0.0)) > 0.0:
+			e["freeze_t"] = maxf(0.0, float(e["freeze_t"]) - dt)
+			e["vx"] = 0.0
+			e["vy"] = float(e["vy"]) + GRAVITY * dt
+			e["y"] = minf(FLOOR_Y - 14.0, float(e["y"]) + float(e["vy"]) * dt)
+			alive_list.append(e)
+			continue
 		var sid: String = e["id"]
 		var sp: Dictionary = e["sp"]
 		if phase == "sandbox" and not sb_ai:
@@ -3690,6 +4068,26 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 	var hp_before: int = int(e["hp"])
 	var eff_d: int = hp_before + 1 if (phase == "fight" and bool(mods.get("one_shot", false))) else dmg
 	e["hp"] -= eff_d
+	# 2-Phase Final Boss (Wave 20 / Boss Rush #15 Alpha-Baron!)
+	if bool(e.get("elite", false)) and String(e["id"]) == "baron" and (wave_num == 20 or boss_rush) and not bool(e.get("phase2", false)) and int(e["hp"]) > 0 and int(e["hp"]) <= int(float(e["max_hp"]) * 0.5):
+		e["phase2"] = true
+		e["rage"] = true
+		e["spd_mult"] = float(e.get("spd_mult", 1.0)) * 1.32
+		e["shield_t"] = 1.6
+		shake = maxf(shake, 11.0)
+		flash_a = 0.52
+		flash_col = Color(1.0, 0.24, 0.16)
+		wave_banner_t = 2.2
+		wave_banner_txt = "ФАЗА 2: ГНЕВ АЛЬФА-БАРОНА!"
+		wave_banner_col = Color(1.0, 0.26, 0.22)
+		_spawn_ring(Vector2(float(e["x"]), float(e["y"])), Color(1.0, 0.24, 0.16), 96.0, 320.0, 5.0)
+		AudioManager.play_sfx("shockwave", 0.72)
+		_spawn_barrel_at(clampf(float(e["x"]) - 90.0, 60.0, ARENA_W - 60.0), FLOOR_Y - 12.0, "fire")
+		_spawn_barrel_at(clampf(float(e["x"]) + 90.0, 60.0, ARENA_W - 60.0), FLOOR_Y - 12.0, "shock")
+		for sid_a in ["experiment", "albino"]:
+			var ax: float = clampf(float(e["x"]) + (-110.0 if sid_a == "experiment" else 110.0), 48.0, ARENA_W - 48.0)
+			enemies.append(_make_enemy_dict(sid_a, GunsawData.get_spec(sid_a), ax, FLOOR_Y - 14.0, 3, 1.1, false, true))
+		_unlock_ach("phase2_baron")
 	e["flash"] = 0.22
 	if int(e["hp"]) > 0:
 		e["hurt_t"] = 0.28
@@ -3719,7 +4117,18 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		run_stats["kills"] = int(run_stats["kills"]) + 1
 		if is_overkill:
 			run_stats["overkills"] = int(run_stats["overkills"]) + 1
+			if int(run_stats["overkills"]) >= 10:
+				_unlock_ach("overkill_10")
 			_add_style("overkill", 18.0)
+		_unlock_ach("first_kill")
+		if combo >= 10:
+			_unlock_ach("combo_10")
+		if combo >= 20:
+			_unlock_ach("combo_20")
+		if GunsawRiftExt.style_rank_idx(style_pts) >= 4:
+			_unlock_ach("rank_s")
+		if GunsawRiftExt.style_rank_idx(style_pts) >= 5:
+			_unlock_ach("rank_ss")
 		if is_el:
 			run_stats["elite_kills"] = int(run_stats["elite_kills"]) + 1
 			_add_style("elite_kill", 26.0)
@@ -3812,6 +4221,8 @@ func _handle_hero_block(src_x: float, hit_pos: Vector2) -> void:
 	var is_crow_p := hero_skin == "crow"
 	block_hit_t = 0.28
 	run_stats["parries"] = int(run_stats["parries"]) + 1
+	if int(run_stats["parries"]) >= 10:
+		_unlock_ach("parry_10")
 	_add_style("parry", 15.0)
 	cam_zoom_kick = maxf(cam_zoom_kick, 0.042)
 	energy = minf(100.0, energy + (7.0 if is_crow_p else 5.0))
@@ -4053,6 +4464,15 @@ func _draw() -> void:
 		var is_panicking: bool = (not e["dead"]) and (bool(e.get("is_panicking", false)) or float(e.get("panic_t", 0.0)) > 0.0 or (int(e["hp"]) == 1 and int(e["max_hp"]) >= 2 and sid not in ["baron", "shelly"]))
 		var is_el: bool = bool(e.get("elite", false))
 		var e_sc: float = 1.28 if is_el else 1.0
+		if bool(e.get("phantom", false)):
+			var ph_a := 0.34 + 0.24 * sin(t * 14.0 + float(e["x"]))
+			draw_circle(Vector2(float(e["x"]), float(e["y"])), 16.0, Color(0.76, 0.32, 1.0, ph_a * 0.6))
+		elif bool(e.get("phase2", false)):
+			var p2_a := 0.45 + 0.30 * sin(t * 10.0)
+			draw_circle(Vector2(float(e["x"]), float(e["y"])), 28.0, Color(1.0, 0.22, 0.14, p2_a * 0.55))
+		if float(e.get("freeze_t", 0.0)) > 0.0 and not e["dead"]:
+			draw_rect(Rect2(float(e["x"]) - 14.0, float(e["y"]) - 18.0, 28.0, 34.0), Color(0.45, 0.90, 1.0, 0.34))
+			draw_rect(Rect2(float(e["x"]) - 14.0, float(e["y"]) - 18.0, 28.0, 34.0), Color(0.84, 0.98, 1.0, 0.85), false, 1.4)
 		var e_hurt: float = float(e.get("hurt_t", 0.0))
 		var e_grounded: bool = bool(e.get("grounded", true))
 		var st: String = "idle"
@@ -4406,11 +4826,28 @@ func _draw() -> void:
 			var s_col: Color = GunsawRiftExt.STYLE_RANKS[s_ri]["col"]
 			draw_rect(Rect2(0, 0, W, H), Color(s_col.r, s_col.g, s_col.b, 0.10 + 0.08 * sin(t * 9.0)), false, 5.0)
 		_draw_low_hp_fx(font)
-		_draw_hud(font)
-		if phase == "sandbox":
-			_draw_sandbox_ui(font)
-		elif wave_delay_t > 0.0:
-			draw_string(font, Vector2(0, 62), "ВОЛНА %d ЧЕРЕЗ %.1fс" % [pending_wave, wave_delay_t], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.92, 0.48, 0.95))
+		if not (paused and photo_hide_hud):
+			_draw_hud(font)
+			if phase == "sandbox":
+				_draw_sandbox_ui(font)
+			elif wave_delay_t > 0.0:
+				draw_string(font, Vector2(0, 62), "ВОЛНА %d ЧЕРЕЗ %.1fс" % [pending_wave, wave_delay_t], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.92, 0.48, 0.95))
+		# Achievement unlock toast banner (bottom right)
+		if not ach_toasts.is_empty():
+			var at_d: Dictionary = ach_toasts[0]
+			var at_a := clampf(float(at_d["life"]), 0.0, 1.0)
+			draw_rect(Rect2(W - 190, H - 56, 182, 26), Color(0.06, 0.05, 0.12, 0.92 * at_a))
+			draw_rect(Rect2(W - 190, H - 56, 182, 26), Color(at_d["col"].r, at_d["col"].g, at_d["col"].b, at_a), false, 1.5)
+			draw_string(font, Vector2(W - 184, H - 45), "★ АЧИВКА ОТКРЫТА!", HORIZONTAL_ALIGNMENT_LEFT, 172, 6, Color(1.0, 0.92, 0.42, at_a))
+			draw_string(font, Vector2(W - 184, H - 35), String(at_d["title"]), HORIZONTAL_ALIGNMENT_LEFT, 172, 8, Color(1.0, 1.0, 1.0, at_a))
+		# Pause / Photo-Mode control strip!
+		if paused:
+			if photo_msg_t > 0.0:
+				draw_string(font, Vector2(0, 26), photo_msg, HORIZONTAL_ALIGNMENT_CENTER, W, 7, Color(0.65, 1.0, 0.72))
+			if not photo_hide_hud:
+				draw_rect(Rect2(96, H - 34, W - 192, 24), Color(0.04, 0.04, 0.10, 0.88))
+				draw_rect(Rect2(96, H - 34, W - 192, 24), Color(0.55, 0.92, 1.0), false, 1.2)
+				draw_string(font, Vector2(96, H - 19), "ПАУЗА / ФОТО  •  [P/SPACE] Продолжить  •  [H] Скрыть HUD  •  [+/-] Зум %.1f×  •  [A/D/W] Камера  •  [S] Снимок" % photo_zoom, HORIZONTAL_ALIGNMENT_CENTER, W - 192, 6, Color(0.92, 0.97, 1.0))
 	elif phase == "setup":
 		_draw_setup_overlay(font)
 	elif phase == "last_stand":
@@ -4855,18 +5292,54 @@ func _draw_world_extras(font: Font) -> void:
 		for wi in range(6):
 			var ang: float = wi * TAU / 6.0
 			draw_line(Vector2(wx, wy), Vector2(wx + cos(ang) * wr, wy + sin(ang) * wr * 0.35), Color(0.95, 0.92, 1.0, 0.65 * wa), 1.1)
-	# Explosive barrels
+	# Explosive Sega barrels (fire / ice / shock / toxic) + 4-frame explosion animations!
 	for b in barrels:
 		if bool(b["dead"]):
 			continue
 		var bx: float = float(b["x"])
 		var by: float = float(b["y"])
+		var bk: String = String(b.get("kind", "fire"))
+		var dmg_f: int = 1 if (int(b["hp"]) <= 1 or float(b["fuse"]) > 0.0) else 0
 		var b_fl: bool = float(b["flash"]) > 0.0 or (float(b["fuse"]) > 0.0 and int(t * 36.0) % 2 == 0)
-		draw_rect(Rect2(bx - 10.0, by - 12.0, 20.0, 24.0), Color(1.0, 0.92, 0.55) if b_fl else Color(0.68, 0.14, 0.14))
-		draw_rect(Rect2(bx - 10.0, by - 5.0, 20.0, 4.0), Color(1.0, 0.78, 0.18))
-		draw_rect(Rect2(bx - 10.0, by + 5.0, 20.0, 4.0), Color(1.0, 0.78, 0.18))
-		draw_rect(Rect2(bx - 10.0, by - 12.0, 20.0, 24.0), Color(0.18, 0.04, 0.04), false, 1.4)
-		draw_string(font, Vector2(bx - 4.0, by + 3.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.72))
+		var bkey: String = "%s_%d" % [bk, dmg_f]
+		if barrel_tex.has(bkey):
+			_draw_spr(barrel_tex[bkey], Vector2(bx, by - 2.0), false, 1.05, Color(2.0, 2.0, 2.0) if b_fl else Color.WHITE)
+		else:
+			draw_rect(Rect2(bx - 10.0, by - 12.0, 20.0, 24.0), Color(1.0, 0.92, 0.55) if b_fl else Color(0.68, 0.14, 0.14))
+	for ba in barrel_anims:
+		var fr: int = clampi(int((float(ba["t"]) / maxf(0.01, float(ba["dur"]))) * 4.0), 0, 3)
+		var akey: String = "boom_%s_%d" % [String(ba["kind"]), fr]
+		if barrel_tex.has(akey):
+			_draw_spr(barrel_tex[akey], Vector2(float(ba["x"]), float(ba["y"])), false, 1.65, Color.WHITE)
+	# Shock barrel chain lightning arcs!
+	for sa in shock_arcs:
+		var s_al: float = clampf(float(sa["life"]) / 0.36, 0.0, 1.0)
+		var pa: Vector2 = sa["a"]
+		var pb: Vector2 = sa["b"]
+		var pm := (pa + pb) * 0.5 + Vector2(sin(t * 90.0 + pa.x) * 8.0, cos(t * 80.0 + pb.y) * 10.0)
+		draw_line(pa, pm, Color(0.55, 0.96, 1.0, s_al), 3.0)
+		draw_line(pm, pb, Color(1.0, 0.96, 0.42, s_al), 2.5)
+	# Toxic barrel lingering clouds!
+	for tc in toxic_clouds:
+		var ta: float = clampf(float(tc["life"]) / 1.5, 0.0, 1.0)
+		var tpos := Vector2(float(tc["x"]), float(tc["y"]))
+		var tr: float = float(tc["r"])
+		draw_circle(tpos, tr, Color(0.38, 0.95, 0.20, 0.18 * ta))
+		for bi in range(4):
+			var ba_a := t * 2.2 + float(bi) * 1.57
+			draw_circle(tpos + Vector2(cos(ba_a) * tr * 0.55, sin(ba_a * 1.3) * 12.0), 5.0 + sin(t * 6.0 + bi) * 2.0, Color(0.72, 1.0, 0.32, 0.36 * ta))
+	# Gold Rush falling coins!
+	for gc in gold_coins:
+		var gp := Vector2(float(gc["x"]), float(gc["y"]))
+		var gw := 4.0 + 3.0 * absf(sin(t * 7.0 + gp.x))
+		draw_rect(Rect2(gp.x - gw * 0.5, gp.y - 5.0, gw, 10.0), Color(1.0, 0.88, 0.22))
+		draw_rect(Rect2(gp.x - gw * 0.25, gp.y - 3.0, gw * 0.5, 6.0), Color(1.0, 0.98, 0.72))
+	# Storm wind streaks!
+	if wave_event == "storm":
+		for wi in range(18):
+			var wx := fmod(float(wi * 97) + t * wind_dir * 420.0 + ARENA_W * 10.0, ARENA_W)
+			var wy := float((wi * 43) % int(FLOOR_Y - 10))
+			draw_line(Vector2(wx, wy), Vector2(wx - wind_dir * 26.0, wy + 3.0), Color(0.84, 0.94, 1.0, 0.38), 1.2)
 	# Blood rain drops
 	if wave_event == "blood_rain":
 		for rd in rain_drops:
@@ -4874,6 +5347,32 @@ func _draw_world_extras(font: Font) -> void:
 			var ry: float = float(rd["y"])
 			var rln: float = float(rd["len"])
 			draw_line(Vector2(rx, ry), Vector2(rx - 2.0, ry + rln), Color(0.95, 0.12, 0.22, 0.72), 1.3)
+
+
+func _draw_achs_overlay(font: Font) -> void:
+	var panel := Rect2(56, 18, 464, 282)
+	draw_rect(panel, Color(0.05, 0.04, 0.10, 0.97))
+	draw_rect(panel, Color(1.0, 0.82, 0.28), false, 2.0)
+	var cnt := _ach_count()
+	draw_string(font, Vector2(panel.position.x, panel.position.y + 20), "ДОСТИЖЕНИЯ (%d / %d)  •  СКИН ЭФФЕКТОВ" % [cnt, GunsawRiftExt.ACHIEVEMENTS.size()], HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 10, Color(1.0, 0.88, 0.36))
+	var am: Dictionary = ext_store.get("achs", {})
+	for i in range(GunsawRiftExt.ACHIEVEMENTS.size()):
+		var ad: Dictionary = GunsawRiftExt.ACHIEVEMENTS[i]
+		var ok: bool = bool(am.get(String(ad["id"]), false))
+		var ci := i % 2
+		var ri := int(i / 2.0)
+		var ar := Rect2(68 + ci * 222, 46 + ri * 25, 214, 22)
+		draw_rect(ar, Color(0.18, 0.14, 0.24, 0.95) if ok else Color(0.09, 0.08, 0.13, 0.86))
+		draw_rect(ar, ad["col"] if ok else Color(0.32, 0.30, 0.40), false, 1.3 if ok else 0.8)
+		draw_string(font, ar.position + Vector2(6, 10), ("★ " if ok else "○ ") + String(ad["title"]), HORIZONTAL_ALIGNMENT_LEFT, 204, 7, ad["col"] if ok else Color(0.55, 0.56, 0.64))
+		draw_string(font, ar.position + Vector2(6, 19), String(ad["desc"]), HORIZONTAL_ALIGNMENT_LEFT, 204, 5, Color(0.82, 0.86, 0.94) if ok else Color(0.45, 0.46, 0.54))
+	var fx := _cur_fx()
+	draw_rect(Rect2(106, 258, 166, 24), Color(0.18, 0.16, 0.28, 0.96))
+	draw_rect(Rect2(106, 258, 166, 24), fx["frame"], false, 1.6)
+	draw_string(font, Vector2(106, 274), "СКИН: %s  [F]" % String(fx["name"]), HORIZONTAL_ALIGNMENT_CENTER, 166, 8, fx["frame"])
+	draw_rect(Rect2(304, 258, 166, 24), Color(0.16, 0.24, 0.32, 0.96))
+	draw_rect(Rect2(304, 258, 166, 24), Color(0.55, 0.92, 1.0), false, 1.6)
+	draw_string(font, Vector2(304, 274), "НАЗАД [ESC / J]", HORIZONTAL_ALIGNMENT_CENTER, 166, 8, Color.WHITE)
 
 
 func _draw_setup_overlay(font: Font) -> void:
@@ -4885,11 +5384,15 @@ func _draw_setup_overlay(font: Font) -> void:
 	if setup_sub == "bestiary":
 		_draw_bestiary_overlay(font)
 		return
+	if setup_sub == "achs":
+		_draw_achs_overlay(font)
+		return
 	var panel := Rect2(106, 30, 364, 266)
 	var is_crow := hero_skin == "crow"
 	var is_nut := hero_skin == "nut"
 	var c_un := _crow_unlocked()
-	var frame_col := Color(1.0, 0.18, 0.26) if is_nut else (Color(1.0, 0.24, 0.36) if is_crow else Color(0.45, 0.88, 1.0))
+	var fx_c := _cur_fx()
+	var frame_col: Color = fx_c["frame"] if String(ext_store.get("fx_skin", "default")) != "default" else (Color(1.0, 0.18, 0.26) if is_nut else (Color(1.0, 0.24, 0.36) if is_crow else Color(0.45, 0.88, 1.0)))
 	draw_rect(Rect2(panel.position + Vector2(3, 3), panel.size), Color(0, 0, 0, 0.62))
 	draw_rect(panel, Color(0.06, 0.05, 0.11, 0.95))
 	draw_rect(panel, frame_col, false, 2.2)
@@ -4928,27 +5431,33 @@ func _draw_setup_overlay(font: Font) -> void:
 	draw_rect(SETUP_ENDLESS_RECT, ebd, false, 1.8)
 	draw_string(font, SETUP_ENDLESS_RECT.position + Vector2(0, 16), "БЕСКОНЕЧНО: ВКЛ  [B]" if endless_mode else "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ENDLESS_RECT.size.x), 8, Color(0.78, 1.0, 1.0) if endless_mode else Color(0.88, 0.80, 0.96))
 
-	# 4. Hard Mode button
+	# 4. Hard Mode & Boss Rush side-by-side!
 	var hbg := Color(0.46, 0.08, 0.14, 0.96) if hard_mode else Color(0.18, 0.12, 0.20, 0.92)
 	var hbd := Color(1.0, 0.28, 0.36) if hard_mode else Color(0.56, 0.42, 0.56)
 	draw_rect(SETUP_HARD_RECT, hbg)
-	draw_rect(SETUP_HARD_RECT, hbd, false, 1.8)
-	draw_string(font, SETUP_HARD_RECT.position + Vector2(0, 16), "ХАРДМОД: ВКЛ (2× HP + АТАКИ)  [M]" if hard_mode else "ХАРДМОД: ВЫКЛ  [M]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_HARD_RECT.size.x), 8, Color(1.0, 0.86, 0.88) if hard_mode else Color(0.84, 0.78, 0.88))
+	draw_rect(SETUP_HARD_RECT, hbd, false, 1.6)
+	draw_string(font, SETUP_HARD_RECT.position + Vector2(0, 15), "ХАРДМОД: ВКЛ [M]" if hard_mode else "ХАРДМОД [M]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_HARD_RECT.size.x), 7, Color(1.0, 0.86, 0.88) if hard_mode else Color(0.84, 0.78, 0.88))
+	draw_rect(SETUP_BOSSRUSH_RECT, Color(0.44, 0.28, 0.06, 0.96) if boss_rush else Color(0.18, 0.14, 0.22, 0.92))
+	draw_rect(SETUP_BOSSRUSH_RECT, Color(1.0, 0.82, 0.28) if boss_rush else Color(0.58, 0.50, 0.62), false, 1.6)
+	draw_string(font, SETUP_BOSSRUSH_RECT.position + Vector2(0, 15), "БОСС-РАШ: ВКЛ [U]" if boss_rush else "БОСС-РАШ [U]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_BOSSRUSH_RECT.size.x), 7, Color(1.0, 0.94, 0.62) if boss_rush else Color(0.86, 0.82, 0.92))
 
-	# 5. Extra tabs row: Challenges / Bestiary / Sandbox
+	# 5. Extra tabs row: Challenges / Bestiary / Achievements / Sandbox
 	var act_mods := 0
 	for mk in GunsawRiftExt.MOD_ORDER:
 		if bool(mods.get(mk, false)):
 			act_mods += 1
 	draw_rect(SETUP_MODS_RECT, Color(0.32, 0.22, 0.06, 0.94) if act_mods > 0 else Color(0.14, 0.12, 0.22, 0.94))
-	draw_rect(SETUP_MODS_RECT, Color(1.0, 0.78, 0.28) if act_mods > 0 else Color(0.58, 0.52, 0.72), false, 1.5)
-	draw_string(font, SETUP_MODS_RECT.position + Vector2(0, 14), ("ЧЕЛЛЕНДЖ (%d) [C]" % act_mods) if act_mods > 0 else "ЧЕЛЛЕНДЖИ [C]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_MODS_RECT.size.x), 7, Color(1.0, 0.92, 0.65))
+	draw_rect(SETUP_MODS_RECT, Color(1.0, 0.78, 0.28) if act_mods > 0 else Color(0.58, 0.52, 0.72), false, 1.4)
+	draw_string(font, SETUP_MODS_RECT.position + Vector2(0, 14), ("МОДЫ(%d)[C]" % act_mods) if act_mods > 0 else "МОДЫ [C]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_MODS_RECT.size.x), 6, Color(1.0, 0.92, 0.65))
 	draw_rect(SETUP_BEST_RECT, Color(0.12, 0.20, 0.28, 0.94))
-	draw_rect(SETUP_BEST_RECT, Color(0.45, 0.88, 1.0), false, 1.5)
-	draw_string(font, SETUP_BEST_RECT.position + Vector2(0, 14), "БЕСТИАРИЙ [X]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_BEST_RECT.size.x), 7, Color(0.82, 0.96, 1.0))
+	draw_rect(SETUP_BEST_RECT, Color(0.45, 0.88, 1.0), false, 1.4)
+	draw_string(font, SETUP_BEST_RECT.position + Vector2(0, 14), "БЕСТИАР.[X]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_BEST_RECT.size.x), 6, Color(0.82, 0.96, 1.0))
+	draw_rect(SETUP_ACH_RECT, Color(0.26, 0.20, 0.08, 0.94))
+	draw_rect(SETUP_ACH_RECT, Color(1.0, 0.82, 0.30), false, 1.4)
+	draw_string(font, SETUP_ACH_RECT.position + Vector2(0, 14), "АЧИВ.%d[J]" % _ach_count(), HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ACH_RECT.size.x), 6, Color(1.0, 0.92, 0.62))
 	draw_rect(SETUP_SAND_RECT, Color(0.14, 0.26, 0.18, 0.94))
-	draw_rect(SETUP_SAND_RECT, Color(0.48, 0.96, 0.62), false, 1.5)
-	draw_string(font, SETUP_SAND_RECT.position + Vector2(0, 14), "ПЕСОЧНИЦА [T]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SAND_RECT.size.x), 7, Color(0.82, 1.0, 0.86))
+	draw_rect(SETUP_SAND_RECT, Color(0.48, 0.96, 0.62), false, 1.4)
+	draw_string(font, SETUP_SAND_RECT.position + Vector2(0, 14), "ПОЛИГ.[T]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SAND_RECT.size.x), 6, Color(0.82, 1.0, 0.86))
 
 	# Big Start CTA button
 	var pulse := 0.5 + 0.5 * sin(t * 5.0)
@@ -5054,8 +5563,8 @@ func _draw_sandbox_ui(font: Font) -> void:
 		[Rect2(10, 50, 92, 18), "ГЕРОЙ: " + hero_skin.to_upper(), Color(0.22, 0.18, 0.32)],
 		[Rect2(108, 50, 86, 18), "HP/EN МАКС [R]", Color(0.14, 0.34, 0.28)],
 		[Rect2(200, 50, 92, 18), "АРЕНА: " + ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), Color(0.26, 0.20, 0.16)],
-		[Rect2(298, 50, 108, 18), "СОБ.: " + ("ТЬМА" if wave_event == "blackout" else ("ДОЖДЬ" if wave_event == "blood_rain" else "НЕТ")), Color(0.28, 0.14, 0.24)],
-		[Rect2(412, 50, 74, 18), "СБРОС БОЧЕК", Color(0.36, 0.18, 0.12)],
+		[Rect2(298, 50, 108, 18), "СОБ.: " + String(GunsawRiftExt.EVENT_LABELS.get(wave_event, "НЕТ")), Color(0.28, 0.14, 0.24)],
+		[Rect2(412, 50, 74, 18), "БОЧ.: " + String(GunsawRiftExt.BARREL_TYPES[sb_barrel_idx % GunsawRiftExt.BARREL_TYPES.size()]).to_upper(), Color(0.36, 0.18, 0.12)],
 		[Rect2(492, 50, 78, 18), "В МЕНЮ [ESC]", Color(0.32, 0.14, 0.16)],
 	]
 	for b2 in btns2:

@@ -82,8 +82,57 @@ static func record_key(hero_skin: String, hard_mode: bool, mods: Dictionary) -> 
 	var mk := mods_key(mods)
 	return "%s_%s%s" % [hero_skin, "hard" if hard_mode else "norm", ("_m" + mk) if mk != "" else ""]
 
+const BARREL_TYPES := ["fire", "ice", "shock", "toxic"]
+const EVENT_ORDER := ["", "blackout", "blood_rain", "ambush", "low_grav", "storm", "phantoms", "gold_rush"]
+const EVENT_LABELS := {
+	"": "НЕТ",
+	"blackout": "ТЬМА",
+	"blood_rain": "ДОЖДЬ",
+	"ambush": "ЗАСАДА",
+	"low_grav": "ГРАВИТ.",
+	"storm": "БУРЯ",
+	"phantoms": "ФАНТОМЫ",
+	"gold_rush": "ЗОЛОТО",
+}
+const BOSS_RUSH_ORDER := [
+	"experiment", "albino", "leapy", "chompy", "milky",
+	"roza", "voyager", "chik", "crystal", "velvet",
+	"icke", "orange", "shelly", "dune", "baron",
+]
+const ACHIEVEMENTS := [
+	{"id": "first_kill",    "title": "ПЕРВАЯ КРОВЬ",      "desc": "Убей первого врага в Разломе.",        "col": Color(1.0, 0.52, 0.52)},
+	{"id": "combo_10",      "title": "СЕРИЯ ×10",         "desc": "Достигни комбо ×10.",                  "col": Color(1.0, 0.65, 0.85)},
+	{"id": "combo_20",      "title": "НЕОСТАНОВИМЫЙ",     "desc": "Достигни комбо ×20.",                  "col": Color(1.0, 0.42, 0.72)},
+	{"id": "overkill_10",   "title": "В ЩЕПКИ!",          "desc": "Сделай 10 оверкиллов за забег.",       "col": Color(1.0, 0.86, 0.25)},
+	{"id": "parry_10",      "title": "СТАЛЬНАЯ СТЕНА",    "desc": "Сделай 10 парри/блоков за забег.",     "col": Color(0.55, 0.95, 1.0)},
+	{"id": "barrel_king",   "title": "КОРОЛЬ БОЧЕК",      "desc": "Убей 5 врагов бочками за забег.",      "col": Color(1.0, 0.56, 0.22)},
+	{"id": "ice_breaker",   "title": "АБСОЛЮТНЫЙ НОЛЬ",   "desc": "Заморозь 3+ врагов ледяной бочкой.",   "col": Color(0.46, 0.90, 1.0)},
+	{"id": "shock_chain",   "title": "ВЫСОКОЕ НАПР.",     "desc": "Порази 3+ врагов цепной молнией.",     "col": Color(0.98, 0.94, 0.34)},
+	{"id": "toxic_melt",    "title": "ХИМИЧЕСКАЯ АТАКА",  "desc": "Добей врага токсичным облаком.",       "col": Color(0.62, 1.0, 0.30)},
+	{"id": "blind_win",     "title": "В ТЕМНОТЕ НАОЩУПЬ", "desc": "Пройди волну с событием ЗАТЕМНЕНИЕ.",  "col": Color(0.75, 0.58, 1.0)},
+	{"id": "rank_s",        "title": "МАСТЕР СТИЛЯ",      "desc": "Достигни ранга стиля S.",              "col": Color(1.0, 0.42, 0.24)},
+	{"id": "rank_ss",       "title": "ЛЕГЕНДА РАЗЛОМА",   "desc": "Достигни ранга стиля SS.",             "col": Color(1.0, 0.20, 0.46)},
+	{"id": "phase2_baron",  "title": "ГНЕВ БАРОНА",       "desc": "Доведи Альфа-Барона до 2-й фазы.",     "col": Color(1.0, 0.30, 0.25)},
+	{"id": "boss_rush_win", "title": "ПАЛАЧ ЭЛИТ",        "desc": "Пройди режим БОСС-РАШ (15 боссов).",   "col": Color(1.0, 0.80, 0.26)},
+	{"id": "hard_win",      "title": "ЗАКАЛЁННЫЙ АДОМ",   "desc": "Пройди 20 волн в ХАРДМОДЕ.",           "col": Color(1.0, 0.22, 0.36)},
+	{"id": "endless_30",    "title": "СКВОЗЬ ВЕЧНОСТЬ",   "desc": "Дойди до 30-й волны в Бескон.",        "col": Color(0.45, 0.98, 1.0)},
+]
+const FX_SKINS := [
+	{"id": "default", "name": "КЛАССИКА", "req": 0,  "trail": Color(0.45, 0.94, 1.0), "saber": Color(1.0, 0.88, 0.30), "frame": Color(0.45, 0.88, 1.0)},
+	{"id": "crimson", "name": "АЛЫЙ",     "req": 3,  "trail": Color(1.0, 0.22, 0.34), "saber": Color(1.0, 0.32, 0.44), "frame": Color(1.0, 0.24, 0.36)},
+	{"id": "gold",    "name": "ЗОЛОТО",   "req": 6,  "trail": Color(1.0, 0.84, 0.22), "saber": Color(1.0, 0.94, 0.46), "frame": Color(1.0, 0.82, 0.24)},
+	{"id": "neon",    "name": "НЕОН",     "req": 10, "trail": Color(0.26, 1.0, 0.82), "saber": Color(0.38, 1.0, 0.92), "frame": Color(0.28, 1.0, 0.84)},
+	{"id": "void",    "name": "БЕЗДНА",   "req": 14, "trail": Color(0.76, 0.34, 1.0), "saber": Color(0.88, 0.48, 1.0), "frame": Color(0.78, 0.38, 1.0)},
+]
+
+static func fx_skin_def(sid: String) -> Dictionary:
+	for s in FX_SKINS:
+		if String(s["id"]) == sid:
+			return s
+	return FX_SKINS[0]
+
 static func load_store() -> Dictionary:
-	var data := {"records": {}, "bestiary": {}}
+	var data := {"records": {}, "bestiary": {}, "achs": {}, "fx_skin": "default"}
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return data
@@ -104,6 +153,12 @@ static func load_store() -> Dictionary:
 				"kills": int(cfg.get_value(sec, "kills", 0)),
 				"deaths": int(cfg.get_value(sec, "deaths", 0)),
 			}
+		elif sec == "achs":
+			for k in cfg.get_section_keys(sec):
+				if bool(cfg.get_value(sec, k, false)):
+					data["achs"][k] = true
+		elif sec == "prefs":
+			data["fx_skin"] = String(cfg.get_value(sec, "fx_skin", "default"))
 	return data
 
 const ENEMY_EYES := {
@@ -136,4 +191,8 @@ static func save_store(data: Dictionary) -> void:
 		var sec := "best_" + String(sid)
 		cfg.set_value(sec, "kills", int(b.get("kills", 0)))
 		cfg.set_value(sec, "deaths", int(b.get("deaths", 0)))
+	for ak in data.get("achs", {}).keys():
+		if bool(data["achs"][ak]):
+			cfg.set_value("achs", String(ak), true)
+	cfg.set_value("prefs", "fx_skin", String(data.get("fx_skin", "default")))
 	cfg.save(SAVE_PATH)
