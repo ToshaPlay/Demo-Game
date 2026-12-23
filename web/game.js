@@ -438,7 +438,8 @@
     "gg_hero_ls_aura_0", "gg_hero_ls_aura_1",
     "gg_crow_ls_aura_0", "gg_crow_ls_aura_1",
     "gg_crow_l_ls_aura_0", "gg_crow_l_ls_aura_1",
-    ...["idle_0","idle_1","ketchup_0","ketchup_1","ketchup_2","bottle"].map((k) => `gg_watcher_${k}`),
+    ...["idle_0","idle_1","ketchup_0","ketchup_1","ketchup_2","bottle","rain_0","rain_1","void_0","void_1","hype_0","hype_1","cross_0","cross_1","flower_0","flower_1","facepalm_0","facepalm_1","laugh_0","laugh_1"].map((k) => `gg_watcher_${k}`),
+    ...["0","1","2","3"].map((k) => `gg_nut_slash_fx_${k}`),
     ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","kick_charge_walk_0","kick_charge_walk_1","kick_charge_walk_2","kick_charge_walk_3","kick_charge_air_0","kick_charge_air_1","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1","ram_0","ram_1","ram_2","ram_3","slash_0","slash_1"]
       .flatMap((k) => [`gg_nut_${k}`, `gg_nut_low_${k}`]),
     "gg_nut_gift",
@@ -6520,8 +6521,11 @@
           return;
         }
         if (sub === "achs") {
-          if (mx >= 106 && mx <= 272 && my >= 258 && my <= 282) { cycleGGFxSkin(); return; }
-          if (mx >= 304 && mx <= 470 && my >= 258 && my <= 282) { gg.setupSub = ""; return; }
+          const totalP = Math.ceil(((window.GG_EXT && window.GG_EXT.ACHIEVEMENTS.length) || 66) / ((window.GG_EXT && window.GG_EXT.ACH_PER_PAGE) || 16));
+          if (mx >= 68 && mx <= 102 && my >= 258 && my <= 282) { gg.achPage = ((gg.achPage || 0) - 1 + totalP) % totalP; playSfx("click", 1.05); return; }
+          if (mx >= 474 && mx <= 508 && my >= 258 && my <= 282) { gg.achPage = ((gg.achPage || 0) + 1) % totalP; playSfx("click", 1.05); return; }
+          if (mx >= 110 && mx <= 284 && my >= 258 && my <= 282) { cycleGGFxSkin(); return; }
+          if (mx >= 292 && mx <= 466 && my >= 258 && my <= 282) { gg.setupSub = ""; return; }
           return;
         }
         if (mx >= 202 && mx <= 442 && my >= 82 && my <= 104) { toggleGGHeroSkin(); return; }
@@ -8076,14 +8080,24 @@
     b.hp -= dmg; b.flash = 0.16;
     if (b.hp <= 0) explodeGGBarrel(b);
   }
+  function triggerGGWatcher(mode, dur = 2.6) {
+    if ((gg.watcherKetchupT || 0) > 0.2 && mode !== "ketchup") return;
+    gg.watcherReactMode = mode;
+    gg.watcherReactT = Math.max(gg.watcherReactT || 0, dur);
+    const map = { rain: "watcher_rain", void: "watcher_void", hype: "watcher_hype", flower: "watcher_flower", cross: "watcher_cross", facepalm: "watcher_palm", laugh: "watcher_laugh" };
+    if (map[mode]) unlockGGAch(map[mode]);
+  }
   function explodeGGBarrel(b) {
     if (b.dead) return;
     b.dead = true;
     const bkind = b.kind || "fire";
+    const wasChain = (b.fuse || 0) > 0;
     gg.shake = Math.max(gg.shake, 11);
     gg.camZoomKick = Math.max(gg.camZoomKick || 0, 0.052);
     gg.barrelAnims = gg.barrelAnims || [];
     gg.barrelAnims.push({ x: b.x, y: b.y - 4, kind: bkind, t: 0, dur: 0.42 });
+    if (wasChain) unlockGGAch("chain_boom");
+    triggerGGWatcher("laugh", 2.2);
     if (bkind === "ice") {
       gg.flashA = Math.max(gg.flashA, 0.24); gg.flashCol = "#8cf0ff";
       ggSpawnRing(b.x, b.y, "#85f0ff", 94, 340, 4.5);
@@ -8094,7 +8108,18 @@
       playSfx("shockwave", 1.25);
       let frCnt = 0;
       for (const e of gg.enemies) {
-        if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 96) { e.freezeT = 3.2; e.vx = 0; hurtGGEnemy(e, 2, true); frCnt++; }
+        if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 96) {
+          if (e.id === "baron") unlockGGAch("freeze_baron");
+          e.freezeT = 3.2; e.vx = 0;
+          const wasA = !e.dead; hurtGGEnemy(e, 2, true);
+          if (wasA && e.dead) {
+            if (e.id === "roza") unlockGGAch("ice_roza");
+            if (e.id === "dune") unlockGGAch("ice_dune");
+            if (e.elite) unlockGGAch("elite_boom");
+            if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); if (gg.runStats.barrelKills >= 10) unlockGGAch("barrel_10"); }
+          }
+          frCnt++;
+        }
       }
       if (frCnt >= 3) unlockGGAch("ice_breaker");
     } else if (bkind === "shock") {
@@ -8106,12 +8131,17 @@
       gg.shockArcs = gg.shockArcs || [];
       let prevX = b.x, prevY = b.y;
       cands.forEach((ce) => {
+        if (ce.id === "baron") unlockGGAch("shock_baron");
         gg.shockArcs.push({ ax: prevX, ay: prevY, bx: ce.x, by: ce.y, life: 0.36 });
         prevX = ce.x; prevY = ce.y;
         ce.hurtT = Math.max(ce.hurtT || 0, 0.58); ce.shieldT = 0;
         const wasA = !ce.dead;
         hurtGGEnemy(ce, 4, true);
-        if (wasA && ce.dead && gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); }
+        if (wasA && ce.dead) {
+          if (ce.id === "orange") unlockGGAch("shock_orange");
+          if (ce.elite) unlockGGAch("elite_boom");
+          if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); if (gg.runStats.barrelKills >= 10) unlockGGAch("barrel_10"); }
+        }
       });
       if (cands.length >= 3) unlockGGAch("shock_chain");
     } else if (bkind === "toxic") {
@@ -8123,8 +8153,14 @@
       playSfx("shockwave", 0.72);
       for (const e of gg.enemies) {
         if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 68) {
+          if (e.id === "baron") unlockGGAch("toxic_baron");
           const wasA = !e.dead; hurtGGEnemy(e, 2, true);
-          if (wasA && e.dead) { unlockGGAch("toxic_melt"); if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); } }
+          if (wasA && e.dead) {
+            unlockGGAch("toxic_melt");
+            if (e.id === "shelly") unlockGGAch("toxic_shelly");
+            if (e.elite) unlockGGAch("elite_boom");
+            if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); if (gg.runStats.barrelKills >= 10) unlockGGAch("barrel_10"); }
+          }
         }
       }
     } else {
@@ -8140,7 +8176,12 @@
           if (e.elite) e.shieldT = 0;
           const wasAlive = !e.dead;
           hurtGGEnemy(e, 6, true);
-          if (wasAlive && e.dead) { killedAny = true; if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); } }
+          if (wasAlive && e.dead) {
+            killedAny = true;
+            if (e.id === "milky") unlockGGAch("fire_milky");
+            if (e.elite) unlockGGAch("elite_boom");
+            if (gg.runStats) { gg.runStats.barrelKills++; if (gg.runStats.barrelKills >= 5) unlockGGAch("barrel_king"); if (gg.runStats.barrelKills >= 10) unlockGGAch("barrel_10"); }
+          }
         }
       }
       if (killedAny) addGGStyle("barrel_kill", 22);
@@ -8148,7 +8189,11 @@
     for (const ob of gg.barrels || []) {
       if (ob !== b && !ob.dead && Math.hypot(ob.x - b.x, ob.y - b.y) <= 92) ob.fuse = Math.max(ob.fuse || 0, 0.01);
     }
-    if (bkind === "fire" && gg.phase === "fight" && Math.hypot(gg.px - b.x, gg.py - b.y) <= 54) damageGGHero("baron", 1, b.x);
+    if (bkind === "fire" && gg.phase === "fight" && Math.hypot(gg.px - b.x, gg.py - b.y) <= 54) {
+      unlockGGAch("self_boom");
+      triggerGGWatcher("facepalm", 2.8);
+      damageGGHero("baron", 1, b.x);
+    }
   }
   function saveGGPhotoShot() {
     try {
@@ -8158,6 +8203,7 @@
       a.click();
       gg.photoMsg = "ФОТО СОХРАНЕНО: rift_photo.png";
       gg.photoMsgT = 2.6;
+      unlockGGAch("paparazzi");
       playSfx("click", 1.35);
     } catch (_e) {}
   }
@@ -8180,6 +8226,7 @@
     gg.sbPanelOpen = true;
     startGGFight();
     gg.phase = "sandbox";
+    unlockGGAch("lab_rat");
     gg.waveNum = 1; gg.waveDelayT = 0; gg.pendingSpawns = []; gg.ambushQueue = [];
     gg.waveEvent = ""; gg.waveBannerT = 0;
     gg.enemies = []; gg.projs = []; gg.icePatches = []; gg.webTraps = []; gg.capsules = []; gg.nutGifts = [];
@@ -8259,6 +8306,8 @@
     gg.goT = 0; gg.goTimer = 15.0; gg.goZeroT = 0; gg.goThud = false; gg.goDust = [];
     gg.rozaT = 0; gg.rozaStep = 0; gg.rozaPetals = [];
     gg.watcherCheckT = 0; gg.watcherKetchupT = 0; gg.watcherTossed = false; gg.watcherGulped = false; gg.watcherBottles = [];
+    gg.watcherReactMode = ""; gg.watcherReactT = 0;
+    gg.waveDmgTaken = 0; gg.noHitStreak = 0; gg.dashCnt = 0; gg.airKills = 0; gg.nutSlashKills = 0; gg.goldCoinsGot = 0;
     gg.waveR = -1;
     gg.combo = 0; gg.comboT = 0; gg.score = 0; gg.waveNum = 1;
     gg.waveDelayT = 0; gg.pendingWave = 0; gg.pendingSpawns = [];
@@ -8653,20 +8702,35 @@
       gg.combo += 1; gg.comboT = 4.2;
       if (gg.runStats) {
         gg.runStats.kills++;
+        if (gg.runStats.kills >= 50) unlockGGAch("kill_50");
+        if (gg.runStats.kills >= 100) unlockGGAch("kill_100");
         if (gg.combo > gg.runStats.maxCombo) gg.runStats.maxCombo = gg.combo;
-        if (isOverkill) gg.runStats.overkills++;
+        if (isOverkill) { gg.runStats.overkills++; if (gg.runStats.overkills >= 25) unlockGGAch("overkill_25"); }
         if (isEl) gg.runStats.eliteKills++;
       }
+      if (e.id === "roza") triggerGGWatcher("flower", 3.2);
+      else if (e.id === "velvet") unlockGGAch("kill_velvet");
+      else if (e.id === "crystal") unlockGGAch("kill_crystal");
+      else if (e.id === "baron") unlockGGAch("kill_baron");
+      else if (e.id === "chik") unlockGGAch("kill_chik");
+      else if (e.id === "chompy") unlockGGAch("kill_chompy");
       unlockGGAch("first_kill");
+      if (gg.combo >= 8) triggerGGWatcher("hype", 3.0);
       if (gg.combo >= 10) unlockGGAch("combo_10");
       if (gg.combo >= 20) unlockGGAch("combo_20");
+      if (gg.combo >= 30) unlockGGAch("combo_30");
       if (gg.runStats && gg.runStats.overkills >= 10) unlockGGAch("overkill_10");
-      if (isOverkill) addGGStyle("overkill", 18);
-      if (isEl) addGGStyle("elite_kill", 26);
-      if (!gg.onGround) addGGStyle("air_kill", 14);
+      if (isOverkill) { addGGStyle("overkill", 18); triggerGGWatcher("hype", 2.8); }
+      else triggerGGWatcher("cross", 2.0);
+      if (isEl) { addGGStyle("elite_kill", 26); triggerGGWatcher("laugh", 2.6); }
+      if (!gg.onGround) {
+        gg.airKills = (gg.airKills || 0) + 1;
+        if (gg.airKills >= 5) unlockGGAch("air_kill_5");
+        addGGStyle("air_kill", 14);
+      }
       else if (!isOverkill && !isEl) addGGStyle("kill", 9);
       const curRk = window.GG_EXT ? window.GG_EXT.rankIdx(gg.stylePts || 0) : 0;
-      if (curRk >= 4) unlockGGAch("rank_s");
+      if (curRk >= 4) { unlockGGAch("rank_s"); triggerGGWatcher("hype", 3.0); }
       if (curRk >= 5) unlockGGAch("rank_ss");
       recordGGBestiary(e.id, "kills");
       const pts = (200 + e.maxHp * 60 + (isEl ? 600 : 0)) * Math.min(12, gg.combo);
@@ -8789,6 +8853,9 @@
     const effDmg = (gg.phase === "fight" && gg.mods && gg.mods.one_shot) ? gg.hp : (gg.heroSkin === "nut" ? dmg * 2 : dmg);
     gg.hp = Math.max(0, gg.hp - effDmg);
     if (gg.runStats) gg.runStats.dmgTaken += effDmg;
+    gg.waveDmgTaken = (gg.waveDmgTaken || 0) + effDmg;
+    gg.noHitStreak = 0;
+    triggerGGWatcher("facepalm", 2.4);
     gg.stylePts = Math.max(0, (gg.stylePts || 0) - 24);
     if (gg.heroSkin === "nut") ggPopup(gg.px, gg.py - 24, `-${effDmg} (×2!)`, "#ff3d52");
     gg.invuln = gg.heroSkin === "nut" ? 1.35 : 0.72;
@@ -8977,6 +9044,22 @@
       }
       return;
     }
+    if (gg.phase === "fight" || gg.phase === "sandbox") {
+      if (code === "KeyP") {
+        gg.paused = !gg.paused;
+        if (!gg.paused) { gg.photoHideHud = false; gg.photoZoom = 1.0; gg.photoPanX = 0; gg.photoPanY = 0; }
+        playSfx("click", gg.paused ? 0.9 : 1.15);
+        return;
+      }
+      if (gg.paused) {
+        if (code === "Escape") { gg.paused = false; gg.photoHideHud = false; gg.photoZoom = 1.0; gg.photoPanX = 0; gg.photoPanY = 0; }
+        else if (code === "KeyH") { gg.photoHideHud = !gg.photoHideHud; if (gg.photoHideHud) unlockGGAch("photo_fan"); playSfx("click", 1.1); }
+        else if (code === "Equal" || code === "NumpadAdd" || code === "KeyZ") gg.photoZoom = Math.min(2.4, (gg.photoZoom || 1.0) + 0.15);
+        else if (code === "Minus" || code === "NumpadSubtract" || code === "KeyX") gg.photoZoom = Math.max(0.75, (gg.photoZoom || 1.0) - 0.15);
+        else if (code === "KeyS" || code === "KeyF") saveGGPhotoShot();
+        return;
+      }
+    }
     if (gg.phase === "gk_menu") {
       const n = GUNSAW_ORDER.length;
       if (code === "ArrowLeft" || code === "KeyA") gg.gkSel = (gg.gkSel - 1 + n) % n;
@@ -9005,7 +9088,10 @@
         return;
       }
       if (sub === "achs") {
+        const totalP = Math.ceil(((window.GG_EXT && window.GG_EXT.ACHIEVEMENTS.length) || 66) / ((window.GG_EXT && window.GG_EXT.ACH_PER_PAGE) || 16));
         if (code === "Escape" || code === "KeyJ") gg.setupSub = "";
+        else if (code === "ArrowLeft" || code === "KeyA") { gg.achPage = ((gg.achPage || 0) - 1 + totalP) % totalP; playSfx("click", 1.05); }
+        else if (code === "ArrowRight" || code === "KeyD") { gg.achPage = ((gg.achPage || 0) + 1) % totalP; playSfx("click", 1.05); }
         else if (code === "KeyF") cycleGGFxSkin();
         return;
       }
@@ -9079,6 +9165,7 @@
         } else if (gg.dashCd <= 0) {
           const isCrowD = gg.heroSkin === "crow";
           gg.dashT = isCrowD ? 0.23 : 0.19; gg.dashCd = isCrowD ? 0.48 : 0.52; gg.dashDir = gg.facing;
+          gg.dashCnt = (gg.dashCnt || 0) + 1; if (gg.dashCnt >= 20) unlockGGAch("dash_spam");
           const dCol = isCrowD ? "#f5334d" : "#73f5ff";
           ggSpawnRing(gg.px, gg.py, dCol, isCrowD ? 36 : 32, isCrowD ? 210 : 190, isCrowD ? 2.8 : 2.5);
           ggSpawnParticles(gg.px, gg.py, isCrowD ? 12 : 10, dCol, 40, 150, 80, 0.30, 2.2);
@@ -9092,6 +9179,8 @@
         if (gg.heroSkin === "nut") {
           if ((gg.nutTauntCd || 0) <= 0 && (gg.nutRamT || 0) <= 0) {
             gg.nutTauntCd = 7.0;
+            unlockGGAch("heal_taunt");
+            triggerGGWatcher("flower", 2.2);
             gg.hp = Math.min(ggMaxHp(), gg.hp + 3);
             gg.energy = Math.min(100, gg.energy + 18);
             gg.healT = Math.max(gg.healT || 0, 0.75);
@@ -9426,6 +9515,7 @@
           gg.watcherKetchupT = 2.6;
           gg.watcherTossed = false;
           gg.watcherGulped = false;
+          unlockGGAch("ketchup_witness");
         }
       }
     }
@@ -9483,6 +9573,9 @@
     if (gg.waveEvent === "storm" && gg.phase === "fight" && gg.dashT <= 0 && gg.nutRamT <= 0) {
       gg.px = Math.max(22, Math.min(GG_ARENA_W - 22, gg.px - 56 * dt));
     }
+    if ((gg.watcherReactT || 0) > 0) gg.watcherReactT = Math.max(0, gg.watcherReactT - dt);
+    if (gg.waveEvent === "blood_rain" || gg.waveEvent === "storm") unlockGGAch("watcher_rain");
+    else if (gg.waveEvent === "blackout" || gg.waveEvent === "phantoms") unlockGGAch("watcher_void");
     if (gg.waveEvent === "gold_rush" && gg.phase === "fight") {
       gg.goldCoins = gg.goldCoins || [];
       if (gg.goldCoins.length < 5 && Math.random() < dt * 1.4) {
@@ -9492,6 +9585,8 @@
         gc.life -= dt;
         if (Math.hypot(gg.px - gc.x, gg.py - gc.y) <= 24) {
           gg.score += 350; gg.energy = Math.min(100, gg.energy + 12);
+          gg.goldCoinsGot = (gg.goldCoinsGot || 0) + 1;
+          if (gg.goldCoinsGot >= 10) unlockGGAch("coin_10");
           ggPopup(gc.x, gc.y - 12, "+350 GOLD", "#ffe64d");
           ggSpawnParticles(gc.x, gc.y, 8, "#ffe64d", 30, 110, 60, 0.35, 2.0);
           playSfx("click", 1.55); return false;
@@ -9899,7 +9994,9 @@
           if ((e.shieldT || 0) > 0) {
             ggSpawnRing(e.x, e.y, "#ffd966", 28, 175, 2.4); playSfx("parry", 0.9);
           } else {
+            const wasANS = !e.dead;
             hurtGGEnemy(e, 2, false);
+            if (wasANS && e.dead) { gg.nutSlashKills = (gg.nutSlashKills || 0) + 1; if (gg.nutSlashKills >= 10) unlockGGAch("nut_slash_10"); }
             addGGStyle("saber", 10);
           }
           gg.energy = Math.min(100, gg.energy + 6);
@@ -10111,16 +10208,33 @@
       if (gg.waveDelayT <= 0) { gg.waveDelayT = 0; materializeGGWave(); }
     } else if (alive === 0 && (!gg.ambushQueue || gg.ambushQueue.length === 0)) {
       if (gg.waveEvent === "blackout") unlockGGAch("blind_win");
+      else if (gg.waveEvent === "storm") unlockGGAch("storm_win");
+      else if (gg.waveEvent === "low_grav") unlockGGAch("low_grav_win");
+      else if (gg.waveEvent === "phantoms") unlockGGAch("phantom_win");
+      if (gg.hp === 1) unlockGGAch("one_hp_clutch");
+      if ((gg.waveDmgTaken || 0) === 0) {
+        unlockGGAch("no_hit_wave");
+        gg.noHitStreak = (gg.noHitStreak || 0) + 1;
+        if (gg.noHitStreak >= 3) unlockGGAch("no_hit_3");
+      } else gg.noHitStreak = 0;
+      gg.waveDmgTaken = 0;
+      if (gg.waveNum >= 5) unlockGGAch("wave_5");
+      if (gg.waveNum >= 10) unlockGGAch("wave_10");
+      if (gg.waveNum >= 15) unlockGGAch("wave_15");
+      if (gg.waveNum >= 20 && !gg.bossRush) unlockGGAch("wave_20");
       gg.enemies = [];
       if (gg.bossRush) {
         if (gg.waveNum % 3 === 0) { gg.hp = Math.min(ggMaxHp(), gg.hp + 4); ggPopup(gg.px, gg.py - 28, "+4 HP (БОСС-РАШ)", "#73ffb8"); }
         if (gg.waveNum < 15) queueGGWave(gg.waveNum + 1, 2.5);
         else { unlockGGAch("boss_rush_win"); startGGWinCutscene(); }
       } else if (gg.waveNum < GG_TOTAL_WAVES || gg.endless) {
+        if (gg.waveNum + 1 >= 25) unlockGGAch("endless_25");
         if (gg.waveNum >= 30) unlockGGAch("endless_30");
         queueGGWave(gg.waveNum + 1, 2.5);
       } else {
         if (gg.hardMode) unlockGGAch("hard_win");
+        if (gg.heroSkin === "nut") unlockGGAch("nut_win");
+        if (gg.heroSkin === "crow") unlockGGAch("crow_win");
         startGGWinCutscene();
       }
     }
@@ -10727,33 +10841,45 @@
 
   function drawGGAchsOverlay() {
     ggExtEnsure();
-    const px = 76, py = 20, pw = 424, ph = 282;
+    const px = 56, py = 18, pw = 464, ph = 282;
     ctx.fillStyle = "rgba(0,0,0,0.72)"; ctx.fillRect(px + 3, py + 3, pw, ph);
     ctx.fillStyle = "rgba(13,10,23,0.97)"; ctx.fillRect(px, py, pw, ph);
-    ctx.strokeStyle = "#ffd147"; ctx.lineWidth = 2.2; ctx.strokeRect(px, py, pw, ph);
+    ctx.strokeStyle = "#ffd147"; ctx.lineWidth = 2.0; ctx.strokeRect(px, py, pw, ph);
     const list = (window.GG_EXT && window.GG_EXT.ACHIEVEMENTS) || [];
+    const perP = (window.GG_EXT && window.GG_EXT.ACH_PER_PAGE) || 16;
+    const totalP = Math.max(1, Math.ceil(list.length / perP));
+    gg.achPage = Math.max(0, Math.min(totalP - 1, gg.achPage || 0));
     const cnt = ggAchCount();
-    ctx.textAlign = "center"; ctx.fillStyle = "#ffe67a"; ctx.font = "bold 11px monospace";
-    ctx.fillText(`АЧИВКИ РАЗЛОМА (${cnt} / ${list.length})`, px + pw / 2, py + 20);
+    ctx.textAlign = "center"; ctx.fillStyle = "#ffe67a"; ctx.font = "bold 10px monospace";
+    ctx.fillText(`ДОСТИЖЕНИЯ (${cnt} / ${list.length})  •  СТР. ${gg.achPage + 1} / ${totalP}`, px + pw / 2, py + 20);
     const achs = gg.extStore.achs || {};
-    list.forEach((df, i) => {
-      const ci = i % 2, ri = Math.floor(i / 2);
-      const ax = 90 + ci * 202, ay = 50 + ri * 25;
+    const startI = gg.achPage * perP, endI = Math.min(list.length, startI + perP);
+    for (let idx = startI; idx < endI; idx++) {
+      const df = list[idx];
+      const li = idx - startI;
+      const ci = li % 2, ri = Math.floor(li / 2);
+      const ax = 68 + ci * 222, ay = 46 + ri * 25;
       const done = !!achs[df.id];
-      ctx.fillStyle = done ? "rgba(31,56,41,0.95)" : "rgba(23,18,36,0.92)"; ctx.fillRect(ax, ay, 196, 21);
-      ctx.strokeStyle = done ? df.col : "#5c4f75"; ctx.lineWidth = done ? 1.5 : 1.0; ctx.strokeRect(ax, ay, 196, 21);
-      ctx.textAlign = "left"; ctx.fillStyle = done ? df.col : "#a89ec2"; ctx.font = "bold 7px monospace";
-      ctx.fillText(`${done ? "★" : "○"} ${df.title}`, ax + 6, ay + 9);
-      ctx.fillStyle = "#c7bdd9"; ctx.font = "6px monospace"; ctx.fillText(df.desc, ax + 6, ay + 17);
-    });
-    const fx = ggCurFx();
+      ctx.fillStyle = done ? "rgba(46,36,61,0.95)" : "rgba(23,20,33,0.86)"; ctx.fillRect(ax, ay, 214, 22);
+      ctx.strokeStyle = done ? df.col : "#524d66"; ctx.lineWidth = done ? 1.3 : 0.8; ctx.strokeRect(ax, ay, 214, 22);
+      ctx.textAlign = "left"; ctx.fillStyle = done ? df.col : "#8c8ea3"; ctx.font = "bold 7px monospace";
+      ctx.fillText(`${done ? "★" : "○"} ${df.title}`, ax + 6, ay + 10);
+      ctx.fillStyle = done ? "#d1dbf0" : "#73758a"; ctx.font = "5.5px monospace"; ctx.fillText(df.desc, ax + 6, ay + 19);
+    }
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(33,26,56,0.96)"; ctx.fillRect(106, 258, 166, 24);
-    ctx.strokeStyle = fx.trail; ctx.lineWidth = 1.6; ctx.strokeRect(106, 258, 166, 24);
-    ctx.fillStyle = fx.trail; ctx.font = "bold 8px monospace"; ctx.fillText(`ЭФФЕКТЫ: ${fx.name} [F]`, 189, 273);
-    ctx.fillStyle = "#36456b"; ctx.fillRect(304, 258, 166, 24);
-    ctx.strokeStyle = "#8ce0ff"; ctx.lineWidth = 1.6; ctx.strokeRect(304, 258, 166, 24);
-    ctx.fillStyle = "#eef9ff"; ctx.font = "bold 8px monospace"; ctx.fillText("← НАЗАД [ESC]", 387, 273);
+    ctx.fillStyle = "rgba(41,36,66,0.96)"; ctx.fillRect(68, 258, 34, 24);
+    ctx.strokeStyle = "#bfb8ff"; ctx.lineWidth = 1.4; ctx.strokeRect(68, 258, 34, 24);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 10px monospace"; ctx.fillText("◀", 85, 274);
+    ctx.fillStyle = "rgba(41,36,66,0.96)"; ctx.fillRect(474, 258, 34, 24);
+    ctx.strokeStyle = "#bfb8ff"; ctx.lineWidth = 1.4; ctx.strokeRect(474, 258, 34, 24);
+    ctx.fillStyle = "#fff"; ctx.fillText("▶", 491, 274);
+    const fx = ggCurFx();
+    ctx.fillStyle = "rgba(46,41,71,0.96)"; ctx.fillRect(110, 258, 174, 24);
+    ctx.strokeStyle = fx.frame; ctx.lineWidth = 1.6; ctx.strokeRect(110, 258, 174, 24);
+    ctx.fillStyle = fx.frame; ctx.font = "bold 8px monospace"; ctx.fillText(`СКИН: ${fx.name} [F]`, 197, 274);
+    ctx.fillStyle = "rgba(41,61,82,0.96)"; ctx.fillRect(292, 258, 174, 24);
+    ctx.strokeStyle = "#8ceaff"; ctx.lineWidth = 1.6; ctx.strokeRect(292, 258, 174, 24);
+    ctx.fillStyle = "#fff"; ctx.fillText("НАЗАД [ESC / J]", 379, 274);
   }
 
   function drawGGSandboxUI() {
@@ -10871,7 +10997,7 @@
     };
     subBtn(126, 188, 76, 22, modCnt > 0 ? "rgba(102,46,20,0.94)" : "rgba(38,31,56,0.94)", modCnt > 0 ? "#ffb840" : "#8073a6", modCnt > 0 ? `МОДЫ (${modCnt})` : "МОДЫ [C]");
     subBtn(206, 188, 76, 22, "rgba(23,51,71,0.94)", "#73d9ff", "БЕСТИАР. [X]");
-    subBtn(286, 188, 76, 22, "rgba(74,56,23,0.94)", "#ffd147", `АЧИВКИ ${achCnt}/16`);
+    subBtn(286, 188, 76, 22, "rgba(74,56,23,0.94)", "#ffd147", `АЧИВ. ${achCnt}/${(window.GG_EXT && window.GG_EXT.ACHIEVEMENTS.length) || 66}`);
     subBtn(366, 188, 76, 22, "rgba(20,66,46,0.94)", "#75f0a6", "ПОЛИГОН [T]");
 
     const pulse = 0.5 + 0.5 * Math.sin(gg.t * 5.0);
@@ -11292,12 +11418,23 @@
       ctx.beginPath(); ctx.moveTo(wx - 16, wy + 9); ctx.lineTo(wx - 10, wy + 16);
       ctx.moveTo(wx + 16, wy + 9); ctx.lineTo(wx + 10, wy + 16); ctx.stroke();
       let wk = Math.floor(gg.t * 2.1) % 2 === 0 ? "idle_0" : "idle_1";
+      const fr = Math.floor(gg.t * 3.8) % 2 === 0 ? 0 : 1;
       if ((gg.watcherKetchupT || 0) > 0) {
         const wEl = 2.6 - gg.watcherKetchupT;
         wk = wEl < 0.55 ? "ketchup_0" : wEl < 1.65 ? "ketchup_1" : wEl < 2.05 ? "ketchup_2" : "idle_0";
+      } else if ((gg.watcherReactT || 0) > 0 && gg.watcherReactMode) {
+        wk = `${gg.watcherReactMode}_${fr}`;
+      } else if (gg.phase === "gameover") {
+        wk = `flower_${fr}`;
+      } else if (gg.waveEvent === "blood_rain" || gg.waveEvent === "storm") {
+        wk = `rain_${fr}`;
+      } else if (gg.waveEvent === "blackout" || gg.waveEvent === "phantoms") {
+        wk = `void_${fr}`;
+      } else if (gg.phase === "fight" && gg.hp <= 4) {
+        wk = `flower_${fr}`;
       }
       const wim = imgs[`gg_watcher_${wk}`];
-      if (wim && wim.naturalWidth) drawGGSpr(wim, wx, wy - 19, gg.px < wx, 1.0);
+      if (wim && wim.naturalWidth) drawGGSpr(wim, wx, wy - wim.naturalHeight * 0.5 + 2, gg.px < wx, 1.0);
       const bim = imgs.gg_watcher_bottle;
       if (bim && bim.naturalWidth) {
         for (const wb of (gg.watcherBottles || [])) {
@@ -11597,30 +11734,26 @@
     ctx.save();
     if ((gg.heroHurtT || 0) > 0 && Math.floor(gg.t * 24) % 2 === 0) ctx.filter = "brightness(1.14) saturate(1.2)";
     drawGGHeroSpr(hKey, wx + hurtJx, gg.py, gg.facing < 0, 1.0, hAlpha);
-    // Dynamic Sega Genesis saber slash crescent VFX (and rapid spin arcs during "НА ТАРАН!")
+    // Dynamic Sega Genesis 16-bit SPRITE saber slash animation (and rapid spin during "НА ТАРАН!")
     if (gg.heroSkin === "nut" && ((gg.nutSlashT || 0) > 0 || (gg.nutRamT || 0) > 0)) {
       const isS = (gg.nutSlashT || 0) > 0;
       const sd = isS ? (gg.nutSlashDir || gg.facing) : (gg.nutRamDir || gg.facing);
-      const prog = isS ? Math.max(0, Math.min(1, 1 - gg.nutSlashT / 0.26)) : ((gg.t * 9.5) % 1);
-      const fade = isS ? Math.max(0, Math.min(1, gg.nutSlashT / 0.14)) : 0.72;
-      const scx = gg.px + sd * (isS ? 14 : 12), scy = gg.py - 2;
-      const rad = isS ? (42 + Math.sin(prog * Math.PI) * 14) : 36;
-      const aMid = sd >= 0 ? (-1.15 + prog * 2.15) : (Math.PI + 1.15 - prog * 2.15);
-      const span = isS ? 1.25 : 0.95;
+      const prog = isS ? Math.max(0, Math.min(1, 1 - gg.nutSlashT / 0.26)) : ((gg.t * 11.0) % 1);
+      const fidx = Math.max(0, Math.min(3, Math.floor(prog * 4)));
+      const sfxIm = imgs[`gg_nut_slash_fx_${fidx}`];
       ctx.save();
-      ctx.lineCap = "round";
-      ctx.strokeStyle = `rgba(255,36,71,${0.58 * fade})`; ctx.lineWidth = isS ? 7.5 : 5;
-      ctx.beginPath(); ctx.arc(scx, scy, rad + 4, aMid - span * 0.55, aMid + span * 0.55); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,224,76,${0.86 * fade})`; ctx.lineWidth = isS ? 4.2 : 3;
-      ctx.beginPath(); ctx.arc(scx, scy, rad, aMid - span * 0.48, aMid + span * 0.48); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(scx, scy, rad - 2.5, aMid - span * 0.40, aMid + span * 0.40); ctx.stroke();
-      const tAng = aMid + span * (sd >= 0 ? 0.45 : -0.45);
-      const tipX = scx + Math.cos(tAng) * rad, tipY = scy + Math.sin(tAng) * rad;
-      ctx.fillStyle = `rgba(255,255,255,${0.95 * fade})`;
-      ctx.beginPath(); ctx.arc(tipX, tipY, 3.6 * fade, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = `rgba(242,250,255,${0.70 * fade})`; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(scx + Math.cos(aMid) * (rad - 14), scy + Math.sin(aMid) * (rad - 14)); ctx.lineTo(tipX, tipY); ctx.stroke();
+      if (sfxIm && sfxIm.naturalWidth) {
+        if (gg.extStore && gg.extStore.fxSkin && gg.extStore.fxSkin !== "default") {
+          const hues = { crimson: "hue-rotate(-10deg) saturate(1.4)", gold: "hue-rotate(30deg) brightness(1.15)", neon: "hue-rotate(155deg) saturate(1.4)", void: "hue-rotate(255deg) saturate(1.3)" };
+          if (hues[gg.extStore.fxSkin]) ctx.filter = hues[gg.extStore.fxSkin];
+        }
+        drawGGSpr(sfxIm, gg.px + sd * (isS ? 24 : 16), gg.py - 2, sd < 0, isS ? 1.06 : 0.88, 1.0);
+        ctx.filter = "none";
+      } else {
+        const fade = isS ? Math.max(0, Math.min(1, gg.nutSlashT / 0.14)) : 0.72;
+        ctx.strokeStyle = `rgba(255,224,76,${0.86 * fade})`; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(gg.px + sd * 14, gg.py - 2, 42, sd >= 0 ? -1.1 : Math.PI - 1.1, sd >= 0 ? 1.1 : Math.PI + 1.1); ctx.stroke();
+      }
       ctx.restore();
     }
     ctx.restore();
