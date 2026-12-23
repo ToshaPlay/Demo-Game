@@ -364,12 +364,44 @@ def build_face(kind: str):
         c.px(0, i, AURA_DK); c.px(31, i, AURA_DK)
     return c.to_grid()
 
+def build_djump(frame: int):
+    # Dynamic 360° spinning aerial flip for 1x1x1x1 (matches hero/crow/nut 4-frame double_jump_0..3!)
+    base = build_hero("idle_0")
+    ang = frame * (math.pi * 0.5) + 0.35
+    ca, sa = math.cos(ang), math.sin(ang)
+    cx, cy = W * 0.5, H * 0.5
+    c = Canvas()
+    # Swirling toxic-green + crimson motion-blur ring around the flip!
+    for deg in range(0, 270, 5):
+        a = ang + math.radians(deg) - 0.8
+        rx, ry = cx + math.cos(a) * 14.2, cy + math.sin(a) * 14.2
+        col = GREEN_HI if deg > 200 else (AURA if deg > 110 else (CAPE_HI if deg > 55 else AURA_DK))
+        c.px(rx, ry, col)
+        if deg > 140:
+            c.px(cx + math.cos(a) * 12.6, cy + math.sin(a) * 12.6, GREEN_CORE)
+    # Rotated crisp pixel-art body from base idle sprite (nearest neighbor for pure Genesis crunch!)
+    for y in range(H):
+        for x in range(W):
+            dx, dy = (x - cx) / 0.88, (y - cy) / 0.88
+            sx = int(round(cx + dx * ca + dy * sa))
+            sy = int(round(cy - dx * sa + dy * ca))
+            if 0 <= sx < W and 0 <= sy < H:
+                col = base[sy][sx]
+                if col[3] > 180:
+                    c.px(x, y, col)
+    # Blazing crimson eye trail spark at rotated head offset!
+    ex, ey = cx + (-2.0 * ca - (-10.0) * sa) * 0.88, cy + (-2.0 * sa + (-10.0) * ca) * 0.88
+    c.ellipse(ex, ey, 2.0, 2.0, EYE_RED)
+    c.px(ex, ey, EYE_HI)
+    return c.to_grid()
+
+
 def main():
     SPR.mkdir(parents=True, exist_ok=True)
     poses = [
         "idle_0", "idle_1", "idle_2", "idle_3",
         "run_0", "run_1", "run_2", "run_3",
-        "jump_0", "fall_0", "double_jump_0", "double_jump_1",
+        "jump_0", "fall_0",
         "crouch", "hurt_0", "hurt_1",
         "slash_0", "slash_1", "throw_0", "throw_1",
         "eye_0", "eye_1", "summon_0", "summon_1",
@@ -377,13 +409,15 @@ def main():
     ]
     for p in poses:
         write_png(SPR / f"gg_1x_{p}.png", W, H, build_hero(p))
+    for df in range(4):
+        write_png(SPR / f"gg_1x_double_jump_{df}.png", W, H, build_djump(df))
     for f in (0, 1):
         write_png(SPR / f"gg_1x_wave_{f}.png", 44, 32, build_wave(f))
         write_png(SPR / f"gg_1x_minion_{f}.png", 28, 32, build_minion(f))
     write_png(SPR / "gg_1x_sword.png", 30, 12, build_sword_proj())
     for fk in ["idle_0", "idle_1", "hurt", "low_0", "low_1", "eye", "summon", "ko"]:
         write_png(SPR / f"gg_1x_face_{fk}.png", 32, 32, build_face(fk))
-    print(f"wrote {len(poses)} hero + 2 wave + 2 minion + 1 sword + 8 face = {len(poses)+13} PNGs!")
+    print(f"wrote {len(poses)} hero + 4 djump + 2 wave + 2 minion + 1 sword + 8 face = {len(poses)+17} PNGs!")
 
 if __name__ == "__main__":
     main()

@@ -578,7 +578,7 @@ func _load_textures() -> void:
 			nut_tex[n_extra] = load(nep)
 	if ResourceLoader.exists("res://Assets/Sprites/gg_nut_gift.png"):
 		nut_gift_tex = load("res://Assets/Sprites/gg_nut_gift.png")
-	for oxk in ["idle_0", "idle_1", "idle_2", "idle_3", "run_0", "run_1", "run_2", "run_3", "jump_0", "fall_0", "double_jump_0", "double_jump_1", "crouch", "hurt_0", "hurt_1", "slash_0", "slash_1", "throw_0", "throw_1", "eye_0", "eye_1", "summon_0", "summon_1", "ko", "victory_0", "victory_1"]:
+	for oxk in ["idle_0", "idle_1", "idle_2", "idle_3", "run_0", "run_1", "run_2", "run_3", "jump_0", "fall_0", "double_jump_0", "double_jump_1", "double_jump_2", "double_jump_3", "crouch", "hurt_0", "hurt_1", "slash_0", "slash_1", "throw_0", "throw_1", "eye_0", "eye_1", "summon_0", "summon_1", "ko", "victory_0", "victory_1"]:
 		var oxp := "res://Assets/Sprites/gg_1x_%s.png" % oxk
 		if ResourceLoader.exists(oxp):
 			one_x_tex[oxk] = load(oxp)
@@ -1799,7 +1799,7 @@ func _input(event: InputEvent) -> void:
 					one_x_summon_t = 0.45
 					for zi in range(3):
 						if one_x_minions.size() < 5:
-							one_x_minions.append({"x": clampf(px + (float(zi) - 1.0) * 28.0, 36.0, ARENA_W - 36.0), "y": FLOOR_Y - 14.0, "vy": -90.0, "hp": 3, "life": 13.0, "hit_cd": 0.3, "facing": facing})
+							one_x_minions.append({"x": clampf(px + (float(zi) - 1.0) * 28.0, 36.0, ARENA_W - 36.0), "y": FLOOR_Y - 14.0, "vy": -90.0, "hp": 5, "max_hp": 5, "hurt_cd": 0.0, "life": 14.0, "hit_cd": 0.3, "facing": facing})
 					if one_x_minions.size() >= 3:
 						_unlock_ach("one_x_army")
 					shake = maxf(shake, 7.0)
@@ -3066,6 +3066,9 @@ func _update_music_fx(dt: float) -> void:
 				nut_music_low = false
 				AudioManager.reset_bgm_fx()
 				AudioManager.play_bgm("gg_nut_main")
+		elif hero_skin == "1x":
+			# 1x1x1x1 keeps Hatred Incarnate even below 50% HP (no Tough It Out switch!)
+			pass
 		elif hp > 0 and last_stand_used and hp <= 10 and not make_it_count_started:
 			make_it_count_started = true
 			AudioManager.reset_bgm_fx()
@@ -3273,6 +3276,7 @@ func _update_hero(dt: float) -> void:
 		var z: Dictionary = one_x_minions[zi]
 		z["life"] = float(z["life"]) - dt
 		z["hit_cd"] = maxf(0.0, float(z["hit_cd"]) - dt)
+		z["hurt_cd"] = maxf(0.0, float(z.get("hurt_cd", 0.0)) - dt)
 		z["vy"] = float(z["vy"]) + GRAVITY * dt
 		z["y"] = float(z["y"]) + float(z["vy"]) * dt
 		if float(z["y"]) >= FLOOR_Y - 14.0:
@@ -3291,12 +3295,17 @@ func _update_hero(dt: float) -> void:
 			var dxz: float = float(tgt["x"]) - float(z["x"])
 			z["facing"] = 1.0 if dxz >= 0.0 else -1.0
 			z["x"] = clampf(float(z["x"]) + float(z["facing"]) * 124.0 * dt, 30.0, ARENA_W - 30.0)
-			if absf(dxz) < 26.0 and absf(float(tgt["y"]) - float(z["y"])) < 36.0 and float(z["hit_cd"]) <= 0.0:
-				z["hit_cd"] = 0.85
-				tgt["glitch_t"] = maxf(float(tgt.get("glitch_t", 0.0)), 3.0)
-				tgt["poison_t"] = maxf(float(tgt.get("poison_t", 0.0)), 3.0)
-				_spawn_particles(Vector2(float(tgt["x"]), float(tgt["y"])), 6, Color(0.28, 1.0, 0.42), 25.0, 95.0, 60.0, 0.25, 1.9)
-				_hurt_enemy(tgt, 1, false)
+			if absf(dxz) < 26.0 and absf(float(tgt["y"]) - float(z["y"])) < 36.0:
+				if float(z["hit_cd"]) <= 0.0:
+					z["hit_cd"] = 0.85
+					tgt["glitch_t"] = maxf(float(tgt.get("glitch_t", 0.0)), 3.0)
+					tgt["poison_t"] = maxf(float(tgt.get("poison_t", 0.0)), 3.0)
+					_spawn_particles(Vector2(float(tgt["x"]), float(tgt["y"])), 6, Color(0.28, 1.0, 0.42), 25.0, 95.0, 60.0, 0.25, 1.9)
+					_hurt_enemy(tgt, 1, false, true)
+				if float(tgt.get("glitch_t", 0.0)) <= 0.0 and float(z["hurt_cd"]) <= 0.0:
+					z["hurt_cd"] = 0.72
+					z["hp"] = int(z["hp"]) - 1
+					_spawn_particles(Vector2(float(z["x"]), float(z["y"])), 5, Color(0.22, 0.90, 0.34), 20.0, 75.0, 90.0, 0.22, 1.8)
 		if float(z["life"]) <= 0.0 or int(z["hp"]) <= 0:
 			_spawn_particles(Vector2(float(z["x"]), float(z["y"])), 8, Color(0.24, 0.90, 0.36), 25.0, 90.0, 80.0, 0.3, 2.0)
 			one_x_minions.remove_at(zi)
@@ -3868,7 +3877,10 @@ func _update_enemies(dt: float) -> void:
 					_popup(Vector2(e["x"], e["y"] - 28.0), "ВОЛНА!", Color(1.0, 0.56, 0.20))
 				AudioManager.play_sfx("click", 0.65)
 
-		if e["burst"] > 0:
+		if float(e.get("glitch_t", 0.0)) > 0.0:
+			# GLITCH disables enemy attacks while active!
+			e["burst"] = 0
+		elif e["burst"] > 0:
 			e["burst_t"] -= dt
 			if e["burst_t"] <= 0.0:
 				_fire_enemy(e)
@@ -4095,7 +4107,7 @@ func _update_enemies(dt: float) -> void:
 				_spawn_particles(mid_b, 12, Color(0.72, 0.98, 1.0), 55.0, 175.0, 90.0, 0.28, 2.2)
 				_popup(Vector2(px, py - 24.0), "ОТТОЛКНУЛ!", Color(0.55, 0.98, 1.0))
 				AudioManager.play_sfx("parry", 1.22)
-			else:
+			elif float(e.get("glitch_t", 0.0)) <= 0.0:
 				_damage_hero(sid, 2 if sp["trait"] == "rage" else 1, e["x"])
 
 		alive_list.append(e)
@@ -4465,12 +4477,12 @@ func _update_gibs(dt: float) -> void:
 	yellow_stains = alive_s
 
 
-func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
+func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool, raw_dmg: bool = false) -> void:
 	if e["dead"]:
 		return
 	e["bandage_t"] = 0.0
 	var hp_before: int = int(e["hp"])
-	var eff_d: int = hp_before + 1 if (phase == "fight" and bool(mods.get("one_shot", false))) else (dmg + (1 if float(e.get("glitch_t", 0.0)) > 0.0 and hero_skin == "1x" else 0))
+	var eff_d: int = hp_before + 1 if (phase == "fight" and bool(mods.get("one_shot", false))) else (dmg + (1 if (not raw_dmg and float(e.get("glitch_t", 0.0)) > 0.0 and hero_skin == "1x") else 0))
 	e["hp"] -= eff_d
 	# 2-Phase Final Boss (Wave 20 / Boss Rush #15 Alpha-Baron!)
 	if bool(e.get("elite", false)) and String(e["id"]) == "baron" and (wave_num == 20 or boss_rush) and not bool(e.get("phase2", false)) and int(e["hp"]) > 0 and int(e["hp"]) <= int(float(e["max_hp"]) * 0.5):
@@ -4722,7 +4734,7 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 	_spawn_particles(Vector2(px, py), 8, Color(1.0, 0.28, 0.36), 45.0, 160.0, 180.0, 0.34, 2.2)
 	AudioManager.play_sfx("hurt", 1.0)
 	if hp <= 0:
-		if hero_skin != "nut" and not last_stand_used and not bool(mods.get("one_shot", false)):
+		if hero_skin != "nut" and hero_skin != "1x" and not last_stand_used and not bool(mods.get("one_shot", false)):
 			_trigger_last_stand()
 		else:
 			_record_bestiary(src_id, "deaths")
@@ -4931,6 +4943,8 @@ func _draw() -> void:
 			var g_ox := sin(t * 48.0 + float(e["x"])) * 4.0
 			draw_rect(Rect2(float(e["x"]) - 12.0 + g_ox, float(e["y"]) - 14.0 + sin(t * 33.0) * 6.0, 24.0, 3.0), Color(0.24, 1.0, 0.36, 0.65))
 			draw_rect(Rect2(float(e["x"]) - 10.0 - g_ox, float(e["y"]) + 4.0, 18.0, 2.0), Color(0.10, 0.14, 0.12, 0.75))
+			if int(t * 10.0) % 2 == 0:
+				draw_string(font, Vector2(float(e["x"]) - 20.0, float(e["y"]) - 24.0 * e_sc), "GLITCH!", HORIZONTAL_ALIGNMENT_CENTER, 40, 6, Color(0.32, 1.0, 0.45))
 		if not e["dead"] and float(e.get("poison_t", 0.0)) > 0.0:
 			draw_circle(Vector2(float(e["x"]) + sin(t * 9.0 + float(e["y"])) * 8.0, float(e["y"]) - 20.0 - fmod(t * 14.0, 8.0)), 2.2, Color(0.32, 1.0, 0.42, 0.82))
 		var e_hurt: float = float(e.get("hurt_t", 0.0))
@@ -5180,6 +5194,10 @@ func _draw() -> void:
 		if not one_x_minion_tex.is_empty():
 			var ztex: Texture2D = one_x_minion_tex[int(t * 7.0) % one_x_minion_tex.size()]
 			_draw_spr(ztex, Vector2(float(z["x"]), float(z["y"])), float(z["facing"]) < 0.0, 1.0, Color(1, 1, 1, 0.95))
+		var zmhp: int = maxi(1, int(z.get("max_hp", 5)))
+		var zhp: int = clampi(int(z["hp"]), 0, zmhp)
+		draw_rect(Rect2(float(z["x"]) - 11.0, float(z["y"]) - 21.0, 22.0, 3.0), Color(0.05, 0.10, 0.06, 0.88))
+		draw_rect(Rect2(float(z["x"]) - 10.0, float(z["y"]) - 20.0, 20.0 * float(zhp) / float(zmhp), 1.5), Color(0.28, 1.0, 0.42))
 	for w in one_x_waves:
 		if not one_x_wave_tex.is_empty():
 			var wtex: Texture2D = one_x_wave_tex[int(t * 14.0) % one_x_wave_tex.size()]

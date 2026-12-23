@@ -457,7 +457,7 @@
     ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","kick_charge_walk_0","kick_charge_walk_1","kick_charge_walk_2","kick_charge_walk_3","kick_charge_air_0","kick_charge_air_1","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1","ram_0","ram_1","ram_2","ram_3","slash_0","slash_1"]
       .flatMap((k) => [`gg_nut_${k}`, `gg_nut_low_${k}`]),
     "gg_nut_gift",
-    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","double_jump_0","double_jump_1","crouch","hurt_0","hurt_1","slash_0","slash_1","throw_0","throw_1","eye_0","eye_1","summon_0","summon_1","ko","victory_0","victory_1"].map((k) => `gg_1x_${k}`),
+    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","double_jump_0","double_jump_1","double_jump_2","double_jump_3","crouch","hurt_0","hurt_1","slash_0","slash_1","throw_0","throw_1","eye_0","eye_1","summon_0","summon_1","ko","victory_0","victory_1"].map((k) => `gg_1x_${k}`),
     ...["idle_0","idle_1","hurt","low_0","low_1","eye","summon","ko"].map((k) => `gg_1x_face_${k}`),
     "gg_1x_wave_0", "gg_1x_wave_1", "gg_1x_minion_0", "gg_1x_minion_1", "gg_1x_sword",
     ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].flatMap((k) => [`gg_face_${k}`, `gg_crow_face_${k}`]),
@@ -7675,6 +7675,8 @@
           resetGGMusicFx();
           playBgm("gg_nut_main");
         }
+      } else if (gg.heroSkin === "1x") {
+        // 1x1x1x1 keeps Hatred Incarnate even below 50% HP (no Tough It Out switch!)
       } else if (gg.hp > 0 && gg.lastStandUsed && gg.hp <= 10 && !gg.makeItCountStarted) {
         gg.makeItCountStarted = true;
         resetGGMusicFx();
@@ -8706,11 +8708,11 @@
     }
   }
 
-  function hurtGGEnemy(e, dmg, isWave = false) {
+  function hurtGGEnemy(e, dmg, isWave = false, rawDmg = false) {
     if (e.dead) return;
     e.bandageT = 0;
     const hpBefore = e.hp;
-    const effD = (gg.phase === "fight" && gg.mods && gg.mods.one_shot) ? hpBefore + 1 : (dmg + ((e.glitchT || 0) > 0 && gg.heroSkin === "1x" ? 1 : 0));
+    const effD = (gg.phase === "fight" && gg.mods && gg.mods.one_shot) ? hpBefore + 1 : (dmg + ((!rawDmg && (e.glitchT || 0) > 0 && gg.heroSkin === "1x") ? 1 : 0));
     e.hp -= effD;
     // True 2-phase final battle (Alpha-Baron on wave 20 or Boss Rush finale!)
     if (!e.phase2 && !e.phantom && e.id === "baron" && (gg.waveNum === 20 || gg.bossRush || e.finalBoss) && e.hp > 0 && e.hp <= Math.ceil(e.maxHp * 0.5)) {
@@ -8910,7 +8912,7 @@
     ggSpawnParticles(gg.px, gg.py, 8, "#ff475c", 45, 160, 180, 0.34, 2.2);
     playSfx("hurt", 1.0);
     if (gg.hp <= 0) {
-      if (gg.heroSkin !== "nut" && !gg.lastStandUsed && !(gg.mods && gg.mods.one_shot)) {
+      if (gg.heroSkin !== "nut" && gg.heroSkin !== "1x" && !gg.lastStandUsed && !(gg.mods && gg.mods.one_shot)) {
         triggerGGLastStand();
       } else {
         recordGGBestiary(srcId, "deaths");
@@ -9270,7 +9272,7 @@
         if (gg.heroSkin === "1x") {
           gg.blocking = false; gg.blockT = 0; gg.energy = 0; gg.oneXSummonT = 0.45;
           for (let zi = 0; zi < 3; zi++) {
-            if (gg.oneXMinions.length < 5) gg.oneXMinions.push({ x: Math.max(36, Math.min(GG_ARENA_W - 36, gg.px + (zi - 1) * 28)), y: GG_FLOOR_Y - 14, vy: -90, hp: 3, life: 13.0, hitCd: 0.3, facing: gg.facing });
+            if (gg.oneXMinions.length < 5) gg.oneXMinions.push({ x: Math.max(36, Math.min(GG_ARENA_W - 36, gg.px + (zi - 1) * 28)), y: GG_FLOOR_Y - 14, vy: -90, hp: 5, maxHp: 5, hurtCd: 0, life: 14.0, hitCd: 0.3, facing: gg.facing });
           }
           if (gg.oneXMinions.length >= 3) unlockGGAch("one_x_army");
           gg.shake = Math.max(gg.shake, 7); gg.flashA = 0.38; gg.flashCol = "#2eff57";
@@ -9810,17 +9812,23 @@
       if (hitS || sw.life <= 0 || sw.x < -30 || sw.x > GG_ARENA_W + 30) gg.oneXSwords.splice(si, 1);
     }
     for (let zi = gg.oneXMinions.length - 1; zi >= 0; zi--) {
-      const z = gg.oneXMinions[zi]; z.life -= dt; z.hitCd = Math.max(0, (z.hitCd || 0) - dt);
+      const z = gg.oneXMinions[zi]; z.life -= dt; z.hitCd = Math.max(0, (z.hitCd || 0) - dt); z.hurtCd = Math.max(0, (z.hurtCd || 0) - dt);
       z.vy += GG_GRAVITY * dt; z.y += z.vy * dt; if (z.y >= GG_FLOOR_Y - 14) { z.y = GG_FLOOR_Y - 14; z.vy = 0; }
       let tgt = null, bd = 9999;
       for (const e of gg.enemies) { if (e.dead) continue; const dd = Math.abs(e.x - z.x); if (dd < bd) { bd = dd; tgt = e; } }
       if (tgt) {
         const dxz = tgt.x - z.x; z.facing = dxz >= 0 ? 1 : -1;
         z.x = Math.max(30, Math.min(GG_ARENA_W - 30, z.x + z.facing * 124 * dt));
-        if (Math.abs(dxz) < 26 && Math.abs(tgt.y - z.y) < 36 && z.hitCd <= 0) {
-          z.hitCd = 0.85; tgt.glitchT = Math.max(tgt.glitchT || 0, 3.0); tgt.poisonT = Math.max(tgt.poisonT || 0, 3.0);
-          ggSpawnParticles(tgt.x, tgt.y, 6, "#47ff6b", 25, 95, 60, 0.25, 1.9);
-          hurtGGEnemy(tgt, 1, false);
+        if (Math.abs(dxz) < 26 && Math.abs(tgt.y - z.y) < 36) {
+          if (z.hitCd <= 0) {
+            z.hitCd = 0.85; tgt.glitchT = Math.max(tgt.glitchT || 0, 3.0); tgt.poisonT = Math.max(tgt.poisonT || 0, 3.0);
+            ggSpawnParticles(tgt.x, tgt.y, 6, "#47ff6b", 25, 95, 60, 0.25, 1.9);
+            hurtGGEnemy(tgt, 1, false, true);
+          }
+          if ((tgt.glitchT || 0) <= 0 && z.hurtCd <= 0) {
+            z.hurtCd = 0.72; z.hp -= 1;
+            ggSpawnParticles(z.x, z.y, 5, "#38e657", 20, 75, 90, 0.22, 1.8);
+          }
         }
       }
       if (z.life <= 0 || z.hp <= 0) { ggSpawnParticles(z.x, z.y, 8, "#3de65c", 25, 90, 80, 0.3, 2.0); gg.oneXMinions.splice(zi, 1); }
@@ -10063,7 +10071,8 @@
         }
       }
 
-      e.stT -= dt; e.atkCd -= dt;
+      e.stT -= dt;
+      if ((e.glitchT || 0) <= 0) e.atkCd -= dt;
       e.jumpCd = Math.max(0, (e.jumpCd || 0) - dt);
       e.dodgeCd = Math.max(0, (e.dodgeCd || 0) - dt);
       e.dropT = Math.max(0, (e.dropT || 0) - dt);
@@ -10082,7 +10091,7 @@
       }
       const predPx = Math.min(GG_ARENA_W - 24, Math.max(24, gg.px + gg.vx * 0.24));
       const pdx = predPx - e.x, distH = Math.abs(gg.px - e.x);
-      if (e.atkCd <= 0) ggEnemyAttack(e);
+      if ((e.glitchT || 0) <= 0 && e.atkCd <= 0) ggEnemyAttack(e);
       else if (e.stT <= 0) {
         e.state = "move";
         const moveS = e.sp.chase * (e.rage ? 1.35 : 0.78) * (e.spdMult || 1.0);
@@ -10191,7 +10200,7 @@
             ggSpawnParticles(mx, my, 12, "#b8faff", 55, 175, 90, 0.28, 2.2);
             ggPopup(gg.px, gg.py - 24, "ОТТОЛКНУЛ!", "#8cfaff");
             playSfx("parry", 1.22);
-          } else {
+          } else if ((e.glitchT || 0) <= 0) {
             damageGGHero(e.id, 2, e.x);
           }
         }
@@ -11769,6 +11778,10 @@
         const gox = Math.sin(gg.t * 48 + e.x) * 4;
         ctx.fillStyle = "rgba(61,255,92,0.65)"; ctx.fillRect(e.x - 12 + gox, e.y - 14 + Math.sin(gg.t * 33) * 6, 24, 3);
         ctx.fillStyle = "rgba(24,36,28,0.75)"; ctx.fillRect(e.x - 10 - gox, e.y + 4, 18, 2);
+        if (Math.floor(gg.t * 10) % 2 === 0) {
+          ctx.fillStyle = "#52ff73"; ctx.font = "bold 6px monospace"; ctx.textAlign = "center";
+          ctx.fillText("GLITCH!", e.x, e.y - 24 * eSc);
+        }
       }
       if (!e.dead && (e.poisonT || 0) > 0) {
         ctx.fillStyle = "rgba(82,255,107,0.85)";
@@ -11990,6 +12003,9 @@
     if (gg.oneXMinions) for (const z of gg.oneXMinions) {
       const zim = imgs[`gg_1x_minion_${Math.floor(gg.t * 7) % 2}`];
       if (zim && zim.naturalWidth) drawGGSpr(zim, z.x, z.y, z.facing < 0, 1.0, 0.95);
+      const zmhp = Math.max(1, z.maxHp || 5), zhp = Math.max(0, Math.min(zmhp, z.hp));
+      ctx.fillStyle = "rgba(13,26,15,0.88)"; ctx.fillRect(z.x - 11, z.y - 21, 22, 3);
+      ctx.fillStyle = "#47ff6b"; ctx.fillRect(z.x - 10, z.y - 20, 20 * zhp / zmhp, 1.5);
     }
     if (gg.oneXWaves) for (const w of gg.oneXWaves) {
       const wim = imgs[`gg_1x_wave_${Math.floor(gg.t * 14) % 2}`];
