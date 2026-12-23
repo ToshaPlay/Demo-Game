@@ -170,6 +170,7 @@ def build_hero(pose: str):
         c.outline_green()
         return c.to_grid()
 
+    is_hurt = pose.startswith("hurt")
     bob = 1 if pose in ("idle_1", "idle_3", "run_1", "run_3", "crouch") else 0
     if pose == "crouch": bob += 3
     lean = 2 if pose.startswith("run") or pose.startswith("slash") or pose.startswith("throw") else (1 if pose.startswith("hurt") else 0)
@@ -251,17 +252,25 @@ def build_hero(pose: str):
     # 5. Pitch-black head + glowing single RED EYE + Domino Crown w/ green X!
     hx, hy = tx + 1, ty - 10
     c.ellipse(hx, hy, 5.4, 5.0, BLK, BLK_HI, OUT)
-    if eye_mode:
+    if is_hurt:
+        # Sharp recoil hurt expression: tilted cracked Domino Crown + glaring X-eye flash + glitch sparks!
+        c.line(hx - 1, hy - 2, hx + 4, hy + 2, WHITE if pose == "hurt_0" else EYE_RED)
+        c.line(hx + 4, hy - 2, hx - 1, hy + 2, EYE_RED)
+        c.line(tx - 10, ty - 2, tx + 11, ty - 4, WHITE if pose == "hurt_0" else GREEN_HI)
+        c.px(tx + 12, ty - 8, EYE_RED); c.px(tx - 11, ty + 2, GREEN_HI)
+        draw_domino_crown(c, hx - 2, hy, eye_boost=True)
+    elif eye_mode:
         # Unstable Eye flaring crimson cross-glare!
         c.ellipse(hx + 2.0, hy - 0.5, 2.6, 2.2, EYE_GLOW)
         c.line(hx - 4, hy - 0.5, hx + 8, hy - 0.5, EYE_RED)
         c.line(hx + 2, hy - 6, hx + 2, hy + 5, EYE_RED)
         c.px(hx + 2, hy - 0.5, EYE_HI)
+        draw_domino_crown(c, hx, hy + 1, eye_boost=True)
     else:
         c.ellipse(hx + 2.2, hy - 0.5, 1.5, 1.2, EYE_RED)
         c.px(hx + 2.2, hy - 0.5, EYE_HI)
         c.line(hx + 0.5, hy - 0.5, hx + 4.8, hy - 0.5, EYE_GLOW)
-    draw_domino_crown(c, hx, hy + 1, eye_boost=eye_mode)
+        draw_domino_crown(c, hx, hy + 1, eye_boost=False)
 
     # Dark green flame wisps floating around shoulders
     if pose in ("idle_0", "idle_2", "run_1", "slash_1", "summon_1", "eye_1"):
@@ -346,6 +355,12 @@ def build_face(kind: str):
     # Iconic single glowing red eye!
     if kind == "ko":
         c.line(17, 15, 22, 19, EYE_RED); c.line(22, 15, 17, 19, EYE_RED)
+    elif kind == "hurt":
+        # Distinct startled hurt portrait: crimson glitch crack + sharp X-eye + bright flash border!
+        c.line(6, 12, 26, 21, GREEN_HI)
+        c.line(16, 12, 23, 20, WHITE); c.line(23, 12, 16, 20, EYE_RED)
+        c.px(20, 16, WHITE)
+        c.line(3, 5, 10, 9, EYE_RED); c.line(24, 22, 29, 27, EYE_RED)
     elif kind == "eye":
         c.ellipse(19, 16, 4.2, 3.8, EYE_GLOW)
         c.line(8, 16, 29, 16, EYE_RED); c.line(19, 7, 19, 25, EYE_RED)
@@ -409,6 +424,7 @@ def main():
     ]
     for p in poses:
         write_png(SPR / f"gg_1x_{p}.png", W, H, build_hero(p))
+    write_png(SPR / "gg_1x_hurt.png", W, H, build_hero("hurt_0"))
     for df in range(4):
         write_png(SPR / f"gg_1x_double_jump_{df}.png", W, H, build_djump(df))
     for f in (0, 1):

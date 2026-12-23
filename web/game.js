@@ -457,7 +457,8 @@
     ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","crouch","double_jump_0","double_jump_1","double_jump_2","double_jump_3","dropkick_0","kick_charge_walk_0","kick_charge_walk_1","kick_charge_walk_2","kick_charge_walk_3","kick_charge_air_0","kick_charge_air_1","hurt","hurt_0","hurt_1","block","block_hit","block_hit_0","block_hit_1","block_hit_2","block_walk_0","block_walk_1","block_walk_2","block_walk_3","parry_0","parry_1","ko","victory_0","victory_1","ram_0","ram_1","ram_2","ram_3","slash_0","slash_1"]
       .flatMap((k) => [`gg_nut_${k}`, `gg_nut_low_${k}`]),
     "gg_nut_gift",
-    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","double_jump_0","double_jump_1","double_jump_2","double_jump_3","crouch","hurt_0","hurt_1","slash_0","slash_1","throw_0","throw_1","eye_0","eye_1","summon_0","summon_1","ko","victory_0","victory_1"].map((k) => `gg_1x_${k}`),
+    ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","double_jump_0","double_jump_1","double_jump_2","double_jump_3","crouch","hurt","hurt_0","hurt_1","slash_0","slash_1","throw_0","throw_1","eye_0","eye_1","summon_0","summon_1","ko","victory_0","victory_1"].map((k) => `gg_1x_${k}`),
+    "gg_cockatiel_0", "gg_cockatiel_1",
     ...["idle_0","idle_1","hurt","low_0","low_1","eye","summon","ko"].map((k) => `gg_1x_face_${k}`),
     "gg_1x_wave_0", "gg_1x_wave_1", "gg_1x_minion_0", "gg_1x_minion_1", "gg_1x_sword",
     ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].flatMap((k) => [`gg_face_${k}`, `gg_crow_face_${k}`]),
@@ -7817,7 +7818,10 @@
   function ggActiveWinDlg() { return gg && gg.heroSkin === "1x" ? GG_WIN_DIALOGUE_1X : (gg && gg.heroSkin === "nut" ? GG_WIN_DIALOGUE_NUT : (gg && gg.heroSkin === "crow" ? GG_WIN_DIALOGUE_CROW : GG_WIN_DIALOGUE)); }
   function ggMaxJumps() { return gg && gg.heroSkin === "nut" ? 1 : (gg && gg.heroSkin === "crow" ? 3 : 2); }
   function ggHeroImg(hk) {
-    if (gg && gg.heroSkin === "1x") return imgs[`gg_1x_${hk}`] || imgs["gg_1x_idle_0"];
+    if (gg && gg.heroSkin === "1x") {
+      const base = String(hk || "").replace(/^ls_low_|^low_|^ls_/, "");
+      return imgs[`gg_1x_${hk}`] || imgs[`gg_1x_${base}`] || imgs["gg_1x_idle_0"];
+    }
     if (gg && gg.heroSkin === "nut" && imgs[`gg_nut_${hk}`]) return imgs[`gg_nut_${hk}`];
     if (gg && gg.heroSkin === "crow" && imgs[`gg_crow_${hk}`]) return imgs[`gg_crow_${hk}`];
     return imgs[`gg_hero_${hk}`] || skinImg(imgs[`hero_${hk}`]);
@@ -7837,7 +7841,10 @@
     }
   }
   function ggFaceImg(fk) {
-    if (gg && gg.heroSkin === "1x") return imgs[`gg_1x_face_${fk}`] || imgs["gg_1x_face_idle_0"];
+    if (gg && gg.heroSkin === "1x") {
+      const base = String(fk || "").replace(/^ls_low_|^low_|^ls_/, "");
+      return imgs[`gg_1x_face_${fk}`] || imgs[`gg_1x_face_${base}`] || imgs["gg_1x_face_idle_0"];
+    }
     if (gg && gg.heroSkin === "nut" && imgs[`gg_nut_face_${fk}`]) return imgs[`gg_nut_face_${fk}`];
     if (gg && gg.heroSkin === "crow" && imgs[`gg_crow_face_${fk}`]) return imgs[`gg_crow_face_${fk}`];
     return imgs[`gg_face_${fk}`];
@@ -10227,6 +10234,21 @@
         }
         if (hitB) { gg.projs.splice(i, 1); continue; }
       }
+      // Enemy projectiles can hit & be blocked by 1x1x1x1 Rotten Zombies!
+      if (!p.ref && gg.oneXMinions && gg.oneXMinions.length) {
+        let hitZ = false;
+        for (let zi = gg.oneXMinions.length - 1; zi >= 0; zi--) {
+          const zm = gg.oneXMinions[zi];
+          if (Math.abs(p.x - zm.x) < p.r + 13 && Math.abs(p.y - zm.y) < p.r + 16) {
+            zm.hp -= 1; zm.hurtCd = 0.25;
+            ggSpawnParticles(zm.x, zm.y, 6, "#47ff6b", 25, 90, 80, 0.24, 1.9);
+            playSfx("stomp", 0.92);
+            if (zm.hp <= 0) gg.oneXMinions.splice(zi, 1);
+            hitZ = true; break;
+          }
+        }
+        if (hitZ) { gg.projs.splice(i, 1); continue; }
+      }
       if (p.ref) {
         let hit = false;
         for (const e of gg.enemies) {
@@ -11117,6 +11139,14 @@
     ctx.fillStyle = "rgba(36,23,51,0.92)"; ctx.fillRect(px + 6, py + 6, pw - 12, 28);
     ctx.textAlign = "center"; ctx.fillStyle = "#ffe67a"; ctx.font = "bold 13px monospace";
     ctx.fillText("ПОДГОТОВКА К РАЗЛОМУ", px + pw / 2, py + 24);
+    // Decorative Molotov Cockatiel perched exclusively on the Rift setup panel!
+    const ctIm = imgs[`gg_cockatiel_${Math.floor(gg.t * 5) % 2}`];
+    if (ctIm && ctIm.naturalWidth) {
+      const ctx0 = px + pw - 42, cty0 = py - 36;
+      ctx.fillStyle = `rgba(255,107,31,${0.18 + 0.06 * Math.sin(gg.t * 11)})`;
+      ctx.beginPath(); ctx.arc(ctx0 + 16, cty0 + 9, 10 + Math.sin(gg.t * 11) * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(ctIm, ctx0, cty0, 32, 40);
+    }
 
     ctx.fillStyle = "rgba(10,8,20,0.95)"; ctx.fillRect(126, 94, 66, 66);
     const fkPrev = (is1x && (gg.t % 3.0) > 2.45) ? "eye" : ((gg.t % 3.6) > 3.38 ? "idle_1" : "idle_0");
@@ -11584,15 +11614,65 @@
     if (gg.phase === "win_cutscene") {
       ctx.restore(); // unzoom to clean screen coordinates
       ctx.filter = "none";
-      const bands = ["#1c0a29", "#47143d", "#8c2938", "#d1572e", "#f5993d", "#ffdb7a"];
+      const wp = gg.winWalking ? Math.min(1, gg.winWalkT / 4.4) : 0;
+      const bands = gg.heroSkin === "1x"
+        ? ["#050d08", "#0a2410", "#14471f", "#1a6b29", "#0d2e14", "#05140a"]
+        : gg.heroSkin === "crow"
+          ? ["#0a0308", "#29050f", "#520a14", "#6b0f1a", "#38080f", "#14050a"]
+          : gg.heroSkin === "nut"
+            ? ["#0a0d29", "#0f1a47", "#1a295c", "#243870", "#334780", "#52669e"]
+            : ["#1c0a29", "#47143d", "#8c2938", "#d1572e", "#f5993d", "#ffdb7a"];
       const bh = GG_FLOOR_Y / bands.length;
       bands.forEach((col, bi) => { ctx.fillStyle = col; ctx.fillRect(0, bi * bh, CAM_W, bh + 1); });
-      const wp = gg.winWalking ? Math.min(1, gg.winWalkT / 4.4) : 0;
       const sunX = 452, sunY = GG_FLOOR_Y - 38 + wp * 26;
-      ctx.fillStyle = "rgba(255,168,61,0.18)"; ctx.beginPath(); ctx.arc(sunX, sunY, 118 + Math.sin(gg.t * 1.6) * 5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(255,199,87,0.30)"; ctx.beginPath(); ctx.arc(sunX, sunY, 84 + Math.sin(gg.t * 2.1) * 4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(255,230,143,0.86)"; ctx.beginPath(); ctx.arc(sunX, sunY, 58, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(255,250,204,0.95)"; ctx.beginPath(); ctx.arc(sunX, sunY, 46, 0, Math.PI * 2); ctx.fill();
+      if (gg.heroSkin === "1x") {
+        // 4th-dimension crimson eye beam, rising glitch code & zombie honor guard!
+        ctx.fillStyle = "rgba(255,26,56,0.16)"; ctx.fillRect(284 + Math.sin(gg.t * 24) * 2, 0, 26, GG_FLOOR_Y);
+        ctx.fillStyle = "rgba(255,31,61,0.30)"; ctx.beginPath(); ctx.arc(297, 88, 42 + Math.sin(gg.t * 5) * 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,61,87,0.85)"; ctx.beginPath(); ctx.arc(297, 88, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(72,255,107,0.65)";
+        for (let gi = 0; gi < 20; gi++) {
+          const gx = (gi * 31 + Math.sin(gg.t * 2 + gi) * 8 + CAM_W) % CAM_W;
+          const gy = (GG_FLOOR_Y - gg.t * (28 + (gi % 4) * 10) + gi * 23 + 8000) % GG_FLOOR_Y;
+          ctx.fillRect(gx, gy, 3, 7);
+        }
+        ctx.fillStyle = "rgba(26,250,97,0.45)";
+        for (const gx2 of [70, 178, 392]) ctx.fillRect(gx2, 40 + Math.sin(gg.t * 14 + gx2) * 30, 62, 2);
+        const zimW = imgs[`gg_1x_minion_${Math.floor(gg.t * 5) % 2}`];
+        if (zimW && zimW.naturalWidth) { drawGGSpr(zimW, 96, GG_FLOOR_Y - 14, false, 1.0, 0.92); drawGGSpr(zimW, 146, GG_FLOOR_Y - 14, false, 1.0, 0.92); }
+      } else if (gg.heroSkin === "crow") {
+        // Blood moon & swirling crimson/obsidian flock feathers!
+        ctx.fillStyle = "rgba(255,36,56,0.24)"; ctx.beginPath(); ctx.arc(452, 84, 58, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(242,41,66,0.92)"; ctx.beginPath(); ctx.arc(452, 84, 40, 0, Math.PI * 2); ctx.fill();
+        for (let fi = 0; fi < 22; fi++) {
+          const fx0 = ((fi * 44 + gg.t * (22 + (fi % 4) * 8)) % (CAM_W + 40)) - 20;
+          const fy0 = (fi * 29 + gg.t * 14 + Math.sin(gg.t * 3 + fi) * 12 + 4000) % GG_FLOOR_Y;
+          ctx.fillStyle = fi % 2 === 0 ? "rgba(245,46,71,0.80)" : "rgba(20,15,26,0.86)";
+          ctx.fillRect(fx0, fy0, 5, 2.2);
+        }
+      } else if (gg.heroSkin === "nut") {
+        // Winter midnight fireworks & drifting snow!
+        for (let fwi = 0; fwi < 4; fwi++) {
+          const fcx = 110 + fwi * 120, fcy = 62 + ((fwi * 27) % 44);
+          const ph = (gg.t * 0.75 + fwi * 0.31) % 1;
+          ctx.fillStyle = fwi % 2 === 0 ? `rgba(255,219,71,${1 - ph})` : `rgba(255,71,107,${1 - ph})`;
+          for (let ri = 0; ri < 8; ri++) {
+            const ang = ri * Math.PI * 0.25;
+            ctx.beginPath(); ctx.arc(fcx + Math.cos(ang) * ph * 34, fcy + Math.sin(ang) * ph * 34, 2, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.fillStyle = "rgba(245,250,255,0.82)";
+        for (let sni = 0; sni < 28; sni++) {
+          const sx0 = (sni * 29 + Math.sin(gg.t * 1.4 + sni) * 12 + CAM_W) % CAM_W;
+          const sy0 = (sni * 19 + gg.t * (20 + (sni % 3) * 8)) % GG_FLOOR_Y;
+          ctx.beginPath(); ctx.arc(sx0, sy0, 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = "rgba(255,168,61,0.18)"; ctx.beginPath(); ctx.arc(sunX, sunY, 118 + Math.sin(gg.t * 1.6) * 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,199,87,0.30)"; ctx.beginPath(); ctx.arc(sunX, sunY, 84 + Math.sin(gg.t * 2.1) * 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,230,143,0.86)"; ctx.beginPath(); ctx.arc(sunX, sunY, 58, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,250,204,0.95)"; ctx.beginPath(); ctx.arc(sunX, sunY, 46, 0, Math.PI * 2); ctx.fill();
+      }
       drawGGParallax("gg_bg_far", -gg.t * 1.4 - wp * 18, GG_FLOOR_Y - 38, 0.62, 0.65);
       drawGGParallax("gg_bg_mid", -gg.t * 2.6 - wp * 34, GG_FLOOR_Y + 2, 0.68, 0.78);
       drawGGParallax("gg_bg_near", -wp * 54, GG_FLOOR_Y + 2, 0.56, 0.90);

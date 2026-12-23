@@ -135,6 +135,7 @@ var one_x_face_tex: Dictionary = {}
 var one_x_wave_tex: Array = []
 var one_x_minion_tex: Array = []
 var one_x_sword_tex: Texture2D = null
+var cockatiel_tex: Array = []
 var one_x_slash_t := 0.0
 var one_x_throw_t := 0.0
 var one_x_eye_anim_t := 0.0
@@ -578,7 +579,7 @@ func _load_textures() -> void:
 			nut_tex[n_extra] = load(nep)
 	if ResourceLoader.exists("res://Assets/Sprites/gg_nut_gift.png"):
 		nut_gift_tex = load("res://Assets/Sprites/gg_nut_gift.png")
-	for oxk in ["idle_0", "idle_1", "idle_2", "idle_3", "run_0", "run_1", "run_2", "run_3", "jump_0", "fall_0", "double_jump_0", "double_jump_1", "double_jump_2", "double_jump_3", "crouch", "hurt_0", "hurt_1", "slash_0", "slash_1", "throw_0", "throw_1", "eye_0", "eye_1", "summon_0", "summon_1", "ko", "victory_0", "victory_1"]:
+	for oxk in ["idle_0", "idle_1", "idle_2", "idle_3", "run_0", "run_1", "run_2", "run_3", "jump_0", "fall_0", "double_jump_0", "double_jump_1", "double_jump_2", "double_jump_3", "crouch", "hurt", "hurt_0", "hurt_1", "slash_0", "slash_1", "throw_0", "throw_1", "eye_0", "eye_1", "summon_0", "summon_1", "ko", "victory_0", "victory_1"]:
 		var oxp := "res://Assets/Sprites/gg_1x_%s.png" % oxk
 		if ResourceLoader.exists(oxp):
 			one_x_tex[oxk] = load(oxp)
@@ -594,6 +595,9 @@ func _load_textures() -> void:
 			one_x_minion_tex.append(load(oxmp))
 	if ResourceLoader.exists("res://Assets/Sprites/gg_1x_sword.png"):
 		one_x_sword_tex = load("res://Assets/Sprites/gg_1x_sword.png")
+	for ctp in ["res://Assets/Sprites/gg_cockatiel_0.png", "res://Assets/Sprites/gg_cockatiel_1.png"]:
+		if ResourceLoader.exists(ctp):
+			cockatiel_tex.append(load(ctp))
 
 	for sid in GunsawData.ORDER:
 		var d := {}
@@ -844,7 +848,8 @@ func _draw_hero_spr(k: String, pos: Vector2, flip_h: bool, sc: float, mod: Color
 		_draw_spr(crow_l_tex[k], pos, false, sc, mod)
 	else:
 		var d: Dictionary = _active_htex()
-		var tk: String = k if d.has(k) else ("idle_0" if d.has("idle_0") else "")
+		var base_k: String = k.trim_prefix("ls_low_").trim_prefix("low_").trim_prefix("ls_") if hero_skin == "1x" else k
+		var tk: String = k if d.has(k) else (base_k if d.has(base_k) else ("idle_0" if d.has("idle_0") else ""))
 		if tk != "":
 			_draw_spr(d[tk], pos, flip_h, sc, mod)
 
@@ -854,7 +859,8 @@ func _draw_hero_spr_rot(k: String, pos: Vector2, flip_h: bool, sc: float, rot: f
 		_draw_spr_rot(crow_l_tex[k], pos, false, sc, rot, mod)
 	else:
 		var d: Dictionary = _active_htex()
-		var tk: String = k if d.has(k) else ("idle_0" if d.has("idle_0") else "")
+		var base_k: String = k.trim_prefix("ls_low_").trim_prefix("low_").trim_prefix("ls_") if hero_skin == "1x" else k
+		var tk: String = k if d.has(k) else (base_k if d.has(base_k) else ("idle_0" if d.has("idle_0") else ""))
 		if tk != "":
 			_draw_spr_rot(d[tk], pos, flip_h, sc, rot, mod)
 
@@ -4183,6 +4189,22 @@ func _update_projectiles(dt: float) -> void:
 				break
 		if hit_brl:
 			continue
+		# Enemy projectiles can hit & be blocked by 1x1x1x1 Rotten Zombies!
+		if not bool(p["parried"]) and not one_x_minions.is_empty():
+			var hit_z := false
+			for z_i in range(one_x_minions.size() - 1, -1, -1):
+				var zm: Dictionary = one_x_minions[z_i]
+				if absf(float(p["x"]) - float(zm["x"])) < float(p["r"]) + 13.0 and absf(float(p["y"]) - float(zm["y"])) < float(p["r"]) + 16.0:
+					zm["hp"] = int(zm["hp"]) - 1
+					zm["hurt_cd"] = 0.25
+					_spawn_particles(Vector2(float(zm["x"]), float(zm["y"])), 6, Color(0.28, 1.0, 0.42), 25.0, 90.0, 80.0, 0.24, 1.9)
+					AudioManager.play_sfx("stomp", 0.92)
+					if int(zm["hp"]) <= 0:
+						one_x_minions.remove_at(z_i)
+					hit_z = true
+					break
+			if hit_z:
+				continue
 
 		if p["parried"]:
 			var hit_e := false
@@ -6016,6 +6038,12 @@ func _draw_setup_overlay(font: Font) -> void:
 	draw_rect(panel, frame_col, false, 2.2)
 	draw_rect(Rect2(panel.position.x + 6, panel.position.y + 6, panel.size.x - 12, 28), Color(0.14, 0.09, 0.20, 0.92))
 	draw_string(font, Vector2(panel.position.x, panel.position.y + 24), "ПОДГОТОВКА К РАЗЛОМУ", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 13, Color(1.0, 0.90, 0.48))
+	# Decorative Molotov Cockatiel perched exclusively on the Rift setup panel!
+	if not cockatiel_tex.is_empty():
+		var ct_tex: Texture2D = cockatiel_tex[int(t * 5.0) % cockatiel_tex.size()]
+		var ct_pos := Vector2(panel.end.x - 42.0, panel.position.y - 36.0)
+		draw_circle(ct_pos + Vector2(16.0, 9.0), 10.0 + sin(t * 11.0) * 2.0, Color(1.0, 0.42, 0.12, 0.22))
+		draw_texture_rect(ct_tex, Rect2(ct_pos, Vector2(32.0, 40.0)), false, Color.WHITE)
 
 	# Portrait preview card (left side)
 	var pbox := Rect2(126, 94, 66, 66)
@@ -6246,7 +6274,8 @@ func _draw_hero_portrait() -> void:
 	var fr := Rect2(10.0, 206.0, 36.0, 36.0)
 	draw_rect(Rect2(fr.position.x - 1.5, fr.position.y - 1.5, fr.size.x + 3.0, fr.size.y + 3.0), Color(0, 0, 0, 0.90))
 	draw_rect(fr, Color(0.06, 0.05, 0.12, 0.94))
-	var fk_safe: String = fk if _active_ftex().has(fk) else "idle_0"
+	var fk_base: String = fk.trim_prefix("ls_low_").trim_prefix("low_").trim_prefix("ls_") if hero_skin == "1x" else fk
+	var fk_safe: String = fk if _active_ftex().has(fk) else (fk_base if _active_ftex().has(fk_base) else "idle_0")
 	if _active_ftex().has(fk_safe):
 		draw_texture_rect(_active_ftex()[fk_safe], Rect2(fr.position.x + 2.0 + jx, fr.position.y + 2.0 + jy, 32.0, 32.0), false, Color.WHITE)
 	draw_rect(fr, border_c, false, 1.8)
@@ -6468,26 +6497,64 @@ func _draw_cutscene(font: Font) -> void:
 
 
 func _draw_win_cutscene(font: Font) -> void:
-	# Warm crimson -> amber -> gold sunset gradient sky
-	var bands := [
-		Color(0.11, 0.04, 0.16),
-		Color(0.28, 0.08, 0.24),
-		Color(0.55, 0.16, 0.22),
-		Color(0.82, 0.34, 0.18),
-		Color(0.96, 0.60, 0.24),
-		Color(1.0, 0.86, 0.48),
-	]
+	# Unique hero-specific victory cutscene backdrop & atmosphere!
+	var wp: float = clampf(win_walk_t / 4.4, 0.0, 1.0) if win_walking else 0.0
+	var bands: Array
+	if hero_skin == "1x":
+		bands = [Color(0.02, 0.05, 0.03), Color(0.04, 0.14, 0.06), Color(0.08, 0.28, 0.12), Color(0.10, 0.42, 0.16), Color(0.05, 0.18, 0.08), Color(0.02, 0.08, 0.04)]
+	elif hero_skin == "crow":
+		bands = [Color(0.04, 0.01, 0.03), Color(0.16, 0.02, 0.06), Color(0.32, 0.04, 0.08), Color(0.42, 0.06, 0.10), Color(0.22, 0.03, 0.06), Color(0.08, 0.02, 0.04)]
+	elif hero_skin == "nut":
+		bands = [Color(0.04, 0.05, 0.16), Color(0.06, 0.10, 0.28), Color(0.10, 0.16, 0.36), Color(0.14, 0.22, 0.44), Color(0.20, 0.28, 0.50), Color(0.32, 0.40, 0.62)]
+	else:
+		bands = [Color(0.11, 0.04, 0.16), Color(0.28, 0.08, 0.24), Color(0.55, 0.16, 0.22), Color(0.82, 0.34, 0.18), Color(0.96, 0.60, 0.24), Color(1.0, 0.86, 0.48)]
 	var bh: float = FLOOR_Y / float(bands.size())
 	for bi in range(bands.size()):
 		draw_rect(Rect2(0.0, float(bi) * bh, W, bh + 1.0), bands[bi])
 
-	# Giant glowing setting sun resting on the horizon!
-	var wp: float = clampf(win_walk_t / 4.4, 0.0, 1.0) if win_walking else 0.0
 	var sun_pos: Vector2 = Vector2(452.0, FLOOR_Y - 38.0 + wp * 26.0)
-	draw_circle(sun_pos, 118.0 + sin(t * 1.6) * 5.0, Color(1.0, 0.66, 0.24, 0.18))
-	draw_circle(sun_pos, 84.0 + sin(t * 2.1) * 4.0, Color(1.0, 0.78, 0.34, 0.30))
-	draw_circle(sun_pos, 58.0, Color(1.0, 0.90, 0.56, 0.86))
-	draw_circle(sun_pos, 46.0, Color(1.0, 0.98, 0.80, 0.95))
+	if hero_skin == "1x":
+		# 4th-dimension shattered crimson eye beam & rising code matrix + zombie honor guard!
+		draw_rect(Rect2(284.0 + sin(t * 24.0) * 2.0, 0.0, 26.0, FLOOR_Y), Color(1.0, 0.10, 0.22, 0.16))
+		draw_circle(Vector2(297.0, 88.0), 42.0 + sin(t * 5.0) * 4.0, Color(1.0, 0.12, 0.24, 0.30))
+		draw_circle(Vector2(297.0, 88.0), 18.0, Color(1.0, 0.24, 0.34, 0.85))
+		for gi in range(20):
+			var gx := fmod(float(gi) * 31.0 + sin(t * 2.0 + float(gi)) * 8.0, W)
+			var gy := fmod(FLOOR_Y - t * (28.0 + float(gi % 4) * 10.0) + float(gi * 23), FLOOR_Y)
+			draw_rect(Rect2(gx, gy, 3.0, 7.0), Color(0.28, 1.0, 0.42, 0.65))
+		for gx2 in [70.0, 178.0, 392.0]:
+			draw_rect(Rect2(gx2, 40.0 + sin(t * 14.0 + gx2) * 30.0, 62.0, 2.0), Color(0.10, 0.98, 0.38, 0.45))
+		if not one_x_minion_tex.is_empty():
+			var zt: Texture2D = one_x_minion_tex[int(t * 5.0) % one_x_minion_tex.size()]
+			_draw_spr(zt, Vector2(96.0, FLOOR_Y - 14.0), false, 1.0, Color(1, 1, 1, 0.92))
+			_draw_spr(zt, Vector2(146.0, FLOOR_Y - 14.0), false, 1.0, Color(1, 1, 1, 0.92))
+	elif hero_skin == "crow":
+		# Blood moon & swirling crimson/obsidian flock feathers!
+		draw_circle(Vector2(452.0, 84.0), 58.0, Color(1.0, 0.14, 0.22, 0.24))
+		draw_circle(Vector2(452.0, 84.0), 40.0, Color(0.95, 0.16, 0.26, 0.92))
+		for fi in range(22):
+			var fx0 := fmod(float(fi) * 44.0 + t * (22.0 + float(fi % 4) * 8.0), W + 40.0) - 20.0
+			var fy0 := fmod(float(fi * 29) + t * 14.0 + sin(t * 3.0 + float(fi)) * 12.0, FLOOR_Y)
+			draw_rect(Rect2(fx0, fy0, 5.0, 2.2), Color(0.96, 0.18, 0.28, 0.80) if fi % 2 == 0 else Color(0.08, 0.06, 0.10, 0.86))
+	elif hero_skin == "nut":
+		# Winter midnight fireworks & drifting snow!
+		for fwi in range(4):
+			var fc := Vector2(110.0 + float(fwi) * 120.0, 62.0 + float((fwi * 27) % 44))
+			var ph := fmod(t * 0.75 + float(fwi) * 0.31, 1.0)
+			var fcol := Color(1.0, 0.86, 0.28, 1.0 - ph) if fwi % 2 == 0 else Color(1.0, 0.28, 0.42, 1.0 - ph)
+			for ri in range(8):
+				var ang := float(ri) * TAU / 8.0
+				draw_circle(fc + Vector2(cos(ang), sin(ang)) * ph * 34.0, 2.0, fcol)
+		for sni in range(28):
+			var sx0 := fmod(float(sni) * 29.0 + sin(t * 1.4 + float(sni)) * 12.0, W)
+			var sy0 := fmod(float(sni * 19) + t * (20.0 + float(sni % 3) * 8.0), FLOOR_Y)
+			draw_circle(Vector2(sx0, sy0), 1.6, Color(0.96, 0.98, 1.0, 0.82))
+	else:
+		# Classic glowing setting sun for Rift hero!
+		draw_circle(sun_pos, 118.0 + sin(t * 1.6) * 5.0, Color(1.0, 0.66, 0.24, 0.18))
+		draw_circle(sun_pos, 84.0 + sin(t * 2.1) * 4.0, Color(1.0, 0.78, 0.34, 0.30))
+		draw_circle(sun_pos, 58.0, Color(1.0, 0.90, 0.56, 0.86))
+		draw_circle(sun_pos, 46.0, Color(1.0, 0.98, 0.80, 0.95))
 
 	# Gunsaw parallax ridges silhouetted against the warm sunset
 	_draw_parallax_layer("gg_bg_far", -t * 1.4 - wp * 18.0, FLOOR_Y - 38.0, 0.62, Color(0.38, 0.16, 0.22, 0.72))
