@@ -149,6 +149,10 @@
     { id: "storm_win",       title: "ПРОТИВ ВЕТРА",       desc: "Пройди волну в событии БУРЯ.",        col: "#a6d6ff" },
     { id: "low_grav_win",    title: "КОСМОНАВТ",          desc: "Пройди волну с НИЗКОЙ ГРАВИТАЦИЕЙ.",  col: "#73f5ff" },
     { id: "phantom_win",     title: "ОХОТНИК НА МИРАЖИ",  desc: "Пройди волну с ФАНТОМАМИ.",           col: "#c28fff" },
+    { id: "one_x_win",       title: "ЧЕТВЁРТОЕ ИЗМЕРЕНИЕ", desc: "Пройди Разлом за 1x1x1x1.",           col: "#3dff5c" },
+    { id: "one_x_army",      title: "НЕКРОМАНТ",           desc: "Призови 3+ зомби с 1x1x1x1.",         col: "#52eb6b" },
+    { id: "one_x_entangle",  title: "СЮДА, КЛОУН",         desc: "Притяни врага мечом Entanglement.",   col: "#f23d5c" },
+    { id: "one_x_mass",      title: "ЗАРАЖЕНИЕ КОДА",      desc: "Задень 3+ врагов волной Mass Infect.", col: "#73ff8c" },
   ];
   const ACH_PER_PAGE = 16;
   const FX_SKINS = [
@@ -222,7 +226,9 @@
       }
       const a = ensureHbAudio();
       if (!a) return;
-      a.volume = Math.max(0.0, Math.min(0.92, 0.14 + intensity * 0.78));
+      // Constant comfortable volume; ONLY heartbeat tempo accelerates as HP drops!
+      a.volume = 0.28;
+      a.playbackRate = Math.max(0.9, Math.min(1.52, 0.95 + Math.max(0, Math.min(1, intensity)) * 0.52));
       if (a.paused) a.play().catch(() => {});
     } catch (_e) {}
   }

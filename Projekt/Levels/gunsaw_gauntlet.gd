@@ -117,6 +117,34 @@ const WIN_DIALOGUE_NUT := [
 	{"who": "hero", "name": "ЩЕЛКУНЧИК", "col": Color(1.0, 0.22, 0.30), "txt": "Хи-хи-хи... С Новым Годом, совианцы!"},
 ]
 
+const DIALOGUE_1X := [
+	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.72, 0.25), "txt": "Четвёртое измерение трещит... кто ты, тварь с короной Домино?!"},
+	{"who": "hero", "name": "1x1x1x1", "col": Color(0.28, 1.0, 0.42), "txt": "Я — злоба, вырванная из Shedletsky. Мой код гниёт... как и ваш."},
+	{"who": "experiment", "name": "ЭКСПЕРИМЕНТ", "col": Color(0.95, 0.90, 0.35), "txt": "Эй! У него рёбра сквозь зелёный торс просвечивают! И глаз горит!"},
+	{"who": "hero", "name": "1x1x1x1", "col": Color(0.28, 1.0, 0.42), "txt": "Daemonshank ждёт. Падите — и вы встанете моими мёртвыми пешками."},
+]
+const WIN_DIALOGUE_1X := [
+	{"who": "roza", "name": "ROZA", "col": Color(1.0, 0.45, 0.75), "txt": "Д-даже зомби... ты правда всех нас поднял против нас самих..."},
+	{"who": "baron", "name": "BARON", "col": Color(1.0, 0.72, 0.25), "txt": "Чудовище из Necrobloxicon... забирай свой Разлом и уходи."},
+	{"who": "hero", "name": "1x1x1x1", "col": Color(0.28, 1.0, 0.42), "txt": "Эта клетка не удержит четвёртое измерение. Заражение только началось."},
+]
+
+var one_x_tex := {}
+var one_x_face_tex: Dictionary = {}
+var one_x_wave_tex: Array = []
+var one_x_minion_tex: Array = []
+var one_x_sword_tex: Texture2D = null
+var one_x_slash_t := 0.0
+var one_x_throw_t := 0.0
+var one_x_eye_anim_t := 0.0
+var one_x_summon_t := 0.0
+var one_x_mass_cd := 0.0
+var one_x_entangle_cd := 0.0
+var one_x_eye_cd := 0.0
+var one_x_eye_t := 0.0
+var one_x_waves: Array = []
+var one_x_swords: Array = []
+var one_x_minions: Array = []
 var nut_tex := {}
 var nut_face_tex: Dictionary = {}
 var nut_gift_tex: Texture2D = null
@@ -549,6 +577,22 @@ func _load_textures() -> void:
 			nut_tex[n_extra] = load(nep)
 	if ResourceLoader.exists("res://Assets/Sprites/gg_nut_gift.png"):
 		nut_gift_tex = load("res://Assets/Sprites/gg_nut_gift.png")
+	for oxk in ["idle_0", "idle_1", "idle_2", "idle_3", "run_0", "run_1", "run_2", "run_3", "jump_0", "fall_0", "double_jump_0", "double_jump_1", "crouch", "hurt_0", "hurt_1", "slash_0", "slash_1", "throw_0", "throw_1", "eye_0", "eye_1", "summon_0", "summon_1", "ko", "victory_0", "victory_1"]:
+		var oxp := "res://Assets/Sprites/gg_1x_%s.png" % oxk
+		if ResourceLoader.exists(oxp):
+			one_x_tex[oxk] = load(oxp)
+	for oxf in ["idle_0", "idle_1", "hurt", "low_0", "low_1", "eye", "summon", "ko"]:
+		var oxfp := "res://Assets/Sprites/gg_1x_face_%s.png" % oxf
+		if ResourceLoader.exists(oxfp):
+			one_x_face_tex[oxf] = load(oxfp)
+	for oxwp in ["res://Assets/Sprites/gg_1x_wave_0.png", "res://Assets/Sprites/gg_1x_wave_1.png"]:
+		if ResourceLoader.exists(oxwp):
+			one_x_wave_tex.append(load(oxwp))
+	for oxmp in ["res://Assets/Sprites/gg_1x_minion_0.png", "res://Assets/Sprites/gg_1x_minion_1.png"]:
+		if ResourceLoader.exists(oxmp):
+			one_x_minion_tex.append(load(oxmp))
+	if ResourceLoader.exists("res://Assets/Sprites/gg_1x_sword.png"):
+		one_x_sword_tex = load("res://Assets/Sprites/gg_1x_sword.png")
 
 	for sid in GunsawData.ORDER:
 		var d := {}
@@ -749,24 +793,32 @@ func _crow_unlocked() -> bool:
 
 
 func _active_htex() -> Dictionary:
+	if hero_skin == "1x" and not one_x_tex.is_empty():
+		return one_x_tex
 	if hero_skin == "nut" and not nut_tex.is_empty():
 		return nut_tex
 	return crow_tex if hero_skin == "crow" and not crow_tex.is_empty() else hero_tex
 
 
 func _active_ftex() -> Dictionary:
+	if hero_skin == "1x" and not one_x_face_tex.is_empty():
+		return one_x_face_tex
 	if hero_skin == "nut" and not nut_face_tex.is_empty():
 		return nut_face_tex
 	return crow_face_tex if hero_skin == "crow" and not crow_face_tex.is_empty() else face_tex
 
 
 func _active_dlg() -> Array:
+	if hero_skin == "1x":
+		return DIALOGUE_1X
 	if hero_skin == "nut":
 		return DIALOGUE_NUT
 	return DIALOGUE_CROW if hero_skin == "crow" else DIALOGUE
 
 
 func _active_win_dlg() -> Array:
+	if hero_skin == "1x":
+		return WIN_DIALOGUE_1X
 	if hero_skin == "nut":
 		return WIN_DIALOGUE_NUT
 	return WIN_DIALOGUE_CROW if hero_skin == "crow" else WIN_DIALOGUE
@@ -775,6 +827,8 @@ func _active_win_dlg() -> Array:
 func _max_hp() -> int:
 	if phase == "fight" and bool(mods.get("one_shot", false)):
 		return 1
+	if hero_skin == "1x":
+		return 22
 	return 30 if hero_skin == "nut" else MAX_HP
 
 
@@ -788,14 +842,20 @@ func _draw_hero_spr(k: String, pos: Vector2, flip_h: bool, sc: float, mod: Color
 	if hero_skin == "crow" and flip_h and crow_l_tex.has(k):
 		_draw_spr(crow_l_tex[k], pos, false, sc, mod)
 	else:
-		_draw_spr(_active_htex()[k], pos, flip_h, sc, mod)
+		var d: Dictionary = _active_htex()
+		var tk: String = k if d.has(k) else ("idle_0" if d.has("idle_0") else "")
+		if tk != "":
+			_draw_spr(d[tk], pos, flip_h, sc, mod)
 
 
 func _draw_hero_spr_rot(k: String, pos: Vector2, flip_h: bool, sc: float, rot: float, mod: Color) -> void:
 	if hero_skin == "crow" and flip_h and crow_l_tex.has(k):
 		_draw_spr_rot(crow_l_tex[k], pos, false, sc, rot, mod)
 	else:
-		_draw_spr_rot(_active_htex()[k], pos, flip_h, sc, rot, mod)
+		var d: Dictionary = _active_htex()
+		var tk: String = k if d.has(k) else ("idle_0" if d.has("idle_0") else "")
+		if tk != "":
+			_draw_spr_rot(d[tk], pos, flip_h, sc, rot, mod)
 
 
 func _start_cutscene_from_setup() -> void:
@@ -807,7 +867,7 @@ func _start_cutscene_from_setup() -> void:
 
 
 func _toggle_hero_skin() -> void:
-	var order: Array = ["rift", "crow", "nut"] if _crow_unlocked() else ["rift", "nut"]
+	var order: Array = ["rift", "crow", "nut", "1x"] if _crow_unlocked() else ["rift", "nut", "1x"]
 	var idx := order.find(hero_skin)
 	hero_skin = order[(idx + 1) % order.size()]
 	if phase == "cutscene":
@@ -819,11 +879,11 @@ func _toggle_hero_skin() -> void:
 	hp = _max_hp()
 	hp_disp = float(hp)
 	jumps_left = _max_jumps()
-	var col := Color(1.0, 0.20, 0.30) if hero_skin in ["crow", "nut"] else Color(0.45, 0.96, 1.0)
-	AudioManager.play_sfx("powerup" if hero_skin != "rift" else "click", 0.85 if hero_skin == "nut" else (0.95 if hero_skin == "crow" else 1.05))
+	var col := Color(0.24, 1.0, 0.38) if hero_skin == "1x" else (Color(1.0, 0.20, 0.30) if hero_skin in ["crow", "nut"] else Color(0.45, 0.96, 1.0))
+	AudioManager.play_sfx("sfx_1x_eye" if hero_skin == "1x" else ("powerup" if hero_skin != "rift" else "click"), 1.0 if hero_skin == "1x" else (0.85 if hero_skin == "nut" else (0.95 if hero_skin == "crow" else 1.05)))
 	_spawn_ring(Vector2(px, py), col, 48.0, 260.0, 3.0)
 	_spawn_particles(Vector2(px, py), 16, col, 40.0, 150.0, 90.0, 0.36, 2.2)
-	var label := "ГЕРОЙ: ЩЕЛКУНЧИК (30 HP • ТАРАН)" if hero_skin == "nut" else ("ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" if hero_skin == "crow" else "ГЕРОЙ: РИФТ (классика)")
+	var label := "ГЕРОЙ: 1x1x1x1 (22 HP • ГЛИТЧ • ЗОМБИ)" if hero_skin == "1x" else ("ГЕРОЙ: ЩЕЛКУНЧИК (30 HP • ТАРАН)" if hero_skin == "nut" else ("ГЕРОЙ: ВОРОН (3 прыжка • Стая.EXE)" if hero_skin == "crow" else "ГЕРОЙ: РИФТ (классика)"))
 	_popup(Vector2(W * 0.5, 42.0), label, col)
 	queue_redraw()
 
@@ -1650,7 +1710,17 @@ func _input(event: InputEvent) -> void:
 			AudioManager.play_sfx("tick", 0.62)
 			return
 		if k == KEY_SHIFT or k == KEY_Z or k == KEY_E:
-			if hero_skin == "nut":
+			if hero_skin == "1x":
+				if one_x_mass_cd <= 0.0:
+					one_x_mass_cd = 2.4
+					one_x_slash_t = 0.30
+					one_x_waves.append({"x": px + facing * 18.0, "y": py, "vx": facing * 340.0, "dir": facing, "life": 1.15, "hits": []})
+					shake = maxf(shake, 3.6)
+					_spawn_ring(Vector2(px + facing * 16.0, py), Color(0.24, 1.0, 0.38, 0.90), 42.0, 260.0, 3.0)
+					_spawn_particles(Vector2(px + facing * 20.0, py), 14, Color(0.26, 1.0, 0.42), 55.0, 185.0, 60.0, 0.32, 2.2)
+					_popup(Vector2(px, py - 28.0), "MASS INFECTION!", Color(0.32, 1.0, 0.46))
+					AudioManager.play_sfx("sfx_1x_mass", 1.0)
+			elif hero_skin == "nut":
 				if nut_slash_cd <= 0.0 and nut_ram_t <= 0.0:
 					nut_slash_t = 0.26
 					nut_slash_cd = 0.38
@@ -1673,6 +1743,14 @@ func _input(event: InputEvent) -> void:
 				_spawn_ring(Vector2(px, py), dcol, 36.0 if is_crow else 32.0, 210.0 if is_crow else 190.0, 2.8 if is_crow else 2.5)
 				_spawn_particles(Vector2(px, py), 12 if is_crow else 10, dcol, 40.0, 150.0, 80.0, 0.30, 2.2)
 				AudioManager.play_sfx("double_jump", 0.95 if is_crow else 1.35)
+		elif (k == KEY_C or k == KEY_X or (is_jump_key and down_held)) and hero_skin == "1x":
+			if one_x_entangle_cd <= 0.0:
+				one_x_entangle_cd = 3.0
+				one_x_throw_t = 0.28
+				one_x_swords.append({"x": px + facing * 14.0, "y": py - 2.0, "vx": facing * 430.0, "dir": facing, "life": 0.95})
+				_spawn_particles(Vector2(px + facing * 16.0, py), 9, Color(0.45, 1.0, 0.55), 40.0, 140.0, 40.0, 0.26, 2.0)
+				_popup(Vector2(px, py - 28.0), "ENTANGLEMENT!", Color(0.55, 1.0, 0.62))
+				AudioManager.play_sfx("sfx_1x_entangle", 1.0)
 		elif (k == KEY_C or k == KEY_X or (is_jump_key and down_held)) and kick_t <= 0.0 and not kick_charging and nut_ram_t <= 0.0:
 			blocking = false
 			block_t = 0.0
@@ -1681,7 +1759,18 @@ func _input(event: InputEvent) -> void:
 			kick_charge_key = k
 			AudioManager.play_sfx("tick", 0.78)
 		elif k == KEY_F:
-			if hero_skin == "nut":
+			if hero_skin == "1x":
+				if one_x_eye_cd <= 0.0:
+					one_x_eye_cd = 7.0
+					one_x_eye_t = 3.2
+					one_x_eye_anim_t = 0.34
+					energy = minf(100.0, energy + 14.0)
+					shake = maxf(shake, 3.2)
+					_spawn_ring(Vector2(px, py - 8.0), Color(1.0, 0.16, 0.28), 64.0, 310.0, 3.5)
+					_spawn_particles(Vector2(px, py - 8.0), 14, Color(1.0, 0.22, 0.32), 45.0, 165.0, 20.0, 0.35, 2.2)
+					_popup(Vector2(px, py - 28.0), "UNSTABLE EYE! SPEED II", Color(1.0, 0.26, 0.38))
+					AudioManager.play_sfx("sfx_1x_eye", 1.0)
+			elif hero_skin == "nut":
 				if nut_taunt_cd <= 0.0 and nut_ram_t <= 0.0:
 					nut_taunt_cd = 7.0
 					hp = mini(_max_hp(), hp + 3)
@@ -1704,7 +1793,23 @@ func _input(event: InputEvent) -> void:
 			if energy >= 100.0:
 				blocking = false
 				block_t = 0.0
-				_trigger_overdrive()
+				if hero_skin == "1x":
+					energy = 0.0
+					one_x_summon_t = 0.45
+					for zi in range(3):
+						if one_x_minions.size() < 5:
+							one_x_minions.append({"x": clampf(px + (float(zi) - 1.0) * 28.0, 36.0, ARENA_W - 36.0), "y": FLOOR_Y - 14.0, "vy": -90.0, "hp": 3, "life": 13.0, "hit_cd": 0.3, "facing": facing})
+					if one_x_minions.size() >= 3:
+						_unlock_ach("one_x_army")
+					shake = maxf(shake, 7.0)
+					flash_a = 0.38
+					flash_col = Color(0.18, 1.0, 0.34)
+					_spawn_ring(Vector2(px, py), Color(0.24, 1.0, 0.42), 92.0, 320.0, 4.0)
+					_spawn_particles(Vector2(px, py), 24, Color(0.28, 1.0, 0.45), 60.0, 210.0, 120.0, 0.48, 2.4)
+					_popup(Vector2(px, py - 30.0), "REJUVENATE THE ROTTEN!", Color(0.32, 1.0, 0.46))
+					AudioManager.play_sfx("sfx_1x_summon", 1.0)
+				else:
+					_trigger_overdrive()
 		elif is_jump_key and jumps_left > 0 and nut_ram_t <= 0.0:
 			var is_crow_j := hero_skin == "crow"
 			var is_nut_j := hero_skin == "nut"
@@ -1807,6 +1912,9 @@ func _advance_dialogue() -> void:
 
 
 func _start_win_cutscene() -> void:
+	if hb_player != null:
+		hb_player.stop()
+	trauma_a = 0.0
 	phase = "win_cutscene"
 	win_dlg_idx = 0
 	win_dlg_chars = 0.0
@@ -1836,6 +1944,9 @@ func _enter_win() -> void:
 
 
 func _enter_gameover() -> void:
+	if hb_player != null:
+		hb_player.stop()
+	trauma_a = 0.0
 	phase = "gameover"
 	_finalize_run_record(false)
 	go_t = 0.0
@@ -1930,6 +2041,17 @@ func _start_fight() -> void:
 	nut_slash_t = 0.0
 	nut_slash_cd = 0.0
 	nut_slash_hits.clear()
+	one_x_waves.clear()
+	one_x_swords.clear()
+	one_x_minions.clear()
+	one_x_slash_t = 0.0
+	one_x_throw_t = 0.0
+	one_x_eye_anim_t = 0.0
+	one_x_summon_t = 0.0
+	one_x_mass_cd = 0.0
+	one_x_entangle_cd = 0.0
+	one_x_eye_cd = 0.0
+	one_x_eye_t = 0.0
 	nut_taunt_cd = 0.0
 	nut_music_low = false
 	nut_gifts.clear()
@@ -2028,7 +2150,7 @@ func _start_fight() -> void:
 	gibs.clear()
 	yellow_stains.clear()
 	AudioManager.reset_bgm_fx()
-	AudioManager.play_bgm("gg_nut_main" if hero_skin == "nut" else "gunsaw_boss")
+	AudioManager.play_bgm("gg_1x_main" if hero_skin == "1x" else ("gg_nut_main" if hero_skin == "nut" else "gunsaw_boss"))
 	flash_a = 0.85
 	flash_col = Color(1.0, 0.25, 0.35)
 	_spawn_rift_bolt()
@@ -2733,8 +2855,10 @@ func _process(delta: float) -> void:
 	if bgm_lpf != null and not last_stand_active and phase == "fight":
 		bgm_lpf.cutoff_hz = lerpf(20500.0, 880.0, trauma_a)
 	if hb_player != null and hb_player.stream != null:
-		if trauma_a > 0.08 and phase == "fight":
-			hb_player.volume_db = lerpf(-26.0, 1.0, clampf(trauma_a, 0.0, 1.0))
+		if trauma_a > 0.08 and phase == "fight" and hp > 0 and not paused:
+			# Constant comfortable volume; ONLY heartbeat speed rises as HP falls!
+			hb_player.volume_db = -10.5
+			hb_player.pitch_scale = lerpf(0.95, 1.48, clampf(trauma_a, 0.0, 1.0))
 			if not hb_player.playing:
 				hb_player.play()
 		elif hb_player.playing:
@@ -2868,6 +2992,8 @@ func _process(delta: float) -> void:
 				_unlock_ach("nut_win")
 			if hero_skin == "crow" and not boss_rush:
 				_unlock_ach("crow_win")
+			if hero_skin == "1x" and not boss_rush:
+				_unlock_ach("one_x_win")
 			_start_win_cutscene()
 	queue_redraw()
 
@@ -3078,10 +3204,105 @@ func _update_vfx(dt: float) -> void:
 func _update_hero(dt: float) -> void:
 	var is_crow := hero_skin == "crow"
 	var is_nut := hero_skin == "nut"
+	var is_1x := hero_skin == "1x"
+	one_x_slash_t = maxf(0.0, one_x_slash_t - dt)
+	one_x_throw_t = maxf(0.0, one_x_throw_t - dt)
+	one_x_eye_anim_t = maxf(0.0, one_x_eye_anim_t - dt)
+	one_x_summon_t = maxf(0.0, one_x_summon_t - dt)
+	one_x_mass_cd = maxf(0.0, one_x_mass_cd - dt)
+	one_x_entangle_cd = maxf(0.0, one_x_entangle_cd - dt)
+	one_x_eye_cd = maxf(0.0, one_x_eye_cd - dt)
+	one_x_eye_t = maxf(0.0, one_x_eye_t - dt)
+	# Update 1x1x1x1 Mass Infection waves, Entanglement Venomshank swords & Rotten Zombies!
+	for wi in range(one_x_waves.size() - 1, -1, -1):
+		var w: Dictionary = one_x_waves[wi]
+		w["x"] = float(w["x"]) + float(w["vx"]) * dt
+		w["life"] = float(w["life"]) - dt
+		if int(t * 30.0) % 2 == 0:
+			_spawn_particles(Vector2(float(w["x"]), float(w["y"]) + rng.randf_range(-10.0, 10.0)), 1, Color(0.24, 1.0, 0.38), 10.0, 40.0, -20.0, 0.22, 1.8)
+		for bi in range(barrels.size() - 1, -1, -1):
+			var br: Dictionary = barrels[bi]
+			if not br["exploded"] and absf(float(br["x"]) - float(w["x"])) < 26.0 and absf(float(br["y"]) - float(w["y"])) < 28.0:
+				_explode_barrel(br)
+		for e in enemies:
+			if e["dead"] or (w["hits"] as Array).has(e):
+				continue
+			if absf(float(e["x"]) - float(w["x"])) < 28.0 and absf(float(e["y"]) - float(w["y"])) < 30.0:
+				(w["hits"] as Array).append(e)
+				var near_b: int = 3 if absf(float(e["x"]) - px) < 95.0 else 2
+				e["glitch_t"] = maxf(float(e.get("glitch_t", 0.0)), 4.2)
+				e["poison_t"] = maxf(float(e.get("poison_t", 0.0)), 4.0)
+				e["poison_tick"] = minf(float(e.get("poison_tick", 0.95)), 0.75)
+				energy = minf(100.0, energy + 6.0)
+				_hurt_enemy(e, near_b, true)
+				if (w["hits"] as Array).size() >= 3:
+					_unlock_ach("one_x_mass")
+		if float(w["life"]) <= 0.0 or float(w["x"]) < -40.0 or float(w["x"]) > ARENA_W + 40.0:
+			one_x_waves.remove_at(wi)
+	for si in range(one_x_swords.size() - 1, -1, -1):
+		var sw: Dictionary = one_x_swords[si]
+		sw["x"] = float(sw["x"]) + float(sw["vx"]) * dt
+		sw["life"] = float(sw["life"]) - dt
+		var hit_s := false
+		for br in barrels:
+			if not br["exploded"] and absf(float(br["x"]) - float(sw["x"])) < 22.0 and absf(float(br["y"]) - float(sw["y"])) < 22.0:
+				_explode_barrel(br)
+				hit_s = true
+				break
+		if not hit_s:
+			for e in enemies:
+				if e["dead"]:
+					continue
+				if absf(float(e["x"]) - float(sw["x"])) < 24.0 and absf(float(e["y"]) - float(sw["y"])) < 26.0:
+					e["glitch_t"] = maxf(float(e.get("glitch_t", 0.0)), 5.0)
+					e["shield_t"] = 0.0
+					e["hurt_t"] = 0.65
+					var dx_pull: float = px - float(e["x"])
+					var pull: float = signf(dx_pull) * minf(maxf(0.0, absf(dx_pull) - 28.0), 125.0)
+					e["x"] = clampf(float(e["x"]) + pull, 36.0, ARENA_W - 36.0)
+					_spawn_ring(Vector2(float(e["x"]), float(e["y"])), Color(0.45, 1.0, 0.55), 36.0, 220.0, 2.8)
+					_popup(Vector2(float(e["x"]), float(e["y"]) - 22.0), "ENTANGLED!", Color(0.45, 1.0, 0.58))
+					_hurt_enemy(e, 2, true)
+					_unlock_ach("one_x_entangle")
+					hit_s = true
+					break
+		if hit_s or float(sw["life"]) <= 0.0 or float(sw["x"]) < -30.0 or float(sw["x"]) > ARENA_W + 30.0:
+			one_x_swords.remove_at(si)
+	for zi in range(one_x_minions.size() - 1, -1, -1):
+		var z: Dictionary = one_x_minions[zi]
+		z["life"] = float(z["life"]) - dt
+		z["hit_cd"] = maxf(0.0, float(z["hit_cd"]) - dt)
+		z["vy"] = float(z["vy"]) + GRAVITY * dt
+		z["y"] = float(z["y"]) + float(z["vy"]) * dt
+		if float(z["y"]) >= FLOOR_Y - 14.0:
+			z["y"] = FLOOR_Y - 14.0
+			z["vy"] = 0.0
+		var tgt = null
+		var best_d := 9999.0
+		for e in enemies:
+			if e["dead"]:
+				continue
+			var dd := absf(float(e["x"]) - float(z["x"]))
+			if dd < best_d:
+				best_d = dd
+				tgt = e
+		if tgt != null:
+			var dxz: float = float(tgt["x"]) - float(z["x"])
+			z["facing"] = 1.0 if dxz >= 0.0 else -1.0
+			z["x"] = clampf(float(z["x"]) + float(z["facing"]) * 124.0 * dt, 30.0, ARENA_W - 30.0)
+			if absf(dxz) < 26.0 and absf(float(tgt["y"]) - float(z["y"])) < 36.0 and float(z["hit_cd"]) <= 0.0:
+				z["hit_cd"] = 0.85
+				tgt["glitch_t"] = maxf(float(tgt.get("glitch_t", 0.0)), 3.0)
+				tgt["poison_t"] = maxf(float(tgt.get("poison_t", 0.0)), 3.0)
+				_spawn_particles(Vector2(float(tgt["x"]), float(tgt["y"])), 6, Color(0.28, 1.0, 0.42), 25.0, 95.0, 60.0, 0.25, 1.9)
+				_hurt_enemy(tgt, 1, false)
+		if float(z["life"]) <= 0.0 or int(z["hp"]) <= 0:
+			_spawn_particles(Vector2(float(z["x"]), float(z["y"])), 8, Color(0.24, 0.90, 0.36), 25.0, 90.0, 80.0, 0.3, 2.0)
+			one_x_minions.remove_at(zi)
 	nut_slash_t = maxf(0.0, nut_slash_t - dt)
 	nut_slash_cd = maxf(0.0, nut_slash_cd - dt)
 	nut_taunt_cd = maxf(0.0, nut_taunt_cd - dt)
-	var spd := (168.0 if is_nut else 228.0) * (1.20 if (is_crow and last_stand_active) else 1.0)
+	var spd := (192.0 * (1.45 if one_x_eye_t > 0.0 else 1.0) if is_1x else (168.0 if is_nut else 228.0)) * (1.20 if (is_crow and last_stand_active) else 1.0)
 	if frost_t > 0.0 and nut_ram_t <= 0.0:
 		spd *= 0.68
 	if web_t > 0.0 and nut_ram_t <= 0.0:
@@ -3098,7 +3319,7 @@ func _update_hero(dt: float) -> void:
 
 	after_cd -= dt
 	var f_held: bool = Input.is_physical_key_pressed(KEY_F)
-	blocking = (not is_nut) and (f_held or block_t > 0.0) and web_t <= 0.0 and dash_t <= 0.0 and kick_t <= 0.0 and not kick_charging and hero_hurt_t <= 0.22 and hp > 0
+	blocking = (not is_nut) and (not is_1x) and (f_held or block_t > 0.0) and web_t <= 0.0 and dash_t <= 0.0 and kick_t <= 0.0 and not kick_charging and hero_hurt_t <= 0.22 and hp > 0
 	if nut_ram_t > 0.0:
 		blocking = false
 		web_t = 0.0
@@ -3275,7 +3496,11 @@ func _update_hero(dt: float) -> void:
 
 
 func _enemy_say(e: Dictionary, kind: String, force: bool = false) -> void:
-	if not force and (float(e.get("say_cd", 0.0)) > 0.0 or speech_bubbles.size() >= 3):
+	var is_hurt := (kind == "hurt")
+	if is_hurt:
+		if not force and float(e.get("hurt_say_cd", 0.0)) > 0.0:
+			return
+	elif not force and (float(e.get("say_cd", 0.0)) > 0.0 or speech_bubbles.size() >= 4):
 		return
 	var sid: String = e["id"]
 	var pack: Dictionary = GunsawRiftLines.LINES.get(sid, {})
@@ -3287,8 +3512,11 @@ func _enemy_say(e: Dictionary, kind: String, force: bool = false) -> void:
 	if arr.size() > 1 and txt == prev_txt:
 		txt = String(arr[(rng.randi() % (arr.size() - 1) + arr.find(prev_txt) + 1) % arr.size()])
 	e["last_txt"] = txt
-	e["say_cd"] = rng.randf_range(3.2, 5.8)
-	if speech_bubbles.size() >= 3:
+	if is_hurt:
+		e["hurt_say_cd"] = rng.randf_range(0.95, 1.55)
+	else:
+		e["say_cd"] = rng.randf_range(3.2, 5.8)
+	if speech_bubbles.size() >= 4:
 		speech_bubbles.pop_front()
 	var dur: float = 2.15 if kind in ["death", "overkill", "last_one", "last_stand"] else 1.80
 	speech_bubbles.append({
@@ -3366,6 +3594,18 @@ func _update_enemies(dt: float) -> void:
 		e["dodge_cd"] = maxf(0.0, float(e.get("dodge_cd", 0.0)) - dt)
 		e["drop_t"] = maxf(0.0, float(e.get("drop_t", 0.0)) - dt)
 		e["say_cd"] = maxf(0.0, float(e.get("say_cd", 0.0)) - dt)
+		e["hurt_say_cd"] = maxf(0.0, float(e.get("hurt_say_cd", 0.0)) - dt)
+		e["glitch_t"] = maxf(0.0, float(e.get("glitch_t", 0.0)) - dt)
+		if float(e.get("poison_t", 0.0)) > 0.0:
+			e["poison_t"] = maxf(0.0, float(e.get("poison_t", 0.0)) - dt)
+			e["poison_tick"] = float(e.get("poison_tick", 0.9)) - dt
+			if float(e["poison_tick"]) <= 0.0:
+				e["poison_tick"] = 0.95
+				_spawn_particles(Vector2(float(e["x"]), float(e["y"]) - 6.0), 4, Color(0.26, 1.0, 0.38), 18.0, 62.0, -40.0, 0.28, 1.9)
+				_hurt_enemy(e, 1, false)
+				if e["dead"]:
+					alive_list.append(e)
+					continue
 		e["panic_t"] = maxf(0.0, float(e.get("panic_t", 0.0)) - dt)
 		e["hurt_t"] = maxf(0.0, float(e.get("hurt_t", 0.0)) - dt)
 		if e["dead"]:
@@ -4229,7 +4469,7 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 		return
 	e["bandage_t"] = 0.0
 	var hp_before: int = int(e["hp"])
-	var eff_d: int = hp_before + 1 if (phase == "fight" and bool(mods.get("one_shot", false))) else dmg
+	var eff_d: int = hp_before + 1 if (phase == "fight" and bool(mods.get("one_shot", false))) else (dmg + (1 if float(e.get("glitch_t", 0.0)) > 0.0 and hero_skin == "1x" else 0))
 	e["hp"] -= eff_d
 	# 2-Phase Final Boss (Wave 20 / Boss Rush #15 Alpha-Baron!)
 	if bool(e.get("elite", false)) and String(e["id"]) == "baron" and (wave_num == 20 or boss_rush) and not bool(e.get("phase2", false)) and int(e["hp"]) > 0 and int(e["hp"]) <= int(float(e["max_hp"]) * 0.5):
@@ -4380,7 +4620,7 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool) -> void:
 			elif hero_skin == "nut" and rng.randf() < 0.30:
 				nut_gifts.append({"x": e["x"], "y": e["y"] - 12.0, "vy": -185.0, "life": 11.0})
 	else:
-		if rng.randf() < 0.55:
+		if rng.randf() < 0.88:
 			_enemy_say(e, "hurt")
 		AudioManager.play_sfx("stomp", 1.25)
 		_popup(epos + Vector2(0, -24), "-%d" % dmg, Color(1.0, 0.95, 0.55))
@@ -4502,6 +4742,9 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 
 
 func _trigger_glory_kill(sid: String, from_menu: bool = false) -> void:
+	if hb_player != null:
+		hb_player.stop()
+	trauma_a = 0.0
 	gk_species = sid if GLORY_KILLS.has(sid) else "baron"
 	gk_from_menu = from_menu
 	gk_sfx_stage = 0
@@ -4544,6 +4787,14 @@ func _hero_anim_key() -> String:
 	var base_k: String = ""
 	if hp <= 0:
 		base_k = "ko"
+	elif hero_skin == "1x" and one_x_summon_t > 0.0:
+		base_k = "summon_1" if int(t * 14.0) % 2 == 0 else "summon_0"
+	elif hero_skin == "1x" and one_x_eye_anim_t > 0.0:
+		base_k = "eye_1" if int(t * 16.0) % 2 == 0 else "eye_0"
+	elif hero_skin == "1x" and one_x_slash_t > 0.0:
+		base_k = "slash_0" if one_x_slash_t > 0.16 else "slash_1"
+	elif hero_skin == "1x" and one_x_throw_t > 0.0:
+		base_k = "throw_0" if one_x_throw_t > 0.14 else "throw_1"
 	elif hero_skin == "nut" and nut_ram_t > 0.0:
 		base_k = "ram_%d" % (int(t * 14.0) % 4)
 	elif hero_skin == "nut" and nut_slash_t > 0.0:
@@ -4670,6 +4921,17 @@ func _draw() -> void:
 		if float(e.get("freeze_t", 0.0)) > 0.0 and not e["dead"]:
 			draw_rect(Rect2(float(e["x"]) - 14.0, float(e["y"]) - 18.0, 28.0, 34.0), Color(0.45, 0.90, 1.0, 0.34))
 			draw_rect(Rect2(float(e["x"]) - 14.0, float(e["y"]) - 18.0, 28.0, 34.0), Color(0.84, 0.98, 1.0, 0.85), false, 1.4)
+		# 1x1x1x1 Unstable Eye HP aura reveal + Glitch/Poison status FX on enemies!
+		if not e["dead"] and one_x_eye_t > 0.0:
+			var hpr := float(e["hp"]) / maxf(1.0, float(e["max_hp"]))
+			var acol := Color(0.25, 1.0, 0.42, 0.65) if hpr > 0.6 else (Color(1.0, 0.86, 0.22, 0.72) if hpr > 0.3 else Color(1.0, 0.20, 0.28, 0.82))
+			draw_rect(Rect2(float(e["x"]) - 15.0 * e_sc, float(e["y"]) - 18.0 * e_sc, 30.0 * e_sc, 35.0 * e_sc), acol, false, 2.0)
+		if not e["dead"] and float(e.get("glitch_t", 0.0)) > 0.0:
+			var g_ox := sin(t * 48.0 + float(e["x"])) * 4.0
+			draw_rect(Rect2(float(e["x"]) - 12.0 + g_ox, float(e["y"]) - 14.0 + sin(t * 33.0) * 6.0, 24.0, 3.0), Color(0.24, 1.0, 0.36, 0.65))
+			draw_rect(Rect2(float(e["x"]) - 10.0 - g_ox, float(e["y"]) + 4.0, 18.0, 2.0), Color(0.10, 0.14, 0.12, 0.75))
+		if not e["dead"] and float(e.get("poison_t", 0.0)) > 0.0:
+			draw_circle(Vector2(float(e["x"]) + sin(t * 9.0 + float(e["y"])) * 8.0, float(e["y"]) - 20.0 - fmod(t * 14.0, 8.0)), 2.2, Color(0.32, 1.0, 0.42, 0.82))
 		var e_hurt: float = float(e.get("hurt_t", 0.0))
 		var e_grounded: bool = bool(e.get("grounded", true))
 		var st: String = "idle"
@@ -4912,6 +5174,18 @@ func _draw() -> void:
 		var bdc: Color = bd["col"]
 		var bds: float = float(bd["s"])
 		draw_rect(Rect2(float(bd["x"]) - bds * 0.5, float(bd["y"]) - bds * 0.5, bds, bds), Color(bdc.r, bdc.g, bdc.b, bda))
+	# 1x1x1x1 Rotten Zombies, Mass Infection crescent waves & Entanglement Venomshank swords!
+	for z in one_x_minions:
+		if not one_x_minion_tex.is_empty():
+			var ztex: Texture2D = one_x_minion_tex[int(t * 7.0) % one_x_minion_tex.size()]
+			_draw_spr(ztex, Vector2(float(z["x"]), float(z["y"])), float(z["facing"]) < 0.0, 1.0, Color(1, 1, 1, 0.95))
+	for w in one_x_waves:
+		if not one_x_wave_tex.is_empty():
+			var wtex: Texture2D = one_x_wave_tex[int(t * 14.0) % one_x_wave_tex.size()]
+			_draw_spr(wtex, Vector2(float(w["x"]), float(w["y"])), float(w["dir"]) < 0.0, 1.08, Color(1, 1, 1, 0.96))
+	for sw in one_x_swords:
+		if one_x_sword_tex != null:
+			_draw_spr(one_x_sword_tex, Vector2(float(sw["x"]), float(sw["y"])), float(sw["dir"]) < 0.0, 1.0, Color(1, 1, 1, 0.98))
 
 	# Status overlays (in world coordinates for Backrooms brownout; frost/web after transform pop!)
 	if cur_arena == "backrooms" and backrooms_dim > 0.01:
@@ -5601,9 +5875,10 @@ func _draw_setup_overlay(font: Font) -> void:
 	var panel := Rect2(106, 30, 364, 266)
 	var is_crow := hero_skin == "crow"
 	var is_nut := hero_skin == "nut"
+	var is_1x := hero_skin == "1x"
 	var c_un := _crow_unlocked()
 	var fx_c := _cur_fx()
-	var frame_col: Color = fx_c["frame"] if String(ext_store.get("fx_skin", "default")) != "default" else (Color(1.0, 0.18, 0.26) if is_nut else (Color(1.0, 0.24, 0.36) if is_crow else Color(0.45, 0.88, 1.0)))
+	var frame_col: Color = fx_c["frame"] if String(ext_store.get("fx_skin", "default")) != "default" else (Color(0.24, 1.0, 0.38) if is_1x else (Color(1.0, 0.18, 0.26) if is_nut else (Color(1.0, 0.24, 0.36) if is_crow else Color(0.45, 0.88, 1.0))))
 	draw_rect(Rect2(panel.position + Vector2(3, 3), panel.size), Color(0, 0, 0, 0.62))
 	draw_rect(panel, Color(0.06, 0.05, 0.11, 0.95))
 	draw_rect(panel, frame_col, false, 2.2)
@@ -5613,20 +5888,20 @@ func _draw_setup_overlay(font: Font) -> void:
 	# Portrait preview card (left side)
 	var pbox := Rect2(126, 94, 66, 66)
 	draw_rect(pbox, Color(0.04, 0.03, 0.08, 0.95))
-	var fk_prev := "idle_1" if fmod(t, 3.6) > 3.38 else "idle_0"
+	var fk_prev := "eye" if (is_1x and fmod(t, 3.0) > 2.45) else ("idle_1" if fmod(t, 3.6) > 3.38 else "idle_0")
 	if _active_ftex().has(fk_prev):
 		draw_texture_rect(_active_ftex()[fk_prev], Rect2(pbox.position + Vector2(3, 3), Vector2(60, 60)), false, Color.WHITE)
 	draw_rect(pbox, frame_col, false, 2.0)
-	draw_string(font, Vector2(114, 174), "ЩЕЛКУНЧИК" if is_nut else ("ВОРОН" if is_crow else "РИФТ"), HORIZONTAL_ALIGNMENT_CENTER, 90, 8 if is_nut else 9, frame_col)
-	draw_string(font, Vector2(112, 186), "30 HP • ТАРАН" if is_nut else ("3 прыжка • Стая" if is_crow else "2 прыжка • Волна"), HORIZONTAL_ALIGNMENT_CENTER, 94, 6, Color(0.84, 0.88, 0.96))
+	draw_string(font, Vector2(114, 174), "1x1x1x1" if is_1x else ("ЩЕЛКУНЧИК" if is_nut else ("ВОРОН" if is_crow else "РИФТ")), HORIZONTAL_ALIGNMENT_CENTER, 90, 8 if is_nut else 9, frame_col)
+	draw_string(font, Vector2(112, 186), "22 HP • ГЛИТЧ/ЗОМБИ" if is_1x else ("30 HP • ТАРАН" if is_nut else ("3 прыжка • Стая" if is_crow else "2 прыжка • Волна")), HORIZONTAL_ALIGNMENT_CENTER, 94, 6, Color(0.84, 0.88, 0.96))
 
 	# 1. Character button
-	var sbg := Color(0.32, 0.06, 0.10, 0.96) if is_nut else (Color(0.28, 0.08, 0.12, 0.96) if is_crow else Color(0.10, 0.24, 0.30, 0.92))
-	var sbd := Color(1.0, 0.22, 0.28) if is_nut else (Color(1.0, 0.28, 0.40) if is_crow else Color(0.42, 0.88, 1.0))
-	var stxt := "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" if is_nut else ("ГЕРОЙ: ВОРОН  [H]" if is_crow else ("ГЕРОЙ: РИФТ  [H]" if c_un else "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]"))
+	var sbg := Color(0.06, 0.24, 0.10, 0.96) if is_1x else (Color(0.32, 0.06, 0.10, 0.96) if is_nut else (Color(0.28, 0.08, 0.12, 0.96) if is_crow else Color(0.10, 0.24, 0.30, 0.92)))
+	var sbd := Color(0.24, 1.0, 0.38) if is_1x else (Color(1.0, 0.22, 0.28) if is_nut else (Color(1.0, 0.28, 0.40) if is_crow else Color(0.42, 0.88, 1.0)))
+	var stxt := "ГЕРОЙ: 1x1x1x1  [H]" if is_1x else ("ГЕРОЙ: ЩЕЛКУНЧИК  [H]" if is_nut else ("ГЕРОЙ: ВОРОН  [H]" if is_crow else ("ГЕРОЙ: РИФТ  [H]" if c_un else "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]")))
 	draw_rect(SETUP_SKIN_RECT, sbg)
 	draw_rect(SETUP_SKIN_RECT, sbd, false, 1.8)
-	draw_string(font, SETUP_SKIN_RECT.position + Vector2(0, 16), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SKIN_RECT.size.x), 8, Color(1.0, 0.90, 0.82) if is_nut else (Color(1.0, 0.86, 0.90) if is_crow else Color(0.86, 0.98, 1.0)))
+	draw_string(font, SETUP_SKIN_RECT.position + Vector2(0, 16), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SKIN_RECT.size.x), 8, Color(0.82, 1.0, 0.86) if is_1x else (Color(1.0, 0.90, 0.82) if is_nut else (Color(1.0, 0.86, 0.90) if is_crow else Color(0.86, 0.98, 1.0))))
 
 	# 2. Arena button
 	var abg := Color(0.18, 0.26, 0.14, 0.94) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.94) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.94) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.28, 0.94)))
@@ -5799,6 +6074,12 @@ func _draw_hero_portrait() -> void:
 		border_c = Color(1.0, 0.26, 0.32, 0.96)
 		jx = sin(t * 72.0) * 1.8
 		jy = cos(t * 58.0) * 1.0
+	elif hero_skin == "1x" and one_x_summon_t > 0.0:
+		fk = "summon"
+		border_c = Color(0.28, 1.0, 0.42, 1.0)
+	elif hero_skin == "1x" and (one_x_eye_t > 0.0 or one_x_eye_anim_t > 0.0):
+		fk = "eye"
+		border_c = Color(1.0, 0.18, 0.28, 1.0)
 	elif hero_skin == "nut" and nut_ram_t > 0.0:
 		fk = (pfx_f + "parry") if (pfx_f != "" and _active_ftex().has(pfx_f + "parry")) else "parry"
 		border_c = Color(1.0, 0.20, 0.28, 1.0)
@@ -5833,8 +6114,9 @@ func _draw_hero_portrait() -> void:
 	var fr := Rect2(10.0, 206.0, 36.0, 36.0)
 	draw_rect(Rect2(fr.position.x - 1.5, fr.position.y - 1.5, fr.size.x + 3.0, fr.size.y + 3.0), Color(0, 0, 0, 0.90))
 	draw_rect(fr, Color(0.06, 0.05, 0.12, 0.94))
-	if _active_ftex().has(fk):
-		draw_texture_rect(_active_ftex()[fk], Rect2(fr.position.x + 2.0 + jx, fr.position.y + 2.0 + jy, 32.0, 32.0), false, Color.WHITE)
+	var fk_safe: String = fk if _active_ftex().has(fk) else "idle_0"
+	if _active_ftex().has(fk_safe):
+		draw_texture_rect(_active_ftex()[fk_safe], Rect2(fr.position.x + 2.0 + jx, fr.position.y + 2.0 + jy, 32.0, 32.0), false, Color.WHITE)
 	draw_rect(fr, border_c, false, 1.8)
 	draw_rect(Rect2(fr.position.x + 2.0, fr.position.y + 2.0, fr.size.x - 4.0, 1.5), Color(1, 1, 1, 0.22))
 
@@ -5847,6 +6129,25 @@ func _draw_hud(font: Font) -> void:
 		_draw_mm_bar(Vector2(14, 72), hp_disp, float(_max_hp()), Color(1.0, 0.94, 0.32), Color(1.0, 0.42, 0.14), "HP", font)
 		_draw_mm_bar(Vector2(32, 72), energy, 100.0, Color(0.40, 0.96, 1.0), Color(0.20, 0.48, 1.0), "EN", font)
 	_draw_hero_portrait()
+	if hero_skin == "1x":
+		if one_x_eye_t > 0.0:
+			draw_rect(Rect2(0, 0, W, H), Color(0.75, 0.06, 0.14, 0.12 + 0.06 * sin(t * 14.0)))
+			draw_rect(Rect2(0, 0, W, H), Color(1.0, 0.12, 0.22, 0.42), false, 8.0)
+		var chips: Array = [
+			["[Z]МАСС", one_x_mass_cd, Color(0.26, 1.0, 0.42)],
+			["[X]ЦЕПЬ", one_x_entangle_cd, Color(0.55, 1.0, 0.62)],
+			["[F]ГЛАЗ", one_x_eye_cd, Color(1.0, 0.26, 0.36)],
+			["[Q]ЗОМБИ", 0.0 if energy >= 100.0 else 1.0, Color(0.32, 1.0, 0.48)],
+		]
+		for ci in range(chips.size()):
+			var ch: Array = chips[ci]
+			var cx: float = 166.0 + float(ci) * 62.0
+			var ready: bool = float(ch[1]) <= 0.0
+			var cc: Color = ch[2] if ready else Color(0.45, 0.48, 0.52)
+			draw_rect(Rect2(cx, 286.0, 58.0, 15.0), Color(0.04, 0.08, 0.06, 0.88))
+			draw_rect(Rect2(cx, 286.0, 58.0, 15.0), cc, false, 1.2)
+			var clbl: String = String(ch[0]) if (ready or ci == 3) else ("%s %.1f" % [String(ch[0]).substr(0, 3), float(ch[1])])
+			draw_string(font, Vector2(cx, 297.0), clbl, HORIZONTAL_ALIGNMENT_CENTER, 58, 6, cc)
 	var w_lbl := "ПЕСОЧНИЦА" if phase == "sandbox" else (("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES]))
 	if hard_mode and phase != "sandbox":
 		w_lbl += " • HARD"

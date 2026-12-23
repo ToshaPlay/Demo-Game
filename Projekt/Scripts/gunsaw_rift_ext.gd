@@ -167,6 +167,10 @@ const ACHIEVEMENTS := [
 	{"id": "storm_win",       "title": "ПРОТИВ ВЕТРА",       "desc": "Пройди волну в событии БУРЯ.",         "col": Color(0.65, 0.84, 1.0)},
 	{"id": "low_grav_win",    "title": "КОСМОНАВТ",          "desc": "Пройди волну с НИЗКОЙ ГРАВИТАЦИЕЙ.",   "col": Color(0.45, 0.96, 1.0)},
 	{"id": "phantom_win",     "title": "ОХОТНИК НА МИРАЖИ",  "desc": "Пройди волну с ФАНТОМАМИ.",            "col": Color(0.76, 0.56, 1.0)},
+	{"id": "one_x_win",       "title": "ЧЕТВЁРТОЕ ИЗМЕРЕНИЕ", "desc": "Пройди Разлом за 1x1x1x1.",            "col": Color(0.24, 1.0, 0.36)},
+	{"id": "one_x_army",      "title": "НЕКРОМАНТ",           "desc": "Призови 3+ зомби с 1x1x1x1.",          "col": Color(0.32, 0.92, 0.42)},
+	{"id": "one_x_entangle",  "title": "СЮДА, КЛОУН",         "desc": "Притяни врага мечом Entanglement.",    "col": Color(0.95, 0.24, 0.36)},
+	{"id": "one_x_mass",      "title": "ЗАРАЖЕНИЕ КОДА",      "desc": "Задень 3+ врагов волной Mass Infect.", "col": Color(0.45, 1.0, 0.55)},
 ]
 const ACH_PER_PAGE := 16
 const FX_SKINS := [
