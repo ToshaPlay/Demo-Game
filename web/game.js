@@ -233,9 +233,10 @@
     } catch (_) {}
   }
 
-  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending", "gg_nut_main", "gg_nut_low"]);
+  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending", "gg_nut_main", "gg_nut_low", "gg_1x_main"]);
   const NON_LOOP_BGMS = new Set(["gg_good_ending", "gg_bad_ending"]);
   const BGM_OFFSETS = { exe_last_life: 25 };
+  const BGM_LOOP_POINTS = { gg_1x_main: 36 };
   const BGM_VOLUMES = {
     continue: 0.24,       // ~70% of prior 0.34
     exe_chase: 0.11,      // MP3s are mastered ~10 dB louder than WAVs -> leveled so no sudden jump
@@ -250,7 +251,7 @@
     gg_bad_ending: 0.13,
     gg_nut_main: 0.12,
     gg_nut_low: 0.12,
-    gg_1x_main: 0.24,
+    gg_1x_main: 0.12,
   };
   let bgmFadeTimer = null;
 
@@ -336,6 +337,7 @@
     if (muted || !kind) return;
     const ext = MP3_BGMS.has(kind) ? "mp3" : "wav";
     const startOff = BGM_OFFSETS[kind] || 0;
+    const loopPt = BGM_LOOP_POINTS[kind] || 0;
     const targetVol = BGM_VOLUMES[kind] !== undefined ? BGM_VOLUMES[kind] : 0.20;
     const isLastLife = kind === "exe_last_life";
     const fadeMs = isLastLife ? 160 : 720;
@@ -390,6 +392,16 @@
         }).catch(() => {});
       });
       a.load();
+    } else if (loopPt > 0) {
+      a.loop = false;
+      a.addEventListener("ended", () => {
+        if (bgmEl !== a || currentBgm !== kind || muted) return;
+        try { a.currentTime = loopPt; } catch (_) {}
+        a.play().catch(() => {});
+      });
+      a.play().then(() => {
+        if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
+      }).catch(() => {});
     } else {
       a.loop = !NON_LOOP_BGMS.has(kind);
       a.play().then(() => {
@@ -7522,8 +7534,8 @@
     { x: 480, y: GG_FLOOR_Y - 14 }, { x: 650, y: GG_FLOOR_Y - 14 }, { x: 780, y: GG_FLOOR_Y - 14 },
     { x: 884, y: GG_FLOOR_Y - 14 }, { x: 260, y: 160 }, { x: 480, y: 172 }, { x: 700, y: 160 },
   ];
-  const GG_ARENA_MODES = ["rift", "xmas", "exe", "backrooms", "random"];
-  const GG_ARENA_LABELS = { rift: "РАЗЛОМ", xmas: "НОВЫЙ ГОД", exe: "EXE ЦВЕТЫ", backrooms: "БЭКРУМС", random: "СЛУЧ." };
+  const GG_ARENA_MODES = ["rift", "xmas", "exe", "backrooms", "sfoth", "random"];
+  const GG_ARENA_LABELS = { rift: "РАЗЛОМ", xmas: "НОВЫЙ ГОД", exe: "EXE ЦВЕТЫ", backrooms: "БЭКРУМС", sfoth: "SFOTH", random: "СЛУЧ." };
   const GG_POOL_EARLY = ["experiment", "albino", "leapy", "orange", "milky"];
   const GG_POOL_MID = ["experiment", "albino", "leapy", "orange", "milky", "roza", "chompy", "voyager", "chik", "crystal", "icke"];
   const GG_POOL_ALL = ["experiment", "albino", "leapy", "orange", "milky", "roza", "chompy", "voyager", "chik", "crystal", "icke", "velvet", "shelly", "dune", "baron"];
@@ -7877,7 +7889,7 @@
   }
   function pickGGArena(modeStr) {
     if (modeStr === "random") {
-      const list = ["rift", "xmas", "exe", "backrooms"];
+      const list = ["rift", "xmas", "exe", "backrooms", "sfoth"];
       return list[Math.floor(Math.random() * list.length)];
     }
     return modeStr || "rift";
@@ -11111,8 +11123,8 @@
     ctx.fillText(is1x ? "ГЕРОЙ: 1x1x1x1  [H]" : isNut ? "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" : isCrow ? "ГЕРОЙ: ВОРОН  [H]" : cUn ? "ГЕРОЙ: РИФТ  [H]" : "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]", 322, 102);
 
     const ca = gg.curArena || "rift";
-    ctx.fillStyle = ca === "xmas" ? "rgba(46,66,36,0.94)" : ca === "exe" ? "rgba(82,20,31,0.94)" : ca === "backrooms" ? "rgba(87,77,36,0.94)" : "rgba(46,31,71,0.94)";
-    ctx.fillRect(202, 114, 240, 24); ctx.strokeStyle = ca === "xmas" ? "#8cf5b8" : ca === "exe" ? "#ff4757" : ca === "backrooms" ? "#f2db6b" : "#b875eb"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 114, 240, 24);
+    ctx.fillStyle = ca === "sfoth" ? "rgba(107,36,20,0.96)" : ca === "xmas" ? "rgba(46,66,36,0.94)" : ca === "exe" ? "rgba(82,20,31,0.94)" : ca === "backrooms" ? "rgba(87,77,36,0.94)" : "rgba(46,31,71,0.94)";
+    ctx.fillRect(202, 114, 240, 24); ctx.strokeStyle = ca === "sfoth" ? "#ff6b2e" : ca === "xmas" ? "#8cf5b8" : ca === "exe" ? "#ff4757" : ca === "backrooms" ? "#f2db6b" : "#b875eb"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 114, 240, 24);
     ctx.fillStyle = "#fff5e0"; ctx.font = "bold 9px monospace";
     ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"}  [N]`, 322, 130);
 
@@ -11350,6 +11362,85 @@
             ctx.drawImage(bpImg, 0, 0, pw, 14, px0, pl.y, pw, 14);
           }
         } else { ctx.fillStyle = "#948547"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h); }
+      }
+    } else if (arena === "sfoth") {
+      // SFOTH — Sword Fights on the Heights (matching image-4.png!)
+      ctx.fillStyle = "#f0e08f"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, CAM_H + 400);
+      ctx.fillStyle = "#750d0a"; ctx.fillRect(-320, -200, GG_ARENA_W + 640, 290);
+      ctx.fillStyle = "#c22924"; ctx.fillRect(-320, 90, GG_ARENA_W + 640, 38);
+      ctx.fillStyle = "#bf5763"; ctx.fillRect(-320, 128, GG_ARENA_W + 640, 28);
+      ctx.fillStyle = "#e69461"; ctx.fillRect(-320, 156, GG_ARENA_W + 640, 26);
+      ctx.fillStyle = "#f2d685"; ctx.fillRect(-320, 182, GG_ARENA_W + 640, 32);
+      for (let ci = 0; ci < 18; ci++) {
+        const drift = ((ci * 86 + gg.t * (5 + (ci % 3) * 2)) % (GG_ARENA_W + 460)) - 230;
+        const cy = -60 + ((ci * 37) % 145), cw = 72 + ((ci * 19) % 74), ch = 16 + ((ci * 11) % 18);
+        ctx.fillStyle = ci % 2 === 0 ? "rgba(71,8,8,0.58)" : "rgba(219,56,23,0.45)";
+        ctx.fillRect(drift, cy, cw, ch);
+        ctx.fillStyle = "rgba(245,97,41,0.38)"; ctx.fillRect(drift + 10, cy + 4, cw * 0.65, ch * 0.5);
+      }
+      for (let si = 0; si < 6; si++) {
+        const sw = 150 - si * 20;
+        ctx.fillStyle = "#946b40"; ctx.fillRect(-80, GG_FLOOR_Y - 26 - si * 10, sw, 12);
+        ctx.fillStyle = "#c2945c"; ctx.fillRect(-80, GG_FLOOR_Y - 26 - si * 10, sw, 2.5);
+      }
+      const ax = GG_ARENA_W * 0.5;
+      ctx.fillStyle = "#8f6b3d"; ctx.fillRect(ax - 74, GG_FLOOR_Y - 56, 148, 56);
+      ctx.fillStyle = "#d6ad6b"; ctx.fillRect(ax - 62, GG_FLOOR_Y - 68, 124, 14);
+      ctx.fillStyle = "#f0cc85"; ctx.fillRect(ax - 54, GG_FLOOR_Y - 74, 108, 8);
+      ctx.fillStyle = "#e05724"; ctx.fillRect(GG_ARENA_W - 190, GG_FLOOR_Y - 46, 150, 10);
+      ctx.fillStyle = "#ff8547"; ctx.fillRect(GG_ARENA_W - 190, GG_FLOOR_Y - 46, 150, 3);
+      for (const seg of [[12, 376], [GG_ARENA_W - 388, 376]]) {
+        for (let rx = seg[0] + 6; rx < seg[0] + seg[1] - 4; rx += 22) {
+          ctx.fillStyle = "#db3d14"; ctx.fillRect(rx, GG_FLOOR_Y - 20, 6, 20);
+          ctx.fillStyle = "#8c1f0a"; ctx.fillRect(rx + 4, GG_FLOOR_Y - 20, 2, 20);
+        }
+        ctx.fillStyle = "#3d424a"; ctx.fillRect(seg[0], GG_FLOOR_Y - 24, seg[1], 5);
+        ctx.fillStyle = "#757d8a"; ctx.fillRect(seg[0], GG_FLOOR_Y - 24, seg[1], 1.8);
+      }
+      // Classic Roblox Noob easter egg on right spawn!
+      const nx = GG_ARENA_W - 160, ny = GG_FLOOR_Y - 9, nb = Math.sin(gg.t * 2.4);
+      ctx.fillStyle = "#389938"; ctx.fillRect(nx - 5, ny - 10, 4.5, 10); ctx.fillRect(nx + 0.5, ny - 10, 4.5, 10);
+      ctx.fillStyle = "#296bdb"; ctx.fillRect(nx - 6, ny - 22 + nb, 12, 12);
+      ctx.fillStyle = "#fad62e"; ctx.fillRect(nx - 10, ny - 22 + nb, 4, 11); ctx.fillRect(nx + 6, ny - 22 + nb, 4, 11);
+      ctx.fillRect(nx - 4.5, ny - 31 + nb, 9, 9);
+      // Studded tan floor + dark brown stepped central walkway
+      ctx.fillStyle = "#755738"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, CAM_H - GG_FLOOR_Y + 200);
+      ctx.fillStyle = "#9e7a52"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 22);
+      ctx.fillStyle = "#c2996b"; ctx.fillRect(-320, GG_FLOOR_Y, GG_ARENA_W + 640, 3);
+      for (let stx = -160; stx < GG_ARENA_W + 160; stx += 16) {
+        ctx.fillStyle = "#d6ad7a"; ctx.fillRect(stx, GG_FLOOR_Y - 1.5, 8, 2);
+        ctx.fillStyle = "#856342"; ctx.fillRect(stx, GG_FLOOR_Y + 6, 8, 3);
+      }
+      ctx.fillStyle = "#6b3d29"; ctx.fillRect(ax - 74, GG_FLOOR_Y, 148, 28);
+      ctx.fillStyle = "#945c3d"; ctx.fillRect(ax - 74, GG_FLOOR_Y, 148, 3);
+      for (let bx = ax - 66; bx < ax + 64; bx += 18) {
+        ctx.fillStyle = "#a8704a"; ctx.fillRect(bx, GG_FLOOR_Y - 1.5, 9, 2);
+        ctx.fillStyle = "#4d291a"; ctx.fillRect(bx, GG_FLOOR_Y + 7, 9, 3);
+      }
+      const drawSpawn = (sx) => {
+        ctx.fillStyle = "#c7ad1f"; ctx.fillRect(sx - 24, GG_FLOOR_Y - 6, 48, 7);
+        ctx.fillStyle = "#fae63d"; ctx.fillRect(sx - 24, GG_FLOOR_Y - 9, 48, 4);
+        ctx.strokeStyle = "#8c7314"; ctx.lineWidth = 1; ctx.strokeRect(sx - 24, GG_FLOOR_Y - 9, 48, 7);
+        ctx.strokeStyle = "#141414"; ctx.lineWidth = 1.4;
+        for (let ai = 0; ai < 8; ai++) {
+          const ang = ai * Math.PI * 0.25 + 0.15;
+          ctx.beginPath(); ctx.moveTo(sx, GG_FLOOR_Y - 6); ctx.lineTo(sx + Math.cos(ang) * 9, GG_FLOOR_Y - 6 + Math.sin(ang) * 2.2); ctx.stroke();
+        }
+        ctx.fillStyle = "#fae63d"; ctx.beginPath(); ctx.arc(sx, GG_FLOOR_Y - 6, 2, 0, Math.PI * 2); ctx.fill();
+      };
+      drawSpawn(142); drawSpawn(GG_ARENA_W - 160);
+      GG_PLATS.forEach((pl, pi) => {
+        const isOr = pi % 2 === 1;
+        ctx.fillStyle = isOr ? "#7a290f" : "#614729"; ctx.fillRect(pl.x, pl.y + 4, pl.w, pl.h);
+        ctx.fillStyle = isOr ? "#d65724" : "#a37a4d"; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.fillStyle = isOr ? "#ff8f52" : "#d1a875"; ctx.fillRect(pl.x, pl.y, pl.w, 3);
+        for (let px0 = pl.x + 4; px0 < pl.x + pl.w - 6; px0 += 16) ctx.fillRect(px0, pl.y - 1.5, 8, 2);
+      });
+      ctx.fillStyle = "rgba(255,184,71,0.72)";
+      for (let ei = 0; ei < 18; ei++) {
+        const ex = (ei * 71 + gg.t * (14 + (ei % 4) * 5)) % GG_ARENA_W;
+        const ey = (260 - gg.t * (18 + (ei % 3) * 7) + ei * 37 + 6000) % 230;
+        ctx.beginPath(); ctx.arc(ex, ey, 1.4, 0, Math.PI * 2); ctx.fill();
       }
     } else {
       // Classic Gunsaw Rift expanded across 960px (with generous overdraw for edge Last Stand zoom!)

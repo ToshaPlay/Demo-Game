@@ -22,7 +22,7 @@ const BGM_VOLUME_DB := {
 	"gg_bad_ending": -19.5,
 	"gg_nut_main": -20.0,
 	"gg_nut_low": -19.5,
-	"gg_1x_main": -13.5,
+	"gg_1x_main": -19.5,
 }
 const BGM_NO_LOOP := ["gg_good_ending", "gg_bad_ending"]
 const DEFAULT_BGM_DB := -12.6 # ~70% linear amplitude of previous -9.5 dB
@@ -47,6 +47,7 @@ const SFX_DEFAULT_DB := {
 
 const BGM_LOOP_OFFSETS := {
 	"exe_last_life": 25.0,
+	"gg_1x_main": 36.0,
 }
 
 const BGM_NAMES := [

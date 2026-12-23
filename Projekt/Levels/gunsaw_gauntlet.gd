@@ -36,12 +36,13 @@ const SPAWN_PTS := [
 	Vector2(700, 160),
 ]
 
-const ARENA_MODES := ["rift", "xmas", "exe", "backrooms", "random"]
+const ARENA_MODES := ["rift", "xmas", "exe", "backrooms", "sfoth", "random"]
 const ARENA_LABELS := {
 	"rift": "РАЗЛОМ",
 	"xmas": "НОВЫЙ ГОД",
 	"exe": "EXE ЦВЕТЫ",
 	"backrooms": "БЭКРУМС",
+	"sfoth": "SFOTH",
 	"random": "СЛУЧ.",
 }
 
@@ -718,7 +719,7 @@ func _init_embers() -> void:
 
 func _pick_arena() -> String:
 	if arena_mode == "random":
-		var choices := ["rift", "xmas", "exe", "backrooms"]
+		var choices := ["rift", "xmas", "exe", "backrooms", "sfoth"]
 		return choices[rng.randi() % choices.size()]
 	return arena_mode
 
@@ -3222,7 +3223,7 @@ func _update_hero(dt: float) -> void:
 			_spawn_particles(Vector2(float(w["x"]), float(w["y"]) + rng.randf_range(-10.0, 10.0)), 1, Color(0.24, 1.0, 0.38), 10.0, 40.0, -20.0, 0.22, 1.8)
 		for bi in range(barrels.size() - 1, -1, -1):
 			var br: Dictionary = barrels[bi]
-			if not br["exploded"] and absf(float(br["x"]) - float(w["x"])) < 26.0 and absf(float(br["y"]) - float(w["y"])) < 28.0:
+			if not bool(br.get("dead", false)) and absf(float(br["x"]) - float(w["x"])) < 26.0 and absf(float(br["y"]) - float(w["y"])) < 28.0:
 				_explode_barrel(br)
 		for e in enemies:
 			if e["dead"] or (w["hits"] as Array).has(e):
@@ -3245,7 +3246,7 @@ func _update_hero(dt: float) -> void:
 		sw["life"] = float(sw["life"]) - dt
 		var hit_s := false
 		for br in barrels:
-			if not br["exploded"] and absf(float(br["x"]) - float(sw["x"])) < 22.0 and absf(float(br["y"]) - float(sw["y"])) < 22.0:
+			if not bool(br.get("dead", false)) and absf(float(br["x"]) - float(sw["x"])) < 22.0 and absf(float(br["y"]) - float(sw["y"])) < 22.0:
 				_explode_barrel(br)
 				hit_s = true
 				break
@@ -5368,6 +5369,10 @@ func _draw_rift_arena() -> void:
 		_draw_backrooms_arena()
 		_draw_gibs_and_stains()
 		return
+	elif cur_arena == "sfoth":
+		_draw_sfoth_arena()
+		_draw_gibs_and_stains()
+		return
 
 	# Deep multi-layer dimensional sky (generous overdraw for edge Last Stand zoom!)
 	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.05, 0.02, 0.10))
@@ -5676,6 +5681,114 @@ func _draw_backrooms_arena() -> void:
 			draw_rect(pl, Color(0.58, 0.52, 0.28))
 
 
+func _draw_sfoth_spawn(sx: float, sy: float) -> void:
+	# Iconic bright yellow Roblox SpawnLocation pad with black starburst emblem!
+	draw_rect(Rect2(sx - 24.0, sy - 6.0, 48.0, 7.0), Color(0.78, 0.68, 0.12))
+	draw_rect(Rect2(sx - 24.0, sy - 9.0, 48.0, 4.0), Color(0.98, 0.90, 0.24))
+	draw_rect(Rect2(sx - 24.0, sy - 9.0, 48.0, 7.0), Color(0.55, 0.45, 0.08), false, 1.0)
+	for rx in [-16, -6, 4, 14]:
+		draw_rect(Rect2(sx + rx, sy - 10.0, 6.0, 1.5), Color(1.0, 0.96, 0.48))
+	# Black starburst rays in center
+	for a_i in range(8):
+		var ang := float(a_i) * PI * 0.25 + 0.15
+		draw_line(Vector2(sx, sy - 6.0), Vector2(sx + cos(ang) * 9.0, sy - 6.0 + sin(ang) * 2.2), Color(0.08, 0.08, 0.08), 1.4)
+	draw_circle(Vector2(sx, sy - 6.0), 2.0, Color(0.98, 0.90, 0.24))
+
+
+func _draw_sfoth_arena() -> void:
+	# 1. Fiery crimson storm sky -> rose horizon -> pale golden mist (matching image-4.png!)
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, H + 400), Color(0.94, 0.88, 0.56))
+	draw_rect(Rect2(-320, -200, ARENA_W + 640, 290), Color(0.46, 0.05, 0.04))
+	draw_rect(Rect2(-320, 90, ARENA_W + 640, 38), Color(0.76, 0.16, 0.14))
+	draw_rect(Rect2(-320, 128, ARENA_W + 640, 28), Color(0.75, 0.34, 0.39))
+	draw_rect(Rect2(-320, 156, ARENA_W + 640, 26), Color(0.90, 0.58, 0.38))
+	draw_rect(Rect2(-320, 182, ARENA_W + 640, 32), Color(0.95, 0.84, 0.52))
+	# Swirling dark/crimson storm clouds across upper sky
+	for ci in range(18):
+		var drift := fmod(float(ci) * 86.0 + t * (5.0 + float(ci % 3) * 2.0), ARENA_W + 460.0) - 230.0
+		var cy := -60.0 + float((ci * 37) % 145)
+		var cw := 72.0 + float((ci * 19) % 74)
+		var ch := 16.0 + float((ci * 11) % 18)
+		draw_rect(Rect2(drift, cy, cw, ch), Color(0.28, 0.03, 0.03, 0.58) if ci % 2 == 0 else Color(0.86, 0.22, 0.09, 0.45))
+		draw_rect(Rect2(drift + 10.0, cy + 4.0, cw * 0.65, ch * 0.5), Color(0.96, 0.38, 0.16, 0.38))
+
+	# 2. Distant horizon structures from image-4.png!
+	# Left stepped tan staircase tower disappearing into golden mist
+	for si in range(6):
+		var sw := 150.0 - float(si) * 20.0
+		draw_rect(Rect2(-80.0, FLOOR_Y - 26.0 - float(si) * 10.0, sw, 12.0), Color(0.58, 0.42, 0.25))
+		draw_rect(Rect2(-80.0, FLOOR_Y - 26.0 - float(si) * 10.0, sw, 2.5), Color(0.76, 0.58, 0.36))
+	# Center elevated golden-tan sword altar bridge!
+	var ax := ARENA_W * 0.5
+	draw_rect(Rect2(ax - 74.0, FLOOR_Y - 56.0, 148.0, 56.0), Color(0.56, 0.42, 0.24))
+	draw_rect(Rect2(ax - 62.0, FLOOR_Y - 68.0, 124.0, 14.0), Color(0.84, 0.68, 0.42))
+	draw_rect(Rect2(ax - 54.0, FLOOR_Y - 74.0, 108.0, 8.0), Color(0.94, 0.80, 0.52))
+	# Right floating orange SFOTH bridge slab
+	draw_rect(Rect2(ARENA_W - 190.0, FLOOR_Y - 46.0, 150.0, 10.0), Color(0.88, 0.34, 0.14))
+	draw_rect(Rect2(ARENA_W - 190.0, FLOOR_Y - 46.0, 150.0, 3.0), Color(1.0, 0.52, 0.28))
+
+	# 3. Classic Roblox orange-post & dark-grey studded guardrails along platform rim!
+	for seg in [Rect2(12.0, FLOOR_Y - 24.0, 376.0, 5.0), Rect2(ARENA_W - 388.0, FLOOR_Y - 24.0, 376.0, 5.0)]:
+		var rx := seg.position.x + 6.0
+		while rx < seg.end.x - 4.0:
+			draw_rect(Rect2(rx, FLOOR_Y - 20.0, 6.0, 20.0), Color(0.86, 0.24, 0.08))
+			draw_rect(Rect2(rx + 4.0, FLOOR_Y - 20.0, 2.0, 20.0), Color(0.55, 0.12, 0.04))
+			rx += 22.0
+		draw_rect(seg, Color(0.24, 0.26, 0.29))
+		draw_rect(Rect2(seg.position.x, seg.position.y, seg.size.x, 1.8), Color(0.46, 0.49, 0.54))
+
+	# 4. Easter-egg classic Roblox Noob standing on right yellow SpawnLocation!
+	var nx := ARENA_W - 160.0
+	var ny := FLOOR_Y - 9.0
+	var nb := sin(t * 2.4) * 1.0
+	draw_rect(Rect2(nx - 5.0, ny - 10.0, 4.5, 10.0), Color(0.22, 0.60, 0.22))
+	draw_rect(Rect2(nx + 0.5, ny - 10.0, 4.5, 10.0), Color(0.22, 0.60, 0.22))
+	draw_rect(Rect2(nx - 6.0, ny - 22.0 + nb, 12.0, 12.0), Color(0.16, 0.42, 0.86))
+	draw_rect(Rect2(nx - 10.0, ny - 22.0 + nb, 4.0, 11.0), Color(0.98, 0.84, 0.18))
+	draw_rect(Rect2(nx + 6.0, ny - 22.0 + nb, 4.0, 11.0), Color(0.98, 0.84, 0.18))
+	draw_rect(Rect2(nx - 4.5, ny - 31.0 + nb, 9.0, 9.0), Color(0.98, 0.84, 0.18))
+
+	# 5. Main tan Roblox studded floor + dark brown stepped central bridge + yellow spawns!
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, H - FLOOR_Y + 200), Color(0.46, 0.34, 0.22))
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 22), Color(0.62, 0.48, 0.32))
+	draw_rect(Rect2(-320, FLOOR_Y, ARENA_W + 640, 3), Color(0.76, 0.60, 0.42))
+	var stx := -160.0
+	while stx < ARENA_W + 160.0:
+		draw_rect(Rect2(stx, FLOOR_Y - 1.5, 8.0, 2.0), Color(0.84, 0.68, 0.48))
+		draw_rect(Rect2(stx, FLOOR_Y + 6.0, 8.0, 3.0), Color(0.52, 0.39, 0.26))
+		stx += 16.0
+	# Central dark brown studded bridge walkway
+	draw_rect(Rect2(ax - 74.0, FLOOR_Y, 148.0, 28.0), Color(0.42, 0.24, 0.16))
+	draw_rect(Rect2(ax - 74.0, FLOOR_Y, 148.0, 3.0), Color(0.58, 0.36, 0.24))
+	var bx := ax - 66.0
+	while bx < ax + 64.0:
+		draw_rect(Rect2(bx, FLOOR_Y - 1.5, 9.0, 2.0), Color(0.66, 0.44, 0.29))
+		draw_rect(Rect2(bx, FLOOR_Y + 7.0, 9.0, 3.0), Color(0.30, 0.16, 0.10))
+		bx += 18.0
+	_draw_sfoth_spawn(142.0, FLOOR_Y)
+	_draw_sfoth_spawn(ARENA_W - 160.0, FLOOR_Y)
+
+	# 6. Combat platforms styled as classic studded tan & orange SFOTH ledges!
+	for pi in range(PLATS.size()):
+		var pl: Rect2 = PLATS[pi]
+		var is_or := (pi % 2 == 1)
+		var base_c := Color(0.84, 0.34, 0.14) if is_or else Color(0.64, 0.48, 0.30)
+		var hi_c := Color(1.0, 0.56, 0.32) if is_or else Color(0.82, 0.66, 0.46)
+		var sh_c := Color(0.48, 0.16, 0.06) if is_or else Color(0.38, 0.28, 0.16)
+		draw_rect(Rect2(pl.position.x, pl.position.y + 4, pl.size.x, pl.size.y), sh_c)
+		draw_rect(pl, base_c)
+		draw_rect(Rect2(pl.position.x, pl.position.y, pl.size.x, 3.0), hi_c)
+		var px0 := pl.position.x + 4.0
+		while px0 < pl.end.x - 6.0:
+			draw_rect(Rect2(px0, pl.position.y - 1.5, 8.0, 2.0), hi_c)
+			px0 += 16.0
+	# Floating fiery embers
+	for ei in range(18):
+		var ex := fmod(float(ei) * 71.0 + t * (14.0 + float(ei % 4) * 5.0), ARENA_W)
+		var ey := fmod(260.0 - t * (18.0 + float(ei % 3) * 7.0) + float(ei * 37), 230.0)
+		draw_circle(Vector2(ex, ey), 1.4, Color(1.0, 0.72, 0.28, 0.72))
+
+
 func _draw_gibs_and_stains() -> void:
 	# Persistent yellow overkill surface stains on floor & platforms
 	for st in yellow_stains:
@@ -5904,8 +6017,8 @@ func _draw_setup_overlay(font: Font) -> void:
 	draw_string(font, SETUP_SKIN_RECT.position + Vector2(0, 16), stxt, HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SKIN_RECT.size.x), 8, Color(0.82, 1.0, 0.86) if is_1x else (Color(1.0, 0.90, 0.82) if is_nut else (Color(1.0, 0.86, 0.90) if is_crow else Color(0.86, 0.98, 1.0))))
 
 	# 2. Arena button
-	var abg := Color(0.18, 0.26, 0.14, 0.94) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.94) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.94) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.28, 0.94)))
-	var abd := Color(0.55, 0.96, 0.72) if cur_arena == "xmas" else (Color(1.0, 0.28, 0.34) if cur_arena == "exe" else (Color(0.95, 0.86, 0.42) if cur_arena == "backrooms" else Color(0.72, 0.46, 0.92)))
+	var abg := Color(0.42, 0.14, 0.08, 0.96) if cur_arena == "sfoth" else (Color(0.18, 0.26, 0.14, 0.94) if cur_arena == "xmas" else (Color(0.32, 0.08, 0.12, 0.94) if cur_arena == "exe" else (Color(0.34, 0.30, 0.14, 0.94) if cur_arena == "backrooms" else Color(0.18, 0.12, 0.28, 0.94))))
+	var abd := Color(1.0, 0.42, 0.18) if cur_arena == "sfoth" else (Color(0.55, 0.96, 0.72) if cur_arena == "xmas" else (Color(1.0, 0.28, 0.34) if cur_arena == "exe" else (Color(0.95, 0.86, 0.42) if cur_arena == "backrooms" else Color(0.72, 0.46, 0.92))))
 	draw_rect(SETUP_ARENA_RECT, abg)
 	draw_rect(SETUP_ARENA_RECT, abd, false, 1.8)
 	draw_string(font, SETUP_ARENA_RECT.position + Vector2(0, 16), "АРЕНА: %s  [N]" % ARENA_LABELS.get(arena_mode, "РАЗЛОМ"), HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_ARENA_RECT.size.x), 8, Color(1.0, 0.96, 0.88))
