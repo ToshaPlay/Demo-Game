@@ -5728,8 +5728,9 @@ func _draw_sfoth_arena() -> void:
 	draw_rect(Rect2(ARENA_W - 190.0, FLOOR_Y - 46.0, 150.0, 3.0), Color(1.0, 0.52, 0.28))
 
 	# 3. Classic Roblox orange-post & dark-grey studded guardrails along platform rim!
-	for seg in [Rect2(12.0, FLOOR_Y - 24.0, 376.0, 5.0), Rect2(ARENA_W - 388.0, FLOOR_Y - 24.0, 376.0, 5.0)]:
-		var rx := seg.position.x + 6.0
+	for seg_v in [Rect2(12.0, FLOOR_Y - 24.0, 376.0, 5.0), Rect2(ARENA_W - 388.0, FLOOR_Y - 24.0, 376.0, 5.0)]:
+		var seg: Rect2 = seg_v
+		var rx: float = seg.position.x + 6.0
 		while rx < seg.end.x - 4.0:
 			draw_rect(Rect2(rx, FLOOR_Y - 20.0, 6.0, 20.0), Color(0.86, 0.24, 0.08))
 			draw_rect(Rect2(rx + 4.0, FLOOR_Y - 20.0, 2.0, 20.0), Color(0.55, 0.12, 0.04))
