@@ -171,7 +171,7 @@ func _build_ui() -> void:
 
 	art_rect = TextureRect.new()
 	art_rect.anchors_preset = Control.PRESET_FULL_RECT
-	art_rect.expand_mode = TextureRect.EXPAND_FIT_WIDTH_AND_HEIGHT
+	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art_wrap.add_child(art_rect)
 
