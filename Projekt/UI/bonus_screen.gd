@@ -8,6 +8,12 @@ const HERO_DATA := [
 		"id": "rift", "name": "РИФТ", "tag": "КЛАССИЧЕСКИЙ РЫЦАРЬ ЦИТРУСА",
 		"col": Color(0.45, 0.96, 1.0),
 		"features": "20 HP • 2 прыжка • Блок / Пара / Удар / Шторм — сбалансированный классик без особых шмоток. На нём и начинается путь в Разлом.",
+		"abilities": [
+			"БЛОК — держит щит перед собой, отражает летящие снаряды и снижает урон в полном объёме.",
+			"ПАРА — идеальный пар заставляет врага отступить, вернуть снаряд и нанести урон.",
+			"УДАР — мощная сабля в ближнем бою: сбивает с ног и открывает брешь в защите.",
+			"ШТОРМ — бросает волну-шторм вперёд, зачищая линию и отражая снаряды.",
+		],
 		"lore": "Рыцарь-Капитан, сломавший Печать Цитруса. Когда разорвалась равновесная печать, Рифт снова взял копьё в руки — чтобы вернуть свет и закрывать чужие разломы. Без лишней магии, только честная сталь, крыло и решимость.",
 		"quotes": [
 			"«Я вернул свет в Цитрус — закрою и ваш Разлом. Держитесь крепче!»",
@@ -19,6 +25,12 @@ const HERO_DATA := [
 		"id": "crow", "name": "ВОРОН", "tag": "КРОВАВАЯ ПЕЧАТЬ И СТАЯ.EXE",
 		"col": Color(0.92, 0.30, 0.36),
 		"features": "20 HP • 3 прыжка • Стая.EXE — трёх прыжковый ас с пернатым парением. Парирует и мчится по ветру, как ворона из чёрного мира EXE.",
+		"abilities": [
+			"ТРИ ПЫЖКА — парение по ветру: три прыжка подряд с пернатым подъёмом, как у чёрного мира EXE.",
+			"ПАРИРОВКА — когти парируют снаряды, срывают атаку и перенаправляют их врагам.",
+			"СТАЯ.EXE — взмах крыльев посылает кровавые перья, которые пробивают врагов на дистанции.",
+			"КРОВАВЫЙ ГЛАЗ — вспышка алого глаза ошеломляет врагов, открывая окно для атаки.",
+		],
 		"lore": "Убежавший из чёрного мира EXE ворон с одним горящим глазом, как Кровавая Печать. Тьма внутри него — не проклятие, а инструмент: перья летят в цель, а оба глаза вспыхивают алым, когда Стая.EXE требует крови.",
 		"quotes": [
 			"«Не путай меня с теми демонами. Я прошёл их всех — и ваш Разлом закрою тоже.»",
@@ -30,6 +42,12 @@ const HERO_DATA := [
 		"id": "nut", "name": "ЩЕЛКУНЧИК", "tag": "ЗАВОДНАЯ ДУША И ТАРАН",
 		"col": Color(1.0, 0.22, 0.30),
 		"features": "30 HP • 1 прыжок • ТАРАН и Сабля-Пара — неудержимая игрушка: несётся клином, режет вспышкой, лечит подарочками. Блоком не пользуется — ему это и не нужно.",
+		"abilities": [
+			"ТАРАН — неудержимый рывок вперёд: прошибает стены, сбивает врагов и не останавливается.",
+			"САБЛЯ-ПАРА — разрез вспышки поражает врагов в ближнем бою и парирует снаряды в рубке.",
+			"ПОДАРОЧЕК — жёлтый подарочек возвращает здоровье союзникам и герою, срывая давление.",
+			"ЗАВОДНАЯ ДУША — 30 HP и ключ на спине: пока ключ крутится, Щелкунчик не останавливается.",
+		],
 		"lore": "Заводная кукла от Санты с ключом на спине и гигантской деревянной саблей. В его груди — не металл, а заводная душа: пока ключ крутится, он идёт вперёд, не глядя на стены. Подарочки в бою возвращают здоровье тем, кто стоит на его пути.",
 		"quotes": [
 			"«ХИ-ХИ-ХИ! ОТ САНТЫ! Подарочек уже идёт... ШАГОМ МАРШ!»",
@@ -41,6 +59,12 @@ const HERO_DATA := [
 		"id": "1x", "name": "1x1x1x1", "tag": "ЧЕТВЁРТОЕ ИЗМЕРЕНИЕ И ЗОМБИ",
 		"col": Color(0.24, 1.0, 0.36),
 		"features": "22 HP • ГЛИТЧ • Зомби-призывы и Глаз — разум из 4-го измерения. ГЛИТЧ обезвреживает врагов, мёртвые встают за него, а рёбра просвечивают сквозь зелёный торс.",
+		"abilities": [
+			"ГЛИТЧ — хаос 4-го измерения: обезвреживает вражеские атаки и снаряды на время глитча.",
+			"ГЛАЗ — луч зелёного глаза пробивает врагов и ошеломляет тех, кто в его линии огня.",
+			"ЗОМБИ-ПРИЗЫВ — мёртвые совианцы встают его мёртвыми пешками и идут в атаку за него.",
+			"MASS INFECTION — Масса Заражения: волна гниющего кода несётся по арене, разрывая врагов.",
+		],
 		"lore": "Злоба, вырванная из Shedletsky, затаившаяся в клетке 4-го измерения. Его код гниёт вместе с миром: Масса Заражения несётся по арене, ВеномошаНК вплетяется в врагов, а мёртвые совианцы встают его мёртвыми пешками. Даемоншенк уже ждет зова.",
 		"quotes": [
 			"«Я — злоба, вырванная из Shedletsky. Мой код гниёт... как и ваш.»",
@@ -51,10 +75,10 @@ const HERO_DATA := [
 ]
 
 const HERO_TEX := {
-	"rift": [preload("res://Assets/Sprites/gg_hero_idle_0.png"), preload("res://Assets/Sprites/gg_hero_idle_1.png")],
-	"crow": [preload("res://Assets/Sprites/gg_crow_idle_0.png"), preload("res://Assets/Sprites/gg_crow_idle_1.png")],
-	"nut": [preload("res://Assets/Sprites/gg_nut_idle_0.png"), preload("res://Assets/Sprites/gg_nut_idle_1.png")],
-	"1x": [preload("res://Assets/Sprites/gg_1x_idle_0.png"), preload("res://Assets/Sprites/gg_1x_idle_1.png")],
+	"rift": preload("res://Assets/Sprites/gg_bonus_rift.png"),
+	"crow": preload("res://Assets/Sprites/gg_bonus_crow.png"),
+	"nut": preload("res://Assets/Sprites/gg_bonus_nut.png"),
+	"1x": preload("res://Assets/Sprites/gg_bonus_1x.png"),
 }
 
 const HERO_FACE := {
@@ -74,7 +98,6 @@ var tag_label: Label = null
 var feat_label: Label = null
 var lore_label: Label = null
 var quotes_label: Label = null
-var frame_t: float = 0.0
 
 
 func _ready() -> void:
@@ -86,14 +109,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	t += delta
 	if art_rect:
-		art_rect.position.y = sin(t * 3.2) * 5.0
-	frame_t += delta
-	if frame_t > 0.31:
-		frame_t = 0.0
-		if cur_idx < HERO_DATA.size() and art_rect and HERO_TEX.has(str(HERO_DATA[cur_idx]["id"])):
-			var texs: Array = HERO_TEX[str(HERO_DATA[cur_idx]["id"])]
-			if texs.size() >= 2:
-				art_rect.texture = texs[1] if art_rect.texture == texs[0] else texs[0]
+		# Gentle floating bob + subtle sway + micro scale pulse for the hand-drawn sprite
+		art_rect.position.y = sin(t * 3.0) * 6.0
+		art_rect.position.x = sin(t * 1.3) * 1.5
+		art_rect.scale = Vector2(1.0 + 0.015 * sin(t * 2.4), 1.0 + 0.015 * sin(t * 2.4))
 
 
 func _build_ui() -> void:
@@ -251,7 +270,7 @@ func _render_page(idx: int) -> void:
 		chip.modulate = Color(1.0, 0.9, 0.55) if active else Color(1.0, 1.0, 1.0, 0.7)
 
 	if art_rect and HERO_TEX.has(hrid):
-		art_rect.texture = HERO_TEX[hrid][0]
+		art_rect.texture = HERO_TEX[hrid]
 	if face_rect and HERO_FACE.has(hrid):
 		face_rect.texture = HERO_FACE[hrid]
 
@@ -266,6 +285,10 @@ func _render_page(idx: int) -> void:
 		lore_label.text = "ЛОР\n" + str(h["lore"])
 	if quotes_label:
 		var lines := PackedStringArray()
+		lines.append("СПОСОБНОСТИ")
+		for a in h["abilities"]:
+			lines.append(str(a))
+		lines.append("")
 		lines.append("ЦИТАТЫ")
 		for q in h["quotes"]:
 			lines.append(str(q))

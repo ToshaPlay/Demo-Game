@@ -459,6 +459,7 @@
     "gg_nut_gift",
     ...["idle_0","idle_1","idle_2","idle_3","run_0","run_1","run_2","run_3","jump_0","fall_0","double_jump_0","double_jump_1","double_jump_2","double_jump_3","crouch","hurt","hurt_0","hurt_1","slash_0","slash_1","throw_0","throw_1","eye_0","eye_1","summon_0","summon_1","ko","victory_0","victory_1"].map((k) => `gg_1x_${k}`),
     "gg_cockatiel_0", "gg_cockatiel_1",
+    "gg_bonus_rift", "gg_bonus_crow", "gg_bonus_nut", "gg_bonus_1x",
     ...["idle_0","idle_1","hurt","low_0","low_1","eye","summon","ko"].map((k) => `gg_1x_face_${k}`),
     "gg_1x_wave_0", "gg_1x_wave_1", "gg_1x_minion_0", "gg_1x_minion_1", "gg_1x_sword",
     ...["idle_0","idle_1","hurt","block","parry","kick","heal","low_0","low_1","low_hurt","low_block","low_parry","low_kick","low_heal","ls_0","ls_1","ls_hurt","ls_block","ls_parry","ls_kick","ls_heal","ls_low","ls_low_hurt","ls_low_block","ls_low_parry","ls_low_kick","ko"].flatMap((k) => [`gg_face_${k}`, `gg_crow_face_${k}`]),
@@ -1236,9 +1237,15 @@
   const GG_BONUS_HEROES = [
     {
       id: "rift", name: "РИФТ", tag: "КЛАССИЧЕСКИЙ РЫЦАРЬ ЦИТРУСА",
-      art: ["gg_hero_idle_0", "gg_hero_idle_1"], col: "#73f5ff", glow: "rgba(115,245,255,0.28)",
+      art: "gg_bonus_rift", col: "#73f5ff", glow: "rgba(115,245,255,0.30)",
       features: "20 HP • 2 прыжка • Блок / Пара / Удар / Шторм — сбалансированный классик без особых шмоток. На нём и начинается путь в Разлом.",
-      lore: "Рыцарь-Капитан, сломавший Печать Цитруса. Когда разорвалась равновесная печать, Рифт снова взял копьё в руки — чтобы вернуть свет и закрывать чужие разломы. Без лишней магии, только честный steel, крыло и решимость.",
+      abilities: [
+        "БЛОК — держит щит перед собой, отражает летящие снаряды и снижает урон в полном объёме.",
+        "ПАРА — идеальный пар заставляет врага отступить, вернуть снаряд и нанести урон.",
+        "УДАР — мощная сабля в ближнем бою: сбивает с ног и открывает брешь в защите.",
+        "ШТОРМ — бросает волну-шторм вперёд, зачищая линию и отражая снаряды.",
+      ],
+      lore: "Рыцарь-Капитан, сломавший Печать Цитруса. Когда разорвалась равновесная печать, Рифт снова взял копьё в руки — чтобы вернуть свет и закрывать чужие разломы. Без лишней магии, только честная сталь, крыло и решимость.",
       quotes: [
         "«Я вернул свет в Цитрус — закрою и ваш Разлом. Держитесь крепче!»",
         "«Разлом закрывается. Мне пора возвращаться домой.»",
@@ -1247,8 +1254,14 @@
     },
     {
       id: "crow", name: "ВОРОН", tag: "КРОВАВАЯ ПЕЧАТЬ И СТАЯ.EXE",
-      art: ["gg_crow_idle_0", "gg_crow_idle_1"], col: "#eb4d5c", glow: "rgba(235,77,92,0.28)",
+      art: "gg_bonus_crow", col: "#eb4d5c", glow: "rgba(235,77,92,0.30)",
       features: "20 HP • 3 прыжка • Стая.EXE — трёх прыжковый ас с пернатым парением. Парирует и мчится по ветру, как ворона из чёрного мира EXE.",
+      abilities: [
+        "ТРИ ПЫЖКА — парение по ветру: три прыжка подряд с пернатым подъёмом, как у чёрного мира EXE.",
+        "ПАРИРОВКА — когти парируют снаряды, срывают атаку и перенаправляют их врагам.",
+        "СТАЯ.EXE — взмах крыльев посылает кровавые перья, которые пробивают врагов на дистанции.",
+        "КРОВАВЫЙ ГЛАЗ — вспышка алого глаза ошеломляет врагов, открывая окно для атаки.",
+      ],
       lore: "Убежавший из чёрного мира EXE ворон с одним горящим глазом, как Кровавая Печать. Тьма внутри него — не проклятие, а инструмент: перья летят в цель, а оба глаза вспыхивают алым, когда Стая.EXE требует крови.",
       quotes: [
         "«Не путай меня с теми демонами. Я прошёл их всех — и ваш Разлом закрою тоже.»",
@@ -1258,8 +1271,14 @@
     },
     {
       id: "nut", name: "ЩЕЛКУНЧИК", tag: "ЗАВОДНАЯ ДУША И ТАРАН",
-      art: ["gg_nut_idle_0", "gg_nut_idle_1"], col: "#ff384d", glow: "rgba(255,56,77,0.28)",
+      art: "gg_bonus_nut", col: "#ff384d", glow: "rgba(255,56,77,0.30)",
       features: "30 HP • 1 прыжок • ТАРАН и Сабля-Пара — неудержимая игрушка: несётся клином, режет вспышкой, лечит подарочками. Блоком не пользуется — ему это и не нужно.",
+      abilities: [
+        "ТАРАН — неудержимый рывок вперёд: прошибает стены, сбивает врагов и не останавливается.",
+        "САБЛЯ-ПАРА — разрез вспышки поражает врагов в ближнем бою и парирует снаряды в рубке.",
+        "ПОДАРОЧЕК — жёлтый подарочек возвращает здоровье союзникам и герою, срывая давление.",
+        "ЗАВОДНАЯ ДУША — 30 HP и ключ на спине: пока ключ крутится, Щелкунчик не останавливается.",
+      ],
       lore: "Заводная кукла от Санты с ключом на спине и гигантской деревянной саблей. В его груди — не металл, а заводная душа: пока ключ крутится, он идёт вперёд, не глядя на стены. Подарочки в бою возвращают здоровье тем, кто стоит на его пути.",
       quotes: [
         "«ХИ-ХИ-ХИ! ОТ САНТЫ! Подарочек уже идёт... ШАГОМ МАРШ!»",
@@ -1269,9 +1288,15 @@
     },
     {
       id: "1x", name: "1x1x1x1", tag: "ЧЕТВЁРТОЕ ИЗМЕРЕНИЕ И ЗОМБИ",
-      art: ["gg_1x_idle_0", "gg_1x_idle_1"], col: "#3dff5c", glow: "rgba(61,255,92,0.28)",
+      art: "gg_bonus_1x", col: "#3dff5c", glow: "rgba(61,255,92,0.30)",
       features: "22 HP • ГЛИТЧ • Зомби-призывы и Глаз — разум из 4-го измерения. ГЛИТЧ обезвреживает врагов, мёртвые встают за него, а рёбра просвечивают сквозь зелёный торс.",
-      lore: "Злоба, вырванная из Shedletsky, затаившаяся в клетке 4-го измерения. Его код гниёт вместе с миром: Масса Заражения несётся по арене, ВеномошаНК вплечётся в врагов, а мёртвые совианцы встают его мёртвыми пешками. Даемоншенк уже ждет зова.",
+      abilities: [
+        "ГЛИТЧ — хаос 4-го измерения: обезвреживает вражеские атаки и снаряды на время глитча.",
+        "ГЛАЗ — луч зелёного глаза пробивает врагов и ошеломляет тех, кто в его линии огня.",
+        "ЗОМБИ-ПРИЗЫВ — мёртвые совианцы встают его мёртвыми пешками и идут в атаку за него.",
+        "MASS INFECTION — Масса Заражения: волна гниющего кода несётся по арене, разрывая врагов.",
+      ],
+      lore: "Злоба, вырванная из Shedletsky, затаившаяся в клетке 4-го измерения. Его код гниёт вместе с миром: Масса Заражения несётся по арене, ВеномошаНК вплетается в врагов, а мёртвые совианцы встают его мёртвыми пешками. Даемоншенк уже ждет зова.",
       quotes: [
         "«Я — злоба, вырванная из Shedletsky. Мой код гниёт... как и ваш.»",
         "«Daemonshank ждёт. Падите — и вы встанете моими мёртвыми пешками.»",
@@ -1310,6 +1335,7 @@
         <h3 style="color:${hero.col};">${hero.name}</h3>
         <div class="bonus-tag">${hero.tag}</div>
         <div class="bonus-block"><div class="bonus-label">ОТЛИЧИТЕЛЬНЫЕ ЧЕРТЫ</div><div class="bonus-body">${hero.features}</div></div>
+        <div class="bonus-block"><div class="bonus-label">СПОСОБНОСТИ</div>${hero.abilities.map((a) => `<div class="bonus-quote">${a}</div>`).join("")}</div>
         <div class="bonus-block"><div class="bonus-label">ЛОР</div><div class="bonus-body">${hero.lore}</div></div>
         <div class="bonus-block"><div class="bonus-label">ЦИТАТЫ</div>${hero.quotes.map((q) => `<div class="bonus-quote">${q}</div>`).join("")}</div>`;
     }
@@ -1325,35 +1351,27 @@
     const draw = () => {
       const t = (performance.now() - t0) / 1000;
       const W = cv.width, H = cv.height;
-      // Themed vertical background
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, "#0a0f1c");
-      g.addColorStop(0.55, "#10182b");
-      g.addColorStop(1, "#060a14");
-      ctx.fillStyle = g;
+      // Pure black background blends seamlessly with the hand-drawn sprite's black bg
+      ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, W, H);
-      // Glow behind hero
-      const bx = W / 2, by = H * 0.62;
+      // Pulsing colored glow behind the sprite
+      const bx = W / 2, by = H * 0.52;
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
-      const grd = ctx.createRadialGradient(bx, by, 4, bx, by, 92 + pulse * 10);
+      const grd = ctx.createRadialGradient(bx, by, 4, bx, by, 108 + pulse * 12);
       grd.addColorStop(0, hero.glow);
       grd.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = grd;
       ctx.fillRect(0, 0, W, H);
-      // Floor line
-      ctx.fillStyle = "rgba(255,255,255,0.10)";
-      ctx.fillRect(14, by + 88, W - 28, 1);
-      // Hero sprite (bobbing)
-      const imgA = imgs[hero.art[0]];
-      const imgB = imgs[hero.art[1]];
-      const frame = Math.floor(t * 3.2) % 2 === 0 ? imgA : imgB;
-      if (frame && frame.naturalWidth) {
-        const bob = Math.sin(t * 3.2) * 4;
-        const scale = hero.id === "1x" ? 3.6 : 4.2;
-        const sw = frame.naturalWidth * scale;
-        const sh = frame.naturalHeight * scale;
+      // Hand-drawn sprite with gentle bob + micro scale pulse + sway
+      const img = imgs[hero.art];
+      if (img && img.naturalWidth) {
+        const bob = Math.sin(t * 3.0) * 6;
+        const sway = Math.sin(t * 1.3) * 1.5;
+        const sc = 1.0 + 0.015 * Math.sin(t * 2.4);
+        const sw = img.naturalWidth * sc * 0.52;
+        const sh = img.naturalHeight * sc * 0.52;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(frame, bx - sw / 2, by - sh / 2 + bob - 24, sw, sh);
+        ctx.drawImage(img, bx - sw / 2 + sway, by - sh / 2 + bob - 18, sw, sh);
       }
       bonusRaf = requestAnimationFrame(draw);
     };
