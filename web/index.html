@@ -271,6 +271,85 @@
       color: var(--muted);
       line-height: 1.5;
     }
+    /* Bonuses (Character Dossier) overlay */
+    #bonusOverlay .card { width: min(860px, 95%); text-align: left; padding: 20px 26px; }
+    .bonus-head {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .bonus-head h2 { margin: 0; }
+    .bonus-pager {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin: 12px 0 14px;
+    }
+    .bonus-chip {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: linear-gradient(180deg, #1d2c46, #152034);
+      color: #cfe0ff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .bonus-chip:hover { border-color: var(--gold); color: #fff; }
+    .bonus-chip.active { border-color: var(--gold-bright); background: linear-gradient(180deg, #f5a623, #d9780a); color: #1a1204; }
+    .bonus-stage {
+      display: flex;
+      gap: 18px;
+      align-items: stretch;
+      justify-content: center;
+    }
+    #bonusArt {
+      width: 190px;
+      height: 230px;
+      border-radius: 12px;
+      border: 3px solid rgba(255,255,255,0.18);
+      background: #0b1020;
+      image-rendering: pixelated;
+      flex: 0 0 auto;
+    }
+    .bonus-info { flex: 1 1 auto; min-width: 0; }
+    .bonus-info h3 {
+      margin: 0 0 2px;
+      font-size: 24px;
+      color: var(--gold-bright);
+    }
+    .bonus-info .bonus-tag {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+    }
+    .bonus-block { margin-bottom: 12px; }
+    .bonus-block .bonus-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #f6d58b;
+      margin-bottom: 4px;
+      letter-spacing: 1px;
+    }
+    .bonus-block .bonus-body {
+      font-size: 13px;
+      color: #dbe4f5;
+      line-height: 1.55;
+    }
+    .bonus-quote {
+      font-size: 12px;
+      color: #9fb4d6;
+      font-style: italic;
+      line-height: 1.5;
+      padding-left: 10px;
+      border-left: 3px solid rgba(245,166,35,0.5);
+      margin: 3px 0 3px;
+    }
+    .bonus-quote b { color: #ffd98a; font-style: normal; }
     .levels-carousel {
       display: flex;
       align-items: center;
@@ -879,6 +958,7 @@
           <button class="btn" id="btnMenuIntro">СЮЖЕТ / ИНТРО</button>
           <button class="btn" id="btnMenuSkin" style="color:#ffd85a;border-color:#ffaa2b;">Скин: Классика</button>
           <button class="btn" id="btnMenuSound">Звук: ВКЛ</button>
+          <button class="btn" id="btnMenuBonus" style="color:#8dffab;border-color:#4ae674;">БОНУСЫ</button>
         </div>
         <div class="controls-hint">
           <b>A / D</b> или <b>← / →</b> — движение &nbsp;•&nbsp;
@@ -919,6 +999,25 @@
           <span id="levelsPageText">1 / 2</span>
         </div>
         <button class="btn" id="btnLevelsBack" style="min-width: 180px;">НАЗАД</button>
+      </div>
+    </div>
+
+    <!-- Bonuses: Character Dossier (one page per playable hero) -->
+    <div class="overlay" id="bonusOverlay">
+      <div class="card">
+        <div class="bonus-head">
+          <h2 style="margin:0;">БОНУСЫ — ПЕРСОНАЖИ РАЗЛОМА</h2>
+        </div>
+        <div class="bonus-pager" id="bonusPager"></div>
+        <div class="bonus-stage">
+          <canvas id="bonusArt" width="190" height="230"></canvas>
+          <div class="bonus-info" id="bonusInfo"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btnBonusPrev" style="min-width:150px;">◀ ПРЕДЫДУЩИЙ</button>
+          <button class="btn" id="btnBonusNext" style="min-width:150px;">СЛЕДУЮЩИЙ ▶</button>
+          <button class="btn" id="btnBonusBack" style="min-width:150px;">НАЗАД В МЕНЮ</button>
+        </div>
       </div>
     </div>
 

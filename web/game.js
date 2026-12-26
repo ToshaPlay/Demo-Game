@@ -1232,6 +1232,134 @@
     refreshSkinUi();
   }
 
+  // ---- БОНУСЫ: досье на каждого персонажа Разлома (отдельная страница на героя) ----
+  const GG_BONUS_HEROES = [
+    {
+      id: "rift", name: "РИФТ", tag: "КЛАССИЧЕСКИЙ РЫЦАРЬ ЦИТРУСА",
+      art: ["gg_hero_idle_0", "gg_hero_idle_1"], col: "#73f5ff", glow: "rgba(115,245,255,0.28)",
+      features: "20 HP • 2 прыжка • Блок / Пара / Удар / Шторм — сбалансированный классик без особых шмоток. На нём и начинается путь в Разлом.",
+      lore: "Рыцарь-Капитан, сломавший Печать Цитруса. Когда разорвалась равновесная печать, Рифт снова взял копьё в руки — чтобы вернуть свет и закрывать чужие разломы. Без лишней магии, только честный steel, крыло и решимость.",
+      quotes: [
+        "«Я вернул свет в Цитрус — закрою и ваш Разлом. Держитесь крепче!»",
+        "«Разлом закрывается. Мне пора возвращаться домой.»",
+        "«Покойтесь с миром... совианцы Разлома.»",
+      ],
+    },
+    {
+      id: "crow", name: "ВОРОН", tag: "КРОВАВАЯ ПЕЧАТЬ И СТАЯ.EXE",
+      art: ["gg_crow_idle_0", "gg_crow_idle_1"], col: "#eb4d5c", glow: "rgba(235,77,92,0.28)",
+      features: "20 HP • 3 прыжка • Стая.EXE — трёх прыжковый ас с пернатым парением. Парирует и мчится по ветру, как ворона из чёрного мира EXE.",
+      lore: "Убежавший из чёрного мира EXE ворон с одним горящим глазом, как Кровавая Печать. Тьма внутри него — не проклятие, а инструмент: перья летят в цель, а оба глаза вспыхивают алым, когда Стая.EXE требует крови.",
+      quotes: [
+        "«Не путай меня с теми демонами. Я прошёл их всех — и ваш Разлом закрою тоже.»",
+        "«Тьма внутри — лишь инструмент. Печать цела, а мне пора обратно в тень.»",
+        "«Покойтесь с миром... совианцы Разлома.»",
+      ],
+    },
+    {
+      id: "nut", name: "ЩЕЛКУНЧИК", tag: "ЗАВОДНАЯ ДУША И ТАРАН",
+      art: ["gg_nut_idle_0", "gg_nut_idle_1"], col: "#ff384d", glow: "rgba(255,56,77,0.28)",
+      features: "30 HP • 1 прыжок • ТАРАН и Сабля-Пара — неудержимая игрушка: несётся клином, режет вспышкой, лечит подарочками. Блоком не пользуется — ему это и не нужно.",
+      lore: "Заводная кукла от Санты с ключом на спине и гигантской деревянной саблей. В его груди — не металл, а заводная душа: пока ключ крутится, он идёт вперёд, не глядя на стены. Подарочки в бою возвращают здоровье тем, кто стоит на его пути.",
+      quotes: [
+        "«ХИ-ХИ-ХИ! ОТ САНТЫ! Подарочек уже идёт... ШАГОМ МАРШ!»",
+        "«САМАЯ КРУТАЯ ИГРУШКА К РОЖДЕСТВУ!! ЕЩЁ РАЗОК — НА ТАРАН!»",
+        "«Хи-хи-хи... С Новым Годом, совианцы!»",
+      ],
+    },
+    {
+      id: "1x", name: "1x1x1x1", tag: "ЧЕТВЁРТОЕ ИЗМЕРЕНИЕ И ЗОМБИ",
+      art: ["gg_1x_idle_0", "gg_1x_idle_1"], col: "#3dff5c", glow: "rgba(61,255,92,0.28)",
+      features: "22 HP • ГЛИТЧ • Зомби-призывы и Глаз — разум из 4-го измерения. ГЛИТЧ обезвреживает врагов, мёртвые встают за него, а рёбра просвечивают сквозь зелёный торс.",
+      lore: "Злоба, вырванная из Shedletsky, затаившаяся в клетке 4-го измерения. Его код гниёт вместе с миром: Масса Заражения несётся по арене, ВеномошаНК вплечётся в врагов, а мёртвые совианцы встают его мёртвыми пешками. Даемоншенк уже ждет зова.",
+      quotes: [
+        "«Я — злоба, вырванная из Shedletsky. Мой код гниёт... как и ваш.»",
+        "«Daemonshank ждёт. Падите — и вы встанете моими мёртвыми пешками.»",
+        "«Эта клетка не удержит четвёртое измерение. Заражение только началось.»",
+      ],
+    },
+  ];
+  let bonusIdx = 0;
+  let bonusRaf = 0;
+
+  function openBonusOverlay() {
+    mode = "bonus";
+    hudEl.classList.remove("show");
+    bossBar.classList.remove("show");
+    bannerEl.classList.remove("show");
+    touchControls.classList.remove("playing");
+    bonusIdx = 0;
+    renderBonusPage();
+    showOverlay("bonus");
+    playBgm("menu");
+  }
+
+  function renderBonusPage() {
+    const hero = GG_BONUS_HEROES[bonusIdx];
+    const pager = $("bonusPager");
+    if (pager) {
+      pager.innerHTML = GG_BONUS_HEROES.map((h, i) =>
+        `<button class="bonus-chip ${i === bonusIdx ? "active" : ""}" data-i="${i}">${h.name}</button>`).join("");
+      Array.from(pager.querySelectorAll(".bonus-chip")).forEach((chip) => {
+        chip.onclick = () => { playSfx("click"); bonusIdx = int(chip.getAttribute("data-i")); renderBonusPage(); };
+      });
+    }
+    const info = $("bonusInfo");
+    if (info) {
+      info.innerHTML = `
+        <h3 style="color:${hero.col};">${hero.name}</h3>
+        <div class="bonus-tag">${hero.tag}</div>
+        <div class="bonus-block"><div class="bonus-label">ОТЛИЧИТЕЛЬНЫЕ ЧЕРТЫ</div><div class="bonus-body">${hero.features}</div></div>
+        <div class="bonus-block"><div class="bonus-label">ЛОР</div><div class="bonus-body">${hero.lore}</div></div>
+        <div class="bonus-block"><div class="bonus-label">ЦИТАТЫ</div>${hero.quotes.map((q) => `<div class="bonus-quote">${q}</div>`).join("")}</div>`;
+    }
+    startBonusArt(hero);
+  }
+
+  function startBonusArt(hero) {
+    if (bonusRaf) cancelAnimationFrame(bonusRaf);
+    const cv = $("bonusArt");
+    if (!cv || !cv.getContext) return;
+    const ctx = cv.getContext("2d");
+    const t0 = performance.now();
+    const draw = () => {
+      const t = (performance.now() - t0) / 1000;
+      const W = cv.width, H = cv.height;
+      // Themed vertical background
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#0a0f1c");
+      g.addColorStop(0.55, "#10182b");
+      g.addColorStop(1, "#060a14");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      // Glow behind hero
+      const bx = W / 2, by = H * 0.62;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+      const grd = ctx.createRadialGradient(bx, by, 4, bx, by, 92 + pulse * 10);
+      grd.addColorStop(0, hero.glow);
+      grd.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, W, H);
+      // Floor line
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fillRect(14, by + 88, W - 28, 1);
+      // Hero sprite (bobbing)
+      const imgA = imgs[hero.art[0]];
+      const imgB = imgs[hero.art[1]];
+      const frame = Math.floor(t * 3.2) % 2 === 0 ? imgA : imgB;
+      if (frame && frame.naturalWidth) {
+        const bob = Math.sin(t * 3.2) * 4;
+        const scale = hero.id === "1x" ? 3.6 : 4.2;
+        const sw = frame.naturalWidth * scale;
+        const sh = frame.naturalHeight * scale;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(frame, bx - sw / 2, by - sh / 2 + bob - 24, sw, sh);
+      }
+      bonusRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
   function openMenu() {
     stopWellDoneVideo();
     mode = "menu";
@@ -14584,6 +14712,10 @@
   $("btnPlay").onclick = () => { playSfx("click"); startLevel(1, true, false); };
   $("btnLevelSelect").onclick = () => { playSfx("click"); openLevelSelect(); };
   $("btnMenuSound").onclick = () => { unlockAudio(); toggleMute(); playSfx("click"); };
+  $("btnMenuBonus").onclick = () => { unlockAudio(); playSfx("click"); openBonusOverlay(); };
+  $("btnBonusBack").onclick = () => { playSfx("click"); openMenu(); };
+  $("btnBonusPrev").onclick = () => { playSfx("click"); bonusIdx = (bonusIdx - 1 + GG_BONUS_HEROES.length) % GG_BONUS_HEROES.length; renderBonusPage(); };
+  $("btnBonusNext").onclick = () => { playSfx("click"); bonusIdx = (bonusIdx + 1) % GG_BONUS_HEROES.length; renderBonusPage(); };
   $("btnHudMute").onclick = () => { unlockAudio(); toggleMute(); };
   $("btnHudPause").onclick = () => togglePause();
   $("btnLevelsBack").onclick = () => { playSfx("click"); openMenu(); };
