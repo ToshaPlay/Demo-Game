@@ -77,18 +77,26 @@ func _ready() -> void:
 	for bname in BGM_NAMES:
 		var bpath_mp3 := "res://Assets/Audio/bgm_%s.mp3" % bname
 		var bpath_wav := "res://Assets/Audio/bgm_%s.wav" % bname
-		var bpath := bpath_mp3 if ResourceLoader.exists(bpath_mp3) else bpath_wav
-		if ResourceLoader.exists(bpath):
-			var stream: Resource = load(bpath)
-			if stream is AudioStreamWAV:
-				stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				stream.loop_begin = 0
-				stream.loop_end = int(stream.get_length() * stream.mix_rate)
-			elif stream is AudioStreamMP3:
-				stream.loop = not (bname in BGM_NO_LOOP)
-				if BGM_LOOP_OFFSETS.has(bname):
-					stream.loop_offset = float(BGM_LOOP_OFFSETS[bname])
-			bgm_streams[bname] = stream
+		var stream: Resource
+		if ResourceLoader.exists(bpath_mp3):
+			var s_mp3: Resource = load(bpath_mp3)
+			if not s_mp3.is_null():
+				stream = s_mp3
+		if stream.is_null() and ResourceLoader.exists(bpath_wav):
+			var s_wav: Resource = load(bpath_wav)
+			if not s_wav.is_null():
+				stream = s_wav
+		if stream.is_null():
+			continue
+		if stream is AudioStreamWAV:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+			stream.loop_end = int(stream.get_length() * stream.mix_rate)
+		elif stream is AudioStreamMP3:
+			stream.loop = not (bname in BGM_NO_LOOP)
+			if BGM_LOOP_OFFSETS.has(bname):
+				stream.loop_offset = float(BGM_LOOP_OFFSETS[bname])
+		bgm_streams[bname] = stream
 	for i in range(8):
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
