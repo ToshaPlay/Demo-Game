@@ -671,6 +671,8 @@ func _update_bot(h: Dictionary, dt: float) -> void:
 		_hero_basic_attack(h)
 
 func _end_game(vic: bool) -> void:
+	if over:
+		return
 	over = true
 	victory = vic
 	over_t = 0.0
@@ -879,7 +881,7 @@ func _process(delta: float) -> void:
 		if h["hp"] > 0:
 			all_dead = false
 			break
-	if all_dead:
+	if all_dead and not over:
 		_end_game(false)
 		return
 	var focus_x: float = heroes[0]["x"]
