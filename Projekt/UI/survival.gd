@@ -988,7 +988,7 @@ func _draw() -> void:
 	# HUD
 	var tm: float = maxf(0.0, phase_timer)
 	var mm: int = int(tm / 60.0)
-var ss: int = int(tm - mm * 60.0)
+	var ss: int = int(tm - mm * 60.0)
 	var timer_str: String = "%d:%02d" % [mm, ss]
 	draw_rect(Rect2(W / 2.0 - 90.0, 12.0, 180.0, 34.0), Color(0.0, 0.0, 0.0, 0.6), true)
 	var tcol: Color = Color(1.0, 0.16, 0.28) if phase_timer < 15.0 else Color(1.0, 0.38, 0.56)
