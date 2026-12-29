@@ -70,6 +70,8 @@ var _keys_down := {}
 var _keys_pressed_this_frame := {}
 
 var _font: Font = null
+var _view_scale: float = 2.0
+var _view_off: Vector2 = Vector2.ZERO
 
 func _key_down(keycode: int) -> bool:
 	return _keys_down.get(keycode, false)
@@ -90,6 +92,7 @@ func _ready() -> void:
 	clip_contents = true
 	set_process(true)
 	set_process_input(true)
+	_update_view_metrics()
 	rng.randomize()
 	_font = get_theme_default_font()
 	_load_textures()
@@ -120,6 +123,13 @@ func _load_textures() -> void:
 		var bp := "res://Assets/Sprites/gunsaw_%s.png" % sid
 		if ResourceLoader.exists(bp):
 			enemy_tex[sid] = load(bp)
+
+func _update_view_metrics() -> void:
+	var vp: Vector2 = size
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = get_viewport_rect().size
+	_view_scale = maxf(0.1, minf(vp.x / W, vp.y / H))
+	_view_off = (vp - Vector2(W * _view_scale, H * _view_scale)) * 0.5
 
 func _init_embers() -> void:
 	for i in range(50):
@@ -899,6 +909,11 @@ func _input(event: InputEvent) -> void:
 			get_tree().change_scene_to_file("res://UI/main_menu.tscn")
 
 func _draw() -> void:
+	_update_view_metrics()
+	var zs: float = _view_scale
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(0.0, 0.0, size.x, size.y), Color(0.039, 0.024, 0.048))
+	draw_set_transform(_view_off, 0.0, Vector2(zs, zs))
 	var cx: int = int(cam_x)
 	var shx: float = (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
 	var shy: float = (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
