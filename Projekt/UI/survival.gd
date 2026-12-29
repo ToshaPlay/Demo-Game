@@ -31,25 +31,25 @@ const PHASES := [
 ]
 
 var rng := RandomNumberGenerator.new()
-var t := 0.0
-var phase_idx := 0
-var phase := "2v3"
-var phase_timer := PHASE_TIME
-var hit_stop := 0.0
-var shake := 0.0
-var flash_a := 0.0
-var flash_col := Color.WHITE
-var combo := 0
-var combo_t := 0.0
-var score := 0.0
-var kills := 0
-var banner_t := 0.0
-var banner_txt := ""
-var banner_col := Color(1.0, 0.38, 0.56)
-var cam_x := W / 2.0
-var over := false
-var over_t := 0.0
-var victory := false
+var t: float = 0.0
+var phase_idx: int = 0
+var phase: String = "2v3"
+var phase_timer: float = PHASE_TIME
+var hit_stop: float = 0.0
+var shake: float = 0.0
+var flash_a: float = 0.0
+var flash_col: Color = Color.WHITE
+var combo: int = 0
+var combo_t: float = 0.0
+var score: float = 0.0
+var kills: int = 0
+var banner_t: float = 0.0
+var banner_txt: String = ""
+var banner_col: Color = Color(1.0, 0.38, 0.56)
+var cam_x: float = W / 2.0
+var over: bool = false
+var over_t: float = 0.0
+var victory: bool = false
 var prev_enemy_ids: Array = []
 
 var heroes: Array = []
@@ -69,6 +69,8 @@ var enemy_tex := {}
 var _keys_down := {}
 var _keys_pressed_this_frame := {}
 
+var _font: Font = null
+
 func _key_down(keycode: int) -> bool:
 	return _keys_down.get(keycode, false)
 
@@ -78,20 +80,25 @@ func _key_pressed(keycode: int) -> bool:
 func _clear_pressed() -> void:
 	_keys_pressed_this_frame.clear()
 
+func _dist(x1: float, y1: float, x2: float, y2: float) -> float:
+	var dx: float = x2 - x1
+	var dy: float = y2 - y1
+	return sqrt(dx * dx + dy * dy)
+
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
 	set_process(true)
 	set_process_input(true)
 	rng.randomize()
+	_font = get_theme_default_font()
 	_load_textures()
 	_init_embers()
 	AudioManager.play_bgm("survival")
 	_start_phase(0)
 
 func _load_textures() -> void:
-	# Hero textures (subset needed for survival)
-	var h_keys := ["idle_0", "idle_1", "hurt", "hurt_0", "hurt_1", "jump_0", "ko", "block", "parry_0"]
+	var h_keys := ["idle_0", "idle_1", "hurt", "hurt_0", "hurt_1", "jump_0", "ko"]
 	for hk in h_keys:
 		var gg_path := "res://Assets/Sprites/gg_hero_%s.png" % hk
 		if ResourceLoader.exists(gg_path):
@@ -105,7 +112,6 @@ func _load_textures() -> void:
 		var onex_path := "res://Assets/Sprites/gg_1x_%s.png" % hk
 		if ResourceLoader.exists(onex_path):
 			hero_tex["1x_%s" % hk] = load(onex_path)
-	# Enemy textures
 	for sid in ENEMY_POOL:
 		for st in ["idle", "idle_1", "hurt_0", "attack", "jump_0", "death"]:
 			var p := "res://Assets/Sprites/gunsaw_%s_%s.png" % [sid, st]
@@ -134,7 +140,7 @@ func _hero_img(skin: String, hk: String) -> Texture2D:
 	return hero_tex.get("rift_idle_0", null)
 
 func _pick_heroes(prev_a: String, prev_b: String) -> Array:
-	var a := prev_a
+	var a: String = prev_a
 	var b: String = prev_b
 	for i in range(30):
 		a = HEROES[rng.randi_range(0, HEROES.size() - 1)]
@@ -145,9 +151,9 @@ func _pick_heroes(prev_a: String, prev_b: String) -> Array:
 
 func _pick_enemy_ids(count: int, prev: Array) -> Array:
 	var ids: Array = []
-	var used := {}
 	for v in prev:
-		used[v] = true
+		if not ids.has(v):
+			ids.append(v)
 	while ids.size() < count:
 		var id := ENEMY_POOL[rng.randi_range(0, ENEMY_POOL.size() - 1)]
 		if not ids.has(id):
@@ -155,8 +161,8 @@ func _pick_enemy_ids(count: int, prev: Array) -> Array:
 	return ids
 
 func _spawn_enemy(sid: String, sx: float) -> void:
-	var sp := GunsawData.get_spec(sid)
-	var mhp := maxi(3, int(sp["hp"]) + 1)
+	var sp: Dictionary = GunsawData.get_spec(sid)
+	var mhp: int = maxi(3, int(sp["hp"]) + 1)
 	var e := {
 		"id": sid, "sp": sp, "x": sx, "y": FLOOR_Y - 14.0,
 		"vx": 0.0, "vy": 0.0, "dir": -1.0,
@@ -167,29 +173,29 @@ func _spawn_enemy(sid: String, sx: float) -> void:
 		"dead": false, "dead_t": 0.0, "tongue_t": 0.0,
 		"rage": false, "say_cd": rng.randf_range(2.0, 4.0),
 		"alive_t": 0.0, "hurt_t": 0.0, "grounded": true,
-		"elite": false, "laser_t": 0.0, "shield_t": 0.0,
+		"elite": false,
 	}
 	enemies.append(e)
 	_sv_ring(sx, FLOOR_Y - 14.0, sp["color"], 40.0, 180.0, 3.0)
 	_sv_particles(sx, FLOOR_Y - 14.0, 12, sp["color"], 40.0, 150.0, 120.0, 0.4, 2.2)
 
 func _start_phase(idx: int) -> void:
-	var ph := PHASES[idx]
+	var ph: Dictionary = PHASES[idx]
 	phase_idx = idx
 	phase = ph["tag"]
 	phase_timer = PHASE_TIME
 	enemies.clear()
 	projs.clear()
-	var prev_a := heroes[0]["skin"] if heroes.size() > 0 else ""
-	var prev_b := heroes[1]["skin"] if heroes.size() > 1 else ""
-	var hs := _pick_heroes(prev_a, prev_b)
+	var prev_a: String = heroes[0]["skin"] if heroes.size() > 0 else ""
+	var prev_b: String = heroes[1]["skin"] if heroes.size() > 1 else ""
+	var hs: Array = _pick_heroes(prev_a, prev_b)
 	heroes.clear()
 	heroes.append(_make_hero(hs[0], 220.0, 1.0, true))
 	heroes.append(_make_hero(hs[1], ARENA_W - 220.0, -1.0, false))
-	var ids := _pick_enemy_ids(int(ph["enemies"]), prev_enemy_ids)
+	var ids: Array = _pick_enemy_ids(int(ph["enemies"]), prev_enemy_ids)
 	prev_enemy_ids = ids.duplicate()
 	for i in range(ids.size()):
-		var sx := clampf(ARENA_W / 2.0 + (float(i) - float(ids.size() - 1) / 2.0) * 130.0, 80.0, ARENA_W - 80.0)
+		var sx: float = clampf(ARENA_W / 2.0 + (float(i) - float(ids.size() - 1) / 2.0) * 130.0, 80.0, ARENA_W - 80.0)
 		_spawn_enemy(ids[i], sx)
 	banner_t = 2.0
 	banner_txt = "ФАЗА: %s" % ph["label"]
@@ -211,24 +217,24 @@ func _make_hero(skin: String, x: float, facing: float, is_player: bool) -> Dicti
 	}
 
 func _nearest_hero(x: float, y: float) -> Dictionary:
-	var best := null
-	var bd := 99999.0
+	var best: Dictionary = null
+	var bd: float = 99999.0
 	for h in heroes:
 		if h["hp"] <= 0:
 			continue
-		var d := distance(x, y, h["x"], h["y"])
+		var d: float = _dist(x, y, h["x"], h["y"])
 		if d < bd:
 			bd = d
 			best = h
 	return best
 
 func _nearest_enemy(x: float, y: float) -> Dictionary:
-	var best := null
-	var bd := 99999.0
+	var best: Dictionary = null
+	var bd: float = 99999.0
 	for e in enemies:
 		if e["dead"]:
 			continue
-		var d := distance(x, y, e["x"], e["y"])
+		var d: float = _dist(x, y, e["x"], e["y"])
 		if d < bd:
 			bd = d
 			best = e
@@ -239,8 +245,8 @@ func _sv_ring(x: float, y: float, col: Color, max_r: float, spd: float, lw: floa
 
 func _sv_particles(x: float, y: float, count: int, col: Color, spd_min: float, spd_max: float, grav: float, life_max: float, sz: float) -> void:
 	for i in range(count):
-		var a := rng.randf_range(0.0, TAU)
-		var sp := rng.randf_range(spd_min, spd_max)
+		var a: float = rng.randf_range(0.0, TAU)
+		var sp: float = rng.randf_range(spd_min, spd_max)
 		particles.append({
 			"x": x, "y": y,
 			"vx": cos(a) * sp, "vy": sin(a) * sp - 30.0,
@@ -255,14 +261,20 @@ func _sv_popup(x: float, y: float, txt: String, col: Color) -> void:
 	popups.append({"x": x, "y": y, "txt": txt, "col": col, "life": 0.9, "max": 0.9})
 
 func _lead_dir(e: Dictionary, proj_spd: float, hx: float, hy: float) -> Vector2:
-	var dist := distance(hx, hy - 4.0, e["x"], e["y"] - 4.0)
-	var lt := minf(0.5, dist / maxf(80.0, proj_spd)) * 0.5
-	var tx := clampf(hx, 24.0, ARENA_W - 24.0)
-	var ty := clampf(hy, 42.0, FLOOR_Y - 12.0)
-	var dx := tx - e["x"]
-	var dy := ty - (e["y"] - 4.0)
-	var ln := maxf(distance(0.0, 0.0, dx, dy), 1.0)
+	var dist: float = _dist(hx, hy - 4.0, e["x"], e["y"] - 4.0)
+	var lt: float = minf(0.5, dist / maxf(80.0, proj_spd)) * 0.5
+	var tx: float = clampf(hx, 24.0, ARENA_W - 24.0)
+	var ty: float = clampf(hy, 42.0, FLOOR_Y - 12.0)
+	var dx: float = tx - e["x"]
+	var dy: float = ty - (e["y"] - 4.0)
+	var ln: float = maxf(sqrt(dx * dx + dy * dy), 1.0)
 	return Vector2(dx / ln, dy / ln)
+
+func _add_proj(x: float, y: float, vx: float, vy: float, r: float, col: Color, kind: String, grav: float, dmg: int, ref: bool, life: float) -> void:
+	projs.append({
+		"x": x, "y": y, "vx": vx, "vy": vy, "r": r, "col": col,
+		"kind": kind, "grav": grav, "src": "", "dmg": dmg, "ref": ref, "life": life,
+	})
 
 func _enemy_attack(e: Dictionary) -> void:
 	var sid: String = e["id"]
@@ -271,22 +283,23 @@ func _enemy_attack(e: Dictionary) -> void:
 	e["state"] = "attack"
 	e["st_t"] = 0.42
 	e["atk_cd"] = float(sp["atk_cd"]) * rng.randf_range(0.85, 1.2)
-	var target := _nearest_hero(e["x"], e["y"])
+	var target: Dictionary = _nearest_hero(e["x"], e["y"])
 	if target == null:
 		return
-	var px := e["x"] + d * 14.0
-	var py := e["y"] - 4.0
-	_sv_muzzle(px, py, sp["color"], 16.0 if sid in ["orange", "baron"] else 11.0)
+	var px: float = e["x"] + d * 14.0
+	var py: float = e["y"] - 4.0
+	var muzzle_r: float = 16.0 if sid in ["orange", "baron"] else 11.0
+	_sv_muzzle(px, py, sp["color"], muzzle_r)
 	_sv_particles(px, py, 4, Color(1.0, 0.90, 0.55), 30.0, 95.0, 260.0, 0.28, 1.8)
-	var proj_spd := 185.0
+	var proj_spd: float = 185.0
 	if sid == "albino":
 		proj_spd = 255.0
 	elif sid == "orange":
 		proj_spd = 138.0
 	elif sid == "velvet":
 		proj_spd = 150.0
-	var ld := _lead_dir(e, proj_spd, target["x"], target["y"])
-	var atk_mode := rng.randi_range(0, 2)
+	var ld: Vector2 = _lead_dir(e, proj_spd, target["x"], target["y"])
+	var atk_mode: int = rng.randi_range(0, 2)
 	if atk_mode == 0:
 		if sid == "experiment":
 			_add_proj(px, py, ld.x * 185.0, ld.y * 185.0, 3.5, sp["color"], "bullet", 0.0, 2, false, 2.6)
@@ -307,11 +320,11 @@ func _enemy_attack(e: Dictionary) -> void:
 		elif sid == "roza":
 			_add_proj(px, py, d * 175.0, 0.0, 4.4, Color(0.58, 0.96, 1.0), "frost", 0.0, 2, false, 2.6)
 		elif sid == "voyager":
-			var vd := 1.0 if target["x"] >= e["x"] else -1.0
+			var vd: float = 1.0 if target["x"] >= e["x"] else -1.0
 			_add_proj(e["x"], e["y"] - 4.0, vd * 215.0, 0.0, 4.4, Color(0.92, 0.36, 0.90), "shadow", 0.0, 3, false, 2.0)
 		elif sid == "baron":
 			for vy0 in [-52.0, 0.0, 52.0]:
-				var cc := Color(1.0, 0.80, 0.28) if vy0 != 0.0 else Color(1.0, 0.30, 0.24)
+				var cc: Color = Color(1.0, 0.80, 0.28) if vy0 != 0.0 else Color(1.0, 0.30, 0.24)
 				_add_proj(px, py, d * 165.0, vy0, 4.6, cc, "heavy", 0.0, 3, false, 2.6)
 		elif sid == "chik":
 			e["vy"] = -235.0
@@ -338,8 +351,8 @@ func _enemy_attack(e: Dictionary) -> void:
 				e["vy"] = -165.0
 				e["vx"] = -d * 95.0
 				for a in [-0.26, 0.0, 0.26]:
-					var cs := cos(a)
-					var sn := sin(a)
+					var cs: float = cos(a)
+					var sn: float = sin(a)
 					_add_proj(px, py, (ld.x * cs - ld.y * sn) * 165.0, (ld.x * sn + ld.y * cs) * 165.0, 3.6, sp["color"], "bullet", 0.0, 2, false, 2.4)
 			else:
 				e["vx"] = d * 145.0
@@ -359,8 +372,8 @@ func _enemy_attack(e: Dictionary) -> void:
 		elif sid == "orange":
 			if atk_mode == 1:
 				for a in [-0.30, -0.10, 0.10, 0.30]:
-					var cs2 := cos(a)
-					var sn2 := sin(a)
+					var cs2: float = cos(a)
+					var sn2: float = sin(a)
 					_add_proj(px, py, (ld.x * cs2 - ld.y * sn2) * 135.0, (ld.x * sn2 + ld.y * cs2) * 135.0, 4.8, Color(1.0, 0.72, 0.36), "heavy", 0.0, 3, false, 2.4)
 			else:
 				e["vx"] = d * 140.0
@@ -370,8 +383,8 @@ func _enemy_attack(e: Dictionary) -> void:
 		elif sid == "milky":
 			if atk_mode == 1:
 				for a in [-0.22, 0.0, 0.22]:
-					var cs3 := cos(a)
-					var sn3 := sin(a)
+					var cs3: float = cos(a)
+					var sn3: float = sin(a)
 					_add_proj(px, py, (ld.x * cs3 - ld.y * sn3) * 205.0, (ld.x * sn3 + ld.y * cs3) * 205.0, 3.6, Color(0.86, 0.96, 1.0), "bullet", 0.0, 2, false, 2.5)
 			else:
 				e["vy"] = -155.0
@@ -400,8 +413,8 @@ func _enemy_attack(e: Dictionary) -> void:
 		elif sid == "roza":
 			if atk_mode == 1:
 				for a in [-0.20, 0.0, 0.20]:
-					var cs4 := cos(a)
-					var sn4 := sin(a)
+					var cs4: float = cos(a)
+					var sn4: float = sin(a)
 					_add_proj(px, py, (ld.x * cs4 - ld.y * sn4) * 175.0, (ld.x * sn4 + ld.y * cs4) * 175.0, 4.2, Color(0.58, 0.96, 1.0), "frost", 0.0, 2, false, 2.6)
 			else:
 				for ox in [-24.0, 24.0]:
@@ -413,14 +426,14 @@ func _enemy_attack(e: Dictionary) -> void:
 					_add_proj(e["x"], e["y"] + 6.0, s * 185.0, 0.0, 6.2, Color(1.0, 0.32, 0.26), "heavy", 0.0, 3, false, 2.6)
 			else:
 				for a in [-0.28, -0.10, 0.10, 0.28]:
-					var cs5 := cos(a)
-					var sn5 := sin(a)
+					var cs5: float = cos(a)
+					var sn5: float = sin(a)
 					_add_proj(px, py, (ld.x * cs5 - ld.y * sn5) * 195.0, (ld.x * sn5 + ld.y * cs5) * 195.0 - 20.0, 4.6, Color(1.0, 0.78, 0.28), "heavy", 0.0, 3, false, 2.8)
 		elif sid == "velvet":
 			if atk_mode == 1:
 				for a in [-0.28, 0.0, 0.28]:
-					var cs6 := cos(a)
-					var sn6 := sin(a)
+					var cs6: float = cos(a)
+					var sn6: float = sin(a)
 					_add_proj(px, py, (ld.x * cs6 - ld.y * sn6) * 152.0, (ld.x * sn6 + ld.y * cs6) * 152.0, 4.8, Color(0.95, 0.97, 1.0), "web", 140.0, 2, false, 2.8)
 			else:
 				e["vy"] = -235.0
@@ -452,15 +465,9 @@ func _enemy_attack(e: Dictionary) -> void:
 				e["vy"] = -235.0
 				e["vx"] = d * 145.0
 				for a in [-0.25, 0.0, 0.25]:
-					var cs7 := cos(a)
-					var sn7 := sin(a)
+					var cs7: float = cos(a)
+					var sn7: float = sin(a)
 					_add_proj(px, py, (ld.x * cs7 - ld.y * sn7) * 175.0, (ld.x * sn7 + ld.y * cs7) * 175.0, 4.0, sp["color"], "bullet", 0.0, 2, false, 2.2)
-
-func _add_proj(x: float, y: float, vx: float, vy: float, r: float, col: Color, kind: String, grav: float, dmg: int, ref: bool, life: float) -> void:
-	projs.append({
-		"x": x, "y": y, "vx": vx, "vy": vy, "r": r, "col": col,
-		"kind": kind, "grav": grav, "src": "", "dmg": dmg, "ref": ref, "life": life,
-	})
 
 func _hurt_enemy(e: Dictionary, dmg: int) -> void:
 	if e["dead"]:
@@ -480,7 +487,7 @@ func _hurt_enemy(e: Dictionary, dmg: int) -> void:
 		combo += 1
 		combo_t = 4.2
 		kills += 1
-		var gain := 100.0 * (1.0 + float(combo) * 0.1)
+		var gain: float = 100.0 * (1.0 + float(combo) * 0.1)
 		score += gain
 		_sv_particles(e["x"], e["y"], 18, e["sp"]["color"], 60.0, 220.0, 140.0, 0.6, 3.0)
 		_sv_ring(e["x"], e["y"], e["sp"]["color"], 50.0, 240.0, 4.0)
@@ -507,23 +514,24 @@ func _hurt_hero(h: Dictionary, dmg: int, src_x: float) -> void:
 	AudioManager.play_sfx("hurt", 1.0)
 	if h["hp"] <= 0:
 		h["state"] = "ko"
-		_sv_popup(h["x"], h["y"] - 30.0, "НОКАУТ!", HERO_COLORS.get(h["skin"], Color(1.0, 0.20, 0.30)))
+		var hc: Color = HERO_COLORS.get(h["skin"], Color(1.0, 0.20, 0.30))
+		_sv_popup(h["x"], h["y"] - 30.0, "НОКАУТ!", hc)
 		AudioManager.play_sfx("stomp", 0.7)
-		_sv_ring(h["x"], h["y"], HERO_COLORS.get(h["skin"], Color(1.0, 0.20, 0.30)), 60.0, 260.0, 4.0)
+		_sv_ring(h["x"], h["y"], hc, 60.0, 260.0, 4.0)
 
 func _hero_basic_attack(h: Dictionary) -> void:
 	if h["atk_cd"] > 0.0 or h["hp"] <= 0:
 		return
-	var e := _nearest_enemy(h["x"], h["y"])
+	var e: Dictionary = _nearest_enemy(h["x"], h["y"])
 	if e == null:
 		return
 	h["atk_cd"] = 0.45
 	h["attack_t"] = 0.2
-	var dx := e["x"] - h["x"]
-	var dy := (e["y"] - 4.0) - h["y"]
-	var ln := maxf(distance(0.0, 0.0, dx, dy), 1.0)
-	var px := h["x"] + h["facing"] * 14.0
-	var py := h["y"] - 4.0
+	var dx: float = e["x"] - h["x"]
+	var dy: float = (e["y"] - 4.0) - h["y"]
+	var ln: float = maxf(sqrt(dx * dx + dy * dy), 1.0)
+	var px: float = h["x"] + h["facing"] * 14.0
+	var py: float = h["y"] - 4.0
 	_sv_muzzle(px, py, Color(1.0, 0.90, 0.55), 11.0)
 	_sv_particles(px, py, 4, Color(1.0, 0.90, 0.55), 30.0, 95.0, 260.0, 0.24, 1.8)
 	_add_proj(px, py, (dx / ln) * 320.0, (dy / ln) * 320.0, 3.5, Color(1.0, 0.90, 0.55), "bullet", 0.0, 2, true, 2.0)
@@ -532,7 +540,7 @@ func _hero_basic_attack(h: Dictionary) -> void:
 func _hero_enemy_attack(h: Dictionary) -> void:
 	if h["enemy_atk_cd"] > 0.0 or h["hp"] <= 0:
 		return
-	var e := _nearest_enemy(h["x"], h["y"])
+	var e: Dictionary = _nearest_enemy(h["x"], h["y"])
 	if e == null:
 		return
 	h["enemy_atk_cd"] = 2.2
@@ -540,60 +548,62 @@ func _hero_enemy_attack(h: Dictionary) -> void:
 	var sp: Dictionary = e["sp"]
 	var sid: String = e["id"]
 	var d: float = h["facing"]
-	var px := h["x"] + d * 14.0
-	var py := h["y"] - 4.0
+	var px: float = h["x"] + d * 14.0
+	var py: float = h["y"] - 4.0
 	_sv_muzzle(px, py, sp["color"], 16.0)
 	_sv_particles(px, py, 8, Color(1.0, 0.90, 0.55), 40.0, 130.0, 260.0, 0.3, 2.0)
 	_sv_ring(px, py, sp["color"], 40.0, 220.0, 3.0)
 	_sv_popup(h["x"], h["y"] - 34.0, "АТАКА: %s!" % sp["name"].to_upper(), sp["color"])
 	AudioManager.play_sfx("sfx_1x_mass", 0.9)
 	shake = maxf(shake, 4.0)
-	var ld := Vector2(e["x"] - h["x"], (e["y"] - 4.0) - h["y"])
-	var ln := maxf(ld.length(), 1.0)
-	ld = ld / ln
+	var ldx: float = e["x"] - h["x"]
+	var ldy: float = (e["y"] - 4.0) - h["y"]
+	var ld_len: float = maxf(sqrt(ldx * ldx + ldy * ldy), 1.0)
+	var ld_x: float = ldx / ld_len
+	var ld_y: float = ldy / ld_len
 	if sid == "baron":
 		for vy0 in [-52.0, 0.0, 52.0]:
-			var cc := Color(1.0, 0.80, 0.28) if vy0 != 0.0 else Color(1.0, 0.30, 0.24)
-			_add_proj(px, py, ld.x * 200.0, ld.y * 200.0 + vy0, 4.6, cc, "heavy", 0.0, 3, true, 2.4)
+			var cc: Color = Color(1.0, 0.80, 0.28) if vy0 != 0.0 else Color(1.0, 0.30, 0.24)
+			_add_proj(px, py, ld_x * 200.0, ld_y * 200.0 + vy0, 4.6, cc, "heavy", 0.0, 3, true, 2.4)
 	elif sid == "orange":
 		for a in [-0.30, -0.10, 0.10, 0.30]:
-			var cs := cos(a)
-			var sn := sin(a)
-			_add_proj(px, py, (ld.x * cs - ld.y * sn) * 180.0, (ld.x * sn + ld.y * cs) * 180.0, 4.8, Color(1.0, 0.72, 0.36), "heavy", 0.0, 3, true, 2.4)
+			var cs: float = cos(a)
+			var sn: float = sin(a)
+			_add_proj(px, py, (ld_x * cs - ld_y * sn) * 180.0, (ld_x * sn + ld_y * cs) * 180.0, 4.8, Color(1.0, 0.72, 0.36), "heavy", 0.0, 3, true, 2.4)
 	elif sid == "milky":
 		for a in [-0.22, 0.0, 0.22]:
-			var cs2 := cos(a)
-			var sn2 := sin(a)
-			_add_proj(px, py, (ld.x * cs2 - ld.y * sn2) * 220.0, (ld.x * sn2 + ld.y * cs2) * 220.0, 3.6, Color(0.86, 0.96, 1.0), "bullet", 0.0, 2, true, 2.5)
+			var cs2: float = cos(a)
+			var sn2: float = sin(a)
+			_add_proj(px, py, (ld_x * cs2 - ld_y * sn2) * 220.0, (ld_x * sn2 + ld_y * cs2) * 220.0, 3.6, Color(0.86, 0.96, 1.0), "bullet", 0.0, 2, true, 2.5)
 	elif sid == "shelly":
 		for v in [[-1.0, 0.0], [1.0, 0.0], [-0.7, -0.7], [0.7, -0.7]]:
 			_add_proj(px, py, v[0] * 180.0, v[1] * 180.0, 5.0, Color(0.74, 1.0, 0.0), "heavy", 0.0, 3, true, 2.4)
 	elif sid == "roza":
 		for a in [-0.20, 0.0, 0.20]:
-			var cs3 := cos(a)
-			var sn3 := sin(a)
-			_add_proj(px, py, (ld.x * cs3 - ld.y * sn3) * 200.0, (ld.x * sn3 + ld.y * cs3) * 200.0, 4.2, Color(0.58, 0.96, 1.0), "frost", 0.0, 2, true, 2.6)
+			var cs3: float = cos(a)
+			var sn3: float = sin(a)
+			_add_proj(px, py, (ld_x * cs3 - ld_y * sn3) * 200.0, (ld_x * sn3 + ld_y * cs3) * 200.0, 4.2, Color(0.58, 0.96, 1.0), "frost", 0.0, 2, true, 2.6)
 	elif sid == "velvet":
 		for a in [-0.28, 0.0, 0.28]:
-			var cs4 := cos(a)
-			var sn4 := sin(a)
-			_add_proj(px, py, (ld.x * cs4 - ld.y * sn4) * 170.0, (ld.x * sn4 + ld.y * cs4) * 170.0, 4.8, Color(0.95, 0.97, 1.0), "web", 140.0, 2, true, 2.8)
+			var cs4: float = cos(a)
+			var sn4: float = sin(a)
+			_add_proj(px, py, (ld_x * cs4 - ld_y * sn4) * 170.0, (ld_x * sn4 + ld_y * cs4) * 170.0, 4.8, Color(0.95, 0.97, 1.0), "web", 140.0, 2, true, 2.8)
 	elif sid == "dune":
 		for a in [-0.25, 0.0, 0.25]:
-			var cs5 := cos(a)
-			var sn5 := sin(a)
-			_add_proj(px, py, (ld.x * cs5 - ld.y * sn5) * 200.0, (ld.x * sn5 + ld.y * cs5) * 200.0, 4.0, sp["color"], "bullet", 0.0, 2, true, 2.2)
+			var cs5: float = cos(a)
+			var sn5: float = sin(a)
+			_add_proj(px, py, (ld_x * cs5 - ld_y * sn5) * 200.0, (ld_x * sn5 + ld_y * cs5) * 200.0, 4.0, sp["color"], "bullet", 0.0, 2, true, 2.2)
 	elif sid == "albino":
-		_add_proj(px, py, ld.x * 280.0, ld.y * 280.0, 3.5, Color(1.0, 0.96, 0.85), "bullet", 0.0, 3, true, 2.4)
+		_add_proj(px, py, ld_x * 280.0, ld_y * 280.0, 3.5, Color(1.0, 0.96, 0.85), "bullet", 0.0, 3, true, 2.4)
 	else:
 		for a in [-0.18, 0.0, 0.18]:
-			var cs6 := cos(a)
-			var sn6 := sin(a)
-			_add_proj(px, py, (ld.x * cs6 - ld.y * sn6) * 240.0, (ld.x * sn6 + ld.y * cs6) * 240.0, 3.8, sp["color"], "bullet", 0.0, 2, true, 2.4)
+			var cs6: float = cos(a)
+			var sn6: float = sin(a)
+			_add_proj(px, py, (ld_x * cs6 - ld_y * sn6) * 240.0, (ld_x * sn6 + ld_y * cs6) * 240.0, 3.8, sp["color"], "bullet", 0.0, 2, true, 2.4)
 
 func _update_projs(dt: float) -> void:
 	for i in range(projs.size() - 1, -1, -1):
-		var p := projs[i]
+		var p: Dictionary = projs[i]
 		p["life"] -= dt
 		p["vy"] += p["grav"] * dt
 		p["x"] += p["vx"] * dt
@@ -604,20 +614,20 @@ func _update_projs(dt: float) -> void:
 			projs.remove_at(i)
 			continue
 		if p["ref"]:
-			var hit := false
+			var hit: bool = false
 			for e in enemies:
-				if not e["dead"] and distance(p["x"], p["y"], e["x"], e["y"]) < 18.0:
+				if not e["dead"] and _dist(p["x"], p["y"], e["x"], e["y"]) < 18.0:
 					_hurt_enemy(e, p["dmg"])
 					hit = true
 					break
 			if hit:
 				projs.remove_at(i)
 		else:
-			var hit2 := false
+			var hit2: bool = false
 			for h in heroes:
 				if h["hp"] <= 0:
 					continue
-				if distance(p["x"], p["y"], h["x"], h["y"]) < p["r"] + 11.0:
+				if _dist(p["x"], p["y"], h["x"], h["y"]) < p["r"] + 11.0:
 					_hurt_hero(h, p["dmg"], p["x"])
 					hit2 = true
 					break
@@ -628,12 +638,12 @@ func _update_bot(h: Dictionary, dt: float) -> void:
 	if h["hp"] <= 0:
 		h["vx"] *= 0.8
 		return
-	var e := _nearest_enemy(h["x"], h["y"])
+	var e: Dictionary = _nearest_enemy(h["x"], h["y"])
 	if e == null:
 		h["vx"] *= 0.7
 		return
-	var dx := e["x"] - h["x"]
-	var dist := absf(dx)
+	var dx: float = e["x"] - h["x"]
+	var dist: float = absf(dx)
 	h["facing"] = 1.0 if dx >= 0.0 else -1.0
 	if dist > 140.0:
 		h["vx"] = h["facing"] * 120.0
@@ -675,16 +685,14 @@ func _process(delta: float) -> void:
 		combo_t -= delta
 		if combo_t <= 0.0:
 			combo = 0
-	# Embers
 	for em in embers:
 		em["x"] += em["vx"] * delta + sin(t * 2.1 + em["y"] * 0.05) * 8.0 * delta
 		em["y"] += em["vy"] * delta
 		if em["y"] < -4.0:
 			em["y"] = FLOOR_Y + 4.0
 			em["x"] = rng.randf_range(0.0, ARENA_W)
-	# FX arrays
 	for i in range(particles.size() - 1, -1, -1):
-		var pt := particles[i]
+		var pt: Dictionary = particles[i]
 		pt["life"] -= delta
 		pt["vy"] += pt["g"] * delta
 		pt["x"] += pt["vx"] * delta
@@ -704,11 +712,6 @@ func _process(delta: float) -> void:
 		popups[i]["y"] -= 12.0 * delta
 		if popups[i]["life"] <= 0.0:
 			popups.remove_at(i)
-	for i in range(speech_bubbles.size() - 1, -1, -1):
-		speech_bubbles[i]["life"] -= delta
-		speech_bubbles[i]["y"] -= 8.0 * delta
-		if speech_bubbles[i]["life"] <= 0.0:
-			speech_bubbles.remove_at(i)
 	for i in range(ice_patches.size() - 1, -1, -1):
 		ice_patches[i]["life"] -= delta
 		if ice_patches[i]["life"] <= 0.0:
@@ -719,7 +722,6 @@ func _process(delta: float) -> void:
 			AudioManager.play_bgm("menu")
 			get_tree().change_scene_to_file("res://UI/main_menu.tscn")
 		return
-	# Phase timer
 	phase_timer -= delta
 	if phase_timer <= 0.0:
 		if phase_idx >= PHASES.size() - 1:
@@ -727,7 +729,6 @@ func _process(delta: float) -> void:
 			return
 		_start_phase(phase_idx + 1)
 		return
-	# Heroes
 	for h in heroes:
 		h["hp_disp"] += (float(h["hp"]) - h["hp_disp"]) * minf(1.0, delta * 9.0)
 		h["hero_hurt_t"] = maxf(0.0, h["hero_hurt_t"] - delta)
@@ -745,8 +746,8 @@ func _process(delta: float) -> void:
 				h["vy"] = 0.0
 			continue
 		if h["is_player"]:
-			var move_in := (1.0 if _key_down(KEY_D) or _key_down(KEY_RIGHT) else 0.0) - (1.0 if _key_down(KEY_A) or _key_down(KEY_LEFT) else 0.0)
-			var sp_mult := 0.68 if h["frost_t"] > 0.0 else (0.60 if h["web_t"] > 0.0 else 1.0)
+			var move_in: float = (1.0 if _key_down(KEY_D) or _key_down(KEY_RIGHT) else 0.0) - (1.0 if _key_down(KEY_A) or _key_down(KEY_LEFT) else 0.0)
+			var sp_mult: float = 0.68 if h["frost_t"] > 0.0 else (0.60 if h["web_t"] > 0.0 else 1.0)
 			h["vx"] = move_in * 150.0 * sp_mult
 			if h["on_ground"]:
 				h["vy"] += GRAVITY * delta
@@ -794,7 +795,6 @@ func _process(delta: float) -> void:
 			h["state"] = "jump"
 		else:
 			h["state"] = "idle_1" if (int(t * 4.0) % 2 == 1) else "idle_0"
-	# Enemies
 	for e in enemies:
 		if e["dead"]:
 			e["dead_t"] = (e.get("dead_t", 0.0)) + delta
@@ -815,21 +815,23 @@ func _process(delta: float) -> void:
 		if e["burst"] > 0 and e["burst_t"] <= 0.0:
 			e["burst"] -= 1
 			e["burst_t"] = 0.12
-			var tgt := _nearest_hero(e["x"], e["y"])
+			var tgt: Dictionary = _nearest_hero(e["x"], e["y"])
 			if tgt:
-				var dx2 := tgt["x"] - e["x"]
-				var dy2 := (tgt["y"] - 4.0) - e["y"]
-				var ln2 := maxf(distance(0.0, 0.0, dx2, dy2), 1.0)
+				var dx2: float = tgt["x"] - e["x"]
+				var dy2: float = (tgt["y"] - 4.0) - e["y"]
+				var ln2: float = maxf(sqrt(dx2 * dx2 + dy2 * dy2), 1.0)
 				_add_proj(e["x"] + e["dir"] * 14.0, e["y"] - 4.0, (dx2 / ln2) * 200.0, (dy2 / ln2) * 200.0, 3.5, e["sp"]["color"], "bullet", 0.0, 2, false, 2.0)
-		var tgt2 := _nearest_hero(e["x"], e["y"])
+		var tgt2: Dictionary = _nearest_hero(e["x"], e["y"])
 		if tgt2 == null:
 			e["vx"] *= 0.8
 			continue
-		var dx3 := tgt2["x"] - e["x"]
+		var dx3: float = tgt2["x"] - e["x"]
 		e["dir"] = 1.0 if dx3 >= 0.0 else -1.0
-		var dist2 := absf(dx3)
-		var spd := float(e["sp"].get("chase", 60.0)) * e["spd_mult"] * (1.3 if e["rage"] else 1.0)
-		if dist2 > float(e["sp"].get("atk_range", 175.0)):
+		var dist2: float = absf(dx3)
+		var atk_range: float = float(e["sp"].get("atk_range", 175.0))
+		var chase_spd: float = float(e["sp"].get("chase", 60.0))
+		var spd: float = chase_spd * e["spd_mult"] * (1.3 if e["rage"] else 1.0)
+		if dist2 > atk_range:
 			e["vx"] = e["dir"] * spd
 		else:
 			e["vx"] *= 0.6
@@ -848,13 +850,11 @@ func _process(delta: float) -> void:
 		else:
 			e["grounded"] = false
 		e["x"] = clampf(e["x"] + e["vx"] * delta, 30.0, ARENA_W - 30.0)
-	# Remove dead enemies
 	for i in range(enemies.size() - 1, -1, -1):
 		if enemies[i]["dead"] and enemies[i].get("dead_t", 0.0) > 1.5:
 			enemies.remove_at(i)
 	_update_projs(delta)
-	# Phase transition
-	var live_count := 0
+	var live_count: int = 0
 	for e in enemies:
 		if not e["dead"]:
 			live_count += 1
@@ -864,8 +864,7 @@ func _process(delta: float) -> void:
 		else:
 			_start_phase(phase_idx + 1)
 		return
-	# All heroes dead
-	var all_dead := true
+	var all_dead: bool = true
 	for h in heroes:
 		if h["hp"] > 0:
 			all_dead = false
@@ -873,8 +872,7 @@ func _process(delta: float) -> void:
 	if all_dead:
 		_end_game(false)
 		return
-	# Camera
-	var focus_x := heroes[0]["x"]
+	var focus_x: float = heroes[0]["x"]
 	if heroes.size() > 1:
 		focus_x = (heroes[0]["x"] + heroes[1]["x"]) / 2.0
 	cam_x += (clampf(focus_x, W / 2.0, ARENA_W - W / 2.0) - cam_x) * minf(1.0, delta * 5.0)
@@ -882,7 +880,7 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
-		var kc := event.keycode
+		var kc: int = event.keycode
 		if kc != KEY_UNKNOWN:
 			if event.pressed and not event.echo:
 				_keys_down[kc] = true
@@ -901,25 +899,20 @@ func _input(event: InputEvent) -> void:
 			get_tree().change_scene_to_file("res://UI/main_menu.tscn")
 
 func _draw() -> void:
-	var cx := int(cam_x)
-	var shx := (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
-	var shy := (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
-	# Background
+	var cx: int = int(cam_x)
+	var shx: float = (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
+	var shy: float = (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
 	draw_rect(Rect2(-20, -20, W + 40, H + 40), Color(0.039, 0.024, 0.048))
-	# Floor
 	draw_rect(Rect2(cx - W / 2.0, FLOOR_Y, W, H), Color(0.102, 0.063, 0.094))
 	draw_rect(Rect2(cx - W / 2.0, FLOOR_Y, W, 4), Color(0.165, 0.094, 0.125))
-	# Embers (world space)
-	var cam_off := Vector2(-cx + shx, -H / 2.0 + shy)
+	var cam_off := Vector2(-float(cx) + shx, -H / 2.0 + shy)
 	for em in embers:
-		var a := em["a"] * minf(1.0, (em["y"] + 4.0) / FLOOR_Y)
+		var a: float = em["a"] * minf(1.0, (em["y"] + 4.0) / FLOOR_Y)
 		draw_rect(Rect2(em["x"] + cam_off.x - em["s"] / 2.0, em["y"] + cam_off.y, em["s"], em["s"]), em["col"], true, a)
-	# Ice patches
 	for ip in ice_patches:
 		draw_rect(Rect2(ip["x"] + cam_off.x - ip["w"] / 2.0, FLOOR_Y - 2.0 + cam_off.y, ip["w"], 4), Color(0.47, 0.86, 1.0, 0.15), true)
-	# Enemies
 	for e in enemies:
-		var st := "idle"
+		var st: String = "idle"
 		if e["dead"]:
 			st = "death"
 		elif e["hurt_t"] > 0.0:
@@ -930,25 +923,25 @@ func _draw() -> void:
 			st = "jump_0"
 		else:
 			st = "idle_1" if (int(t * 6.0 + e["x"]) % 2 == 1) else "idle"
-		var im := enemy_tex.get("%s_%s" % [e["id"], st], null)
+		var im: Texture2D = enemy_tex.get("%s_%s" % [e["id"], st], null)
 		if im == null:
 			im = enemy_tex.get(e["id"], null)
 		if im:
-			var ex := e["x"] + cam_off.x - im.get_width() / 2.0
-			var ey := e["y"] + cam_off.y - im.get_height()
+			var ex: float = e["x"] + cam_off.x - im.get_width() / 2.0
+			var ey: float = e["y"] + cam_off.y - im.get_height()
+			var rect := Rect2(ex, ey, im.get_width(), im.get_height())
 			if e["dir"] < 0.0:
-				draw_texture_rect(Rect2(ex + im.get_width(), ey), im, false, Vector2(-1.0, 1.0))
+				draw_texture_rect(rect, im, Color(1.0, 1.0, 1.0, 1.0), Vector2(-1.0, 1.0))
 			else:
-				draw_texture_rect(Rect2(ex, ey), im)
+				draw_texture_rect(rect, im)
 			if e["flash"] > 0.0:
-				draw_rect(Rect2(ex, ey, im.get_width(), im.get_height()), Color(1.0, 1.0, 1.0, e["flash"] * 2.0), false, e["flash"] * 2.0)
+				draw_rect(rect, Color(1.0, 1.0, 1.0, e["flash"] * 2.0), false, e["flash"] * 2.0)
 		if not e["dead"] and e["hp"] < e["max_hp"]:
-			var bw := 30.0
+			var bw: float = 30.0
 			draw_rect(Rect2(e["x"] + cam_off.x - bw / 2.0, e["y"] + cam_off.y - 38.0, bw, 4), Color(0.0, 0.0, 0.0, 0.6), true)
 			draw_rect(Rect2(e["x"] + cam_off.x - bw / 2.0, e["y"] + cam_off.y - 38.0, bw * (float(e["hp"]) / float(e["max_hp"])), 4), e["sp"]["color"], true)
-	# Heroes
 	for h in heroes:
-		var hk := "idle_0"
+		var hk: String = "idle_0"
 		if h["state"] == "ko":
 			hk = "ko"
 		elif h["state"] == "hurt":
@@ -957,77 +950,71 @@ func _draw() -> void:
 			hk = "jump_0"
 		elif h["state"] == "idle_1":
 			hk = "idle_1"
-		var him := _hero_img(h["skin"], hk)
+		var him: Texture2D = _hero_img(h["skin"], hk)
 		if him:
-			var hx := h["x"] + cam_off.x - him.get_width() / 2.0
-			var hy := h["y"] + cam_off.y - him.get_height()
+			var hx: float = h["x"] + cam_off.x - him.get_width() / 2.0
+			var hy: float = h["y"] + cam_off.y - him.get_height()
+			var hrect := Rect2(hx, hy, him.get_width(), him.get_height())
 			if h["facing"] < 0.0:
-				draw_texture_rect(Rect2(hx + him.get_width(), hy), him, false, Vector2(-1.0, 1.0))
+				draw_texture_rect(hrect, him, Color(1.0, 1.0, 1.0, 1.0), Vector2(-1.0, 1.0))
 			else:
-				draw_texture_rect(Rect2(hx, hy), him)
+				draw_texture_rect(hrect, him)
 			if h["hero_hurt_t"] > 0.0 and int(t * 24.0) % 2 == 0:
-				draw_rect(Rect2(hx, hy, him.get_width(), him.get_height()), Color(1.0, 1.0, 1.0, 0.3), false, 0.3)
-		var hcol := HERO_COLORS.get(h["skin"], Color(0.45, 0.85, 1.0))
-		var hbw := 50.0
+				draw_rect(hrect, Color(1.0, 1.0, 1.0, 0.3), false, 0.3)
+		var hcol: Color = HERO_COLORS.get(h["skin"], Color(0.45, 0.85, 1.0))
+		var hbw: float = 50.0
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw, 6), Color(0.0, 0.0, 0.0, 0.7), true)
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw * (float(h["hp"]) / float(MAX_HP)), 6), hcol, true)
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw, 6), Color(1.0, 1.0, 1.0, 0.7), false)
-		var font := get_theme_default_font()
-		draw_string(font, Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 50.0), "%s %d/20" % [HERO_NAMES.get(h["skin"], "HERO"), h["hp"]], HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(7), hcol)
-		if h["is_player"] and h["hp"] > 0:
-			draw_string(font, Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 58.0), "ТЫ", HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(8), Color(1.0, 0.88, 0.28))
-	# Projectiles
+		if _font:
+			draw_string(Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 50.0), "%s %d/20" % [HERO_NAMES.get(h["skin"], "HERO"), h["hp"]], HORIZONTAL_ALIGNMENT_CENTER, -1, 7, hcol)
+			if h["is_player"] and h["hp"] > 0:
+				draw_string(Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 58.0), "ТЫ", HORIZONTAL_ALIGNMENT_CENTER, -1, 8, Color(1.0, 0.88, 0.28))
 	for p in projs:
 		draw_circle(Vector2(p["x"] + cam_off.x, p["y"] + cam_off.y), p["r"], p["col"])
 		draw_circle(Vector2(p["x"] + cam_off.x, p["y"] + cam_off.y), p["r"] * 0.4, Color(1.0, 1.0, 1.0, 0.5))
-	# Rings
 	for r in rings:
-		draw_circle_arc(Vector2(r["x"] + cam_off.x, r["y"] + cam_off.y), r["r"], 0.0, TAU, r["col"], r["lw"])
-	# Muzzles
+		draw_arc(Vector2(r["x"] + cam_off.x, r["y"] + cam_off.y), r["r"], 0.0, TAU, 64, r["col"], r["lw"])
 	for m in muzzles:
-		var a := m["life"] / m["max"]
-		draw_circle(Vector2(m["x"] + cam_off.x, m["y"] + cam_off.y), m["r"] * (1.0 + (1.0 - a) * 0.8), m["col"], true, a)
-	# Particles
+		var ma: float = m["life"] / m["max"]
+		draw_circle(Vector2(m["x"] + cam_off.x, m["y"] + cam_off.y), m["r"] * (1.0 + (1.0 - ma) * 0.8), m["col"], true, ma)
 	for pt in particles:
-		var pa := minf(1.0, pt["life"] / pt["max"])
+		var pa: float = minf(1.0, pt["life"] / pt["max"])
 		draw_rect(Rect2(pt["x"] + cam_off.x - pt["s"] / 2.0, pt["y"] + cam_off.y - pt["s"] / 2.0, pt["s"], pt["s"]), pt["col"], true, pa)
-	# Popups
-	var f2 := get_theme_default_font()
 	for pp in popups:
-		var pa2 := minf(1.0, pp["life"] / pp["max"])
-		draw_string(f2, Vector2(pp["x"] + cam_off.x, pp["y"] + cam_off.y), pp["txt"], HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(10), pp["col"], true, pa2)
-	# HUD (screen space)
-	# Phase timer
-	var tm := maxf(0.0, phase_timer)
-	var mm := int(tm / 60.0)
-	var ss := int(tm % 60.0)
-	var timer_str := "%d:%02d" % [mm, ss]
+		var pa2: float = minf(1.0, pp["life"] / pp["max"])
+		if _font:
+			draw_string(Vector2(pp["x"] + cam_off.x, pp["y"] + cam_off.y), pp["txt"], HORIZONTAL_ALIGNMENT_CENTER, -1, 10, pp["col"], true, pa2)
+	# HUD
+	var tm: float = maxf(0.0, phase_timer)
+	var mm: int = int(tm / 60.0)
+	var ss: int = int(tm % 60.0)
+	var timer_str: String = "%d:%02d" % [mm, ss]
 	draw_rect(Rect2(W / 2.0 - 90.0, 12.0, 180.0, 34.0), Color(0.0, 0.0, 0.0, 0.6), true)
-	var tcol := Color(1.0, 0.16, 0.28) if phase_timer < 15.0 else Color(1.0, 0.38, 0.56)
+	var tcol: Color = Color(1.0, 0.16, 0.28) if phase_timer < 15.0 else Color(1.0, 0.38, 0.56)
 	draw_rect(Rect2(W / 2.0 - 90.0, 12.0, 180.0, 34.0), tcol, false, 2.0)
-	draw_string(f2, Vector2(W / 2.0, 36.0), "%s  %s" % [phase, timer_str], HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(22), tcol, true)
-	# Phase indicators
+	if _font:
+		draw_string(Vector2(W / 2.0, 36.0), "%s  %s" % [phase, timer_str], HORIZONTAL_ALIGNMENT_CENTER, -1, 22, tcol, true)
 	for i in range(PHASES.size()):
-		var ix := W / 2.0 - 36.0 + float(i) * 36.0
-		var ic := Color(1.0, 0.38, 0.56) if i == phase_idx else (Color(0.24, 1.0, 0.38) if i < phase_idx else Color(1.0, 1.0, 1.0, 0.2))
+		var ix: float = W / 2.0 - 36.0 + float(i) * 36.0
+		var ic: Color = Color(1.0, 0.38, 0.56) if i == phase_idx else (Color(0.24, 1.0, 0.38) if i < phase_idx else Color(1.0, 1.0, 1.0, 0.2))
 		draw_rect(Rect2(ix, 52.0, 24.0, 4.0), ic, true)
-	# Score / combo
-	draw_string(f2, Vector2(16.0, 28.0), "ОЧКИ: %d" % int(score), HORIZONTAL_ALIGNMENT_LEFT, -1.0, FontSize(12), Color(1.0, 0.88, 0.28), true)
-	if combo >= 2:
-		draw_string(f2, Vector2(16.0, 44.0), "КОМБО x%d" % combo, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FontSize(12), Color(1.0, 0.38, 0.56), true)
-	draw_string(f2, Vector2(16.0, H - 16.0), "A/D: движение • Space: прыжок • F: выстрел • E: атака врага • Esc: выход", HORIZONTAL_ALIGNMENT_LEFT, -1.0, FontSize(8), Color(0.74, 0.78, 0.88))
-	# Banner
+	if _font:
+		draw_string(Vector2(16.0, 28.0), "ОЧКИ: %d" % int(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.88, 0.28), true)
+		if combo >= 2:
+			draw_string(Vector2(16.0, 44.0), "КОМБО x%d" % combo, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.38, 0.56), true)
+		draw_string(Vector2(16.0, H - 16.0), "A/D: движение • Space: прыжок • F: выстрел • E: атака врага • Esc: выход", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.74, 0.78, 0.88))
 	if banner_t > 0.0:
-		var ba := minf(1.0, banner_t / 0.5)
+		var ba: float = minf(1.0, banner_t / 0.5)
 		draw_rect(Rect2(0.0, H / 2.0 - 40.0, W, 80.0), Color(0.0, 0.0, 0.0, 0.5), true, ba)
-		draw_string(f2, Vector2(W / 2.0, H / 2.0 + 10.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(32), banner_col, true, ba)
-	# Game over / victory
+		if _font:
+			draw_string(Vector2(W / 2.0, H / 2.0 + 10.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 32, banner_col, true, ba)
 	if over:
 		draw_rect(Rect2(0.0, 0.0, W, H), Color(0.0, 0.0, 0.0, 0.7), true)
-		var vc := Color(0.24, 1.0, 0.38) if victory else Color(1.0, 0.16, 0.28)
-		draw_string(f2, Vector2(W / 2.0, H / 2.0 - 10.0), "ВЫЖИВАНИЕ ЗАВЕРШЕНО" if victory else "ТЫ ПРОИГРАЛ", HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(36), vc, true)
-		draw_string(f2, Vector2(W / 2.0, H / 2.0 + 20.0), "ОЧКИ: %d  •  УБИЙСТВА: %d" % [int(score), kills], HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(18), Color(1.0, 0.88, 0.28), true)
-		draw_string(f2, Vector2(W / 2.0, H / 2.0 + 50.0), "Нажмите Space, чтобы вернуться в меню", HORIZONTAL_ALIGNMENT_CENTER, -1.0, FontSize(12), Color(0.74, 0.78, 0.88))
-	# Flash
+		var vc: Color = Color(0.24, 1.0, 0.38) if victory else Color(1.0, 0.16, 0.28)
+		if _font:
+			draw_string(Vector2(W / 2.0, H / 2.0 - 10.0), "ВЫЖИВАНИЕ ЗАВЕРШЕНО" if victory else "ТЫ ПРОИГРАЛ", HORIZONTAL_ALIGNMENT_CENTER, -1, 36, vc, true)
+			draw_string(Vector2(W / 2.0, H / 2.0 + 20.0), "ОЧКИ: %d  •  УБИЙСТВА: %d" % [int(score), kills], HORIZONTAL_ALIGNMENT_CENTER, -1, 18, Color(1.0, 0.88, 0.28), true)
+			draw_string(Vector2(W / 2.0, H / 2.0 + 50.0), "Нажмите Space, чтобы вернуться в меню", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color(0.74, 0.78, 0.88))
 	if flash_a > 0.0:
 		draw_rect(Rect2(0.0, 0.0, W, H), flash_col, true, flash_a)
