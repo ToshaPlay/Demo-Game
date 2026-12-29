@@ -5,6 +5,7 @@ extends Control
 @onready var btn_sound: Button = $Center/Panel/VBox/BtnSound
 @onready var btn_skin: Button = $Center/Panel/VBox/BtnSkin
 @onready var btn_bonus: Button = $Center/Panel/VBox/BtnBonus
+@onready var btn_survival: Button = $Center/Panel/VBox/BtnSurvival
 @onready var btn_quit: Button = $Center/Panel/VBox/BtnQuit
 @onready var hero_icon: TextureRect = $Center/Panel/VBox/Header/HeroIcon
 @onready var orange_icon: TextureRect = $Center/Panel/VBox/Header/OrangeIcon
@@ -81,6 +82,11 @@ func _on_intro_pressed() -> void:
 func _on_bonus_pressed() -> void:
 	AudioManager.play_sfx("click")
 	get_tree().change_scene_to_file("res://UI/bonus_screen.tscn")
+
+
+func _on_survival_pressed() -> void:
+	AudioManager.play_sfx("click")
+	get_tree().change_scene_to_file("res://UI/survival.tscn")
 
 
 func _on_dev_pressed() -> void:

@@ -233,7 +233,7 @@
     } catch (_) {}
   }
 
-  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending", "gg_nut_main", "gg_nut_low", "gg_1x_main"]);
+  const MP3_BGMS = new Set(["exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending", "gg_nut_main", "gg_nut_low", "gg_1x_main", "survival"]);
   const NON_LOOP_BGMS = new Set(["gg_good_ending", "gg_bad_ending"]);
   const BGM_OFFSETS = { exe_last_life: 25 };
   const BGM_LOOP_POINTS = { gg_1x_main: 36 };
@@ -243,6 +243,7 @@
     exe_choke: 0.11,
     exe_last_life: 0.10,
     gunsaw_boss: 0.11,
+    survival: 0.13,
     gg_tough: 0.11,
     gg_last_stand: 0.12,
     gg_make_it_count: 0.12,
@@ -766,6 +767,15 @@
       if (!e.repeat) handleGunsawGauntletKey(code);
       return;
     }
+    if (mode === "survival") {
+      svKeys.add(code);
+      if (code === "ArrowLeft" || code === "KeyA") setKey("left", true);
+      if (code === "ArrowRight" || code === "KeyD") setKey("right", true);
+      if (code === "ArrowDown" || code === "KeyS") setKey("down", true);
+      if (code === "Space" || code === "KeyW" || code === "ArrowUp") setKey("jump", true);
+      if (!e.repeat) handleSurvivalKey(code);
+      return;
+    }
     if (mode === "bee_hive") {
       bhKeys.add(code);
       if (!e.repeat) handleBeeHiveKey(code);
@@ -858,7 +868,7 @@
   window.addEventListener("keyup", (e) => {
     utKeys.delete(e.code);
     ggKeys.delete(e.code);
-    bhKeys.delete(e.code);
+    svKeys.delete(e.code);
     const code = e.code;
     if (mode === "gunsaw_gauntlet" && gg && gg.kickCharging && code === gg.kickChargeKey && (gg.phase === "fight" || gg.phase === "sandbox")) {
       launchGGDropkick();
@@ -4701,6 +4711,10 @@
       updateGunsawGauntlet(dt);
       return;
     }
+    if (mode === "survival") {
+      updateSurvival(dt);
+      return;
+    }
     if (mode === "bee_hive") {
       updateBeeHive(dt);
       return;
@@ -5913,6 +5927,10 @@
     }
     if (mode === "gunsaw_gauntlet") {
       renderGunsawGauntlet();
+      return;
+    }
+    if (mode === "survival") {
+      renderSurvival();
       return;
     }
     if (mode === "bee_hive") {
@@ -7712,7 +7730,20 @@
     shelly: { name: "НЕОНО-ЖАЛО", line: "*спокойный жест руками* ... *тихое неоновое сияние*", col: "#bdff00" },
     dune: { name: "ГОЛОДНЫЙ КУСЬ", line: "Дюн... на-шёл... е-ду! Дру-же-ский... ку-сь?", col: "#d18f8f" },
   };
+  // ===== SURVIVAL MODE («Выживание") =====
+  const SV_HEROES = ["rift", "crow", "nut", "1x"];
+  const SV_HERO_NAMES = { rift: "RIFТ", crow: "CROW", nut: "NUT", "1x": "1X" };
+  const SV_HERO_COLORS = { rift: "#73d9ff", crow: "#ff334d", nut: "#ff8a3d", "1x": "#3dff61" };
+  const SV_PHASE_TIME = 97; // 1:37 in seconds — each phase segment
+  const SV_PHASES = [
+    { tag: "2v3", enemies: 3, label: "2v3" },
+    { tag: "2v2", enemies: 2, label: "2v2" },
+    { tag: "2v1", enemies: 1, label: "2v1" },
+  ];
+  const SV_ENEMY_POOL = ["experiment", "albino", "orange", "milky", "leapy", "chompy", "roza", "voyager", "baron", "chik", "crystal", "velvet", "icke", "shelly", "dune"];
   let gg = null;
+  let sv = null;
+  const svKeys = new Set();
 
   const GG_BATTLE_LINES = window.GG_BATTLE_LINES || {};
   // Web Audio analyser (BGM ONLY, high sensitivity) + HP distortion / low-pass / pitch warp!
@@ -11353,6 +11384,788 @@
     ctx.fillText("H/N/B/M/U • C: Моды • X: Бестиарий • J: Ачивки • T: Полигон", px + pw / 2, py + ph - 7);
   }
 
+  // ===== SURVIVAL MODE IMPLEMENTATION =====
+  function svHeroImg(skin, hk) {
+    if (skin === "1x") return imgs[`gg_1x_${hk}`] || imgs["gg_1x_idle_0"];
+    if (skin === "nut") return imgs[`gg_nut_${hk}`] || imgs["gg_nut_idle_0"];
+    if (skin === "crow") return imgs[`gg_crow_${hk}`] || imgs["gg_crow_idle_0"];
+    return imgs[`gg_hero_${hk}`] || imgs["gg_hero_idle_0"];
+  }
+  function svPickHeroes(prevA, prevB) {
+    // Two distinct heroes per phase; repetition across phases allowed.
+    const pool = SV_HEROES.slice();
+    let a = prevA, b = prevB;
+    for (let tries = 0; tries < 30; tries++) {
+      a = pool[Math.floor(Math.random() * pool.length)];
+      b = pool[Math.floor(Math.random() * pool.length)];
+      if (a !== b) break;
+    }
+    return [a, b];
+  }
+  function svPickEnemyIds(count, prevIds) {
+    const ids = [];
+    const used = new Set(prevIds || []);
+    while (ids.length < count) {
+      const id = SV_ENEMY_POOL[Math.floor(Math.random() * SV_ENEMY_POOL.length)];
+      if (!ids.includes(id)) ids.push(id);
+    }
+    return ids;
+  }
+  function svSpawnEnemy(sid, sx) {
+    const sp = GUNSAW_SPECIES[sid];
+    const mhp = Math.max(3, sp.hp + 1); // survival-tuned HP
+    const en = makeGGEnemy(sid, sp, sx, GG_FLOOR_Y - 14, mhp, 1.0, false, false);
+    en.sayCd = 2.0 + Math.random() * 2.0;
+    sv.enemies.push(en);
+    svSpawnRing(sx, GG_FLOOR_Y - 14, sp.color, 40, 180, 3);
+    svSpawnParticles(sx, GG_FLOOR_Y - 14, 12, sp.color, 40, 150, 120, 0.4, 2.2);
+    return en;
+  }
+  function svSpawnRing(x, y, col, maxR, spd, lw) { sv.rings.push({ x, y, r: 4, maxR, spd, lw, col }); }
+  function svSpawnParticles(x, y, count, col, spdMin, spdMax, grav, lifeMax, sz) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = spdMin + Math.random() * (spdMax - spdMin);
+      sv.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, g: grav, life: lifeMax * (0.6 + Math.random() * 0.4), max: lifeMax, col, s: sz });
+    }
+  }
+  function svSpawnMuzzle(x, y, col, rad) { sv.muzzles.push({ x, y, r: rad, life: 0.12, max: 0.12, col }); }
+  function svPopup(x, y, txt, col) { sv.popups.push({ x, y, txt, col, life: 0.9, max: 0.9 }); }
+  function svLeadDir(e, projSpd, hx, hy) {
+    const dist = Math.hypot(hx - e.x, hy - (e.y - 4));
+    const lt = Math.min(0.5, dist / Math.max(80, projSpd)) * 0.5;
+    const tx = Math.min(GG_ARENA_W - 24, Math.max(24, hx));
+    const ty = Math.min(GG_FLOOR_Y - 12, Math.max(42, hy));
+    const dx = tx - e.x, dy = ty - (e.y - 4), ln = Math.hypot(dx, dy) || 1;
+    return { x: dx / ln, y: dy / ln };
+  }
+  function svNearestHero(x, y, deadOk) {
+    let best = null, bd = 99999;
+    for (const h of sv.heroes) {
+      if (h.hp <= 0 && !deadOk) continue;
+      const d = Math.hypot(h.x - x, h.y - y);
+      if (d < bd) { bd = d; best = h; }
+    }
+    return best;
+  }
+  function svNearestEnemy(x, y) {
+    let best = null, bd = 99999;
+    for (const e of sv.enemies) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  // Enemy attacks the nearest hero (reuses gauntlet projectile patterns)
+  function svEnemyAttack(e) {
+    const sid = e.id, sp = e.sp, d = e.dir;
+    e.state = "attack"; e.stT = 0.42;
+    e.atkCd = (sp.atkCd * (0.85 + Math.random() * 0.35));
+    const target = svNearestHero(e.x, e.y);
+    if (!target) return;
+    const px = e.x + d * 14, py = e.y - 4;
+    svSpawnMuzzle(px, py, sp.color, ["orange", "baron"].includes(sid) ? 16 : 11);
+    svSpawnParticles(px, py, 4, "#ffe68c", 30, 95, 260, 0.28, 1.8);
+    const ps = 1;
+    const ld = svLeadDir(e, (sid === "albino" ? 255 : sid === "orange" ? 138 : sid === "velvet" ? 150 : 185) * ps, target.x, target.y);
+    const addP = (vx, vy, r, col, kind, grav, dmg, life = 2.6) => {
+      sv.projs.push({ x: px, y: py, vx: vx * ps, vy: vy * ps, r, col, kind, grav, src: sid, dmg, ref: false, life });
+    };
+    const rotVec = (v, a) => ({ x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) });
+    const atkMode = Math.floor(Math.random() * 3);
+    if (atkMode === 0) {
+      if (sid === "experiment") addP(ld.x * 185, ld.y * 185, 3.5, sp.color, "bullet", 0, 2);
+      else if (sid === "albino") addP(ld.x * 265, ld.y * 265, 3.5, "#fff5d9", "bullet", 0, 3);
+      else if (sid === "orange") { addP(d * 138, -30, 5, "#ffb85c", "heavy", 0, 3); addP(d * 138, 22, 5, "#ffb85c", "heavy", 0, 3); }
+      else if (sid === "milky") { e.burst = 3; e.burstT = 0; }
+      else if (sid === "leapy") { e.vy = -265; addP(d * 185, 48, 3.5, sp.color, "bullet", 0, 2); }
+      else if (sid === "chompy") { addP(d * 132, -155, 5, "#8cc7ff", "bubble", 360, 3); e.vx = d * 125; }
+      else if (sid === "roza") addP(d * 175, 0, 4.4, "#94f5ff", "frost", 0, 2);
+      else if (sid === "voyager") {
+        const vd = target.x >= e.x ? 1 : -1;
+        sv.projs.push({ x: e.x, y: e.y - 4, vx: vd * 215, vy: 0, r: 4.4, col: "#eb5ce6", kind: "shadow", grav: 0, src: sid, dmg: 3, ref: false, life: 2.0 });
+      } else if (sid === "baron") {
+        [-52, 0, 52].forEach((vy0) => addP(d * 165, vy0, 4.6, vy0 ? "#ffcc47" : "#ff4d3d", "heavy", 0, 3));
+      } else if (sid === "chik") {
+        e.vy = -235;
+        addP(d * 175, 14, 3.5, sp.color, "bullet", 0, 2);
+        addP(d * 175, 58, 3.5, sp.color, "bullet", 0, 2);
+      } else if (sid === "crystal") { e.tongueT = 0.48; }
+      else if (sid === "velvet") addP(d * 150, -70, 6, "#f2f7ff", "web", 220, 2, 2.8);
+      else if (sid === "icke") { e.vy = -260; e.vx = d * (e.rage ? 185 : 135); addP(d * 215, 0, 5, "#ff7357", "heavy", 0, 3, 1.9); }
+      else if (sid === "shelly") addP(d * 125, -180, 5.6, "#bdff00", "acid", 420, 3, 1.35);
+      else if (sid === "dune") { e.vy = -225; e.burst = 2; e.burstT = 0; }
+    } else {
+      playSfx("tick", ["orange", "baron", "shelly"].includes(sid) ? 0.78 : 1.18);
+      if (sid === "experiment") {
+        if (atkMode === 1) { e.vy = -165; e.vx = -d * 95; [-0.26, 0, 0.26].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 165, v.y * 165, 3.6, sp.color, "bullet", 0, 2, 2.4); }); }
+        else { e.vx = d * 145; e.vy = -140; addP(ld.x * 210, ld.y * 210, 3.8, sp.color, "bullet", 0, 2, 2.4); e.burst = 1; e.burstT = 0.14; }
+      } else if (sid === "albino") {
+        if (atkMode === 1) { addP(ld.x * 255, ld.y * 255, 3.5, "#fff5d9", "bullet", 0, 3); e.burst = 1; e.burstT = 0.12; }
+        else { e.vy = -180; e.vx = -d * 120; addP(ld.x * 245, ld.y * 245 - 60, 4.2, "#fff5d9", "heavy", 140, 3, 2.8); }
+      } else if (sid === "orange") {
+        if (atkMode === 1) [-0.30, -0.10, 0.10, 0.30].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 135, v.y * 135, 4.8, "#ffb85c", "heavy", 0, 3, 2.4); });
+        else { e.vx = d * 140; svSpawnRing(e.x, e.y + 12, "#ffb85c", 44, 220, 3); [-1, 1].forEach((s) => sv.projs.push({ x: e.x, y: e.y + 8, vx: s * 168, vy: 0, r: 5.8, col: "#ffa640", kind: "heavy", grav: 0, src: sid, dmg: 3, ref: false, life: 2.3 })); }
+      } else if (sid === "milky") {
+        if (atkMode === 1) [-0.22, 0, 0.22].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 205, v.y * 205, 3.6, "#dcf5ff", "bullet", 0, 2, 2.5); });
+        else { e.vy = -155; e.vx = -d * 110; addP(ld.x * 165, -115, 4.5, "#bff2ff", "bubble", 260, 2, 2.6); e.burst = 1; e.burstT = 0.16; }
+      } else if (sid === "leapy") {
+        if (atkMode === 1) { e.vy = -345; [0.18, 0.55, 0.92].forEach((a) => addP(d * Math.cos(a) * 165, Math.sin(a) * 175, 3.8, sp.color, "bullet", 0, 2, 2.4)); }
+        else { e.vx = d * 210; e.vy = -205; [-32, 32].forEach((vy0) => addP(d * 215, vy0, 3.8, sp.color, "bullet", 0, 2, 2.4)); }
+      } else if (sid === "chompy") {
+        if (atkMode === 1) [-45, -105, -165].forEach((vy0) => addP(d * 145, vy0, 4.8, "#8cc7ff", "bubble", 310, 2, 2.8));
+        else { e.vx = d * 175; [-1, 1].forEach((s) => sv.projs.push({ x: e.x, y: e.y + 8, vx: s * 155, vy: -15, r: 5.2, col: "#85c7ff", kind: "heavy", grav: 0, src: sid, dmg: 2, ref: false, life: 2.3 })); }
+      } else if (sid === "roza") {
+        if (atkMode === 1) [-0.20, 0, 0.20].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 175, v.y * 175, 4.2, "#94f5ff", "frost", 0, 2, 2.6); });
+        else [-24, 24].forEach((ox) => sv.projs.push({ x: Math.min(GG_ARENA_W - 20, Math.max(20, target.x + ox)), y: 42, vx: 0, vy: 135, r: 5.0, col: "#b8faff", kind: "frost", grav: 0, src: sid, dmg: 2, ref: false, life: 2.6 }));
+      } else if (sid === "baron") {
+        if (atkMode === 1) { svSpawnRing(e.x, e.y + 12, "#f2473d", 56, 260, 4); [-1, 1].forEach((s) => sv.projs.push({ x: e.x, y: e.y + 6, vx: s * 185, vy: 0, r: 6.2, col: "#ff5242", kind: "heavy", grav: 0, src: sid, dmg: 3, ref: false, life: 2.6 })); }
+        else [-0.28, -0.10, 0.10, 0.28].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 195, v.y * 195 - 20, 4.6, "#ffc747", "heavy", 0, 3, 2.8); });
+      } else if (sid === "velvet") {
+        if (atkMode === 1) [-0.28, 0, 0.28].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 152, v.y * 152, 4.8, "#f2f7ff", "web", 140, 2, 2.8); });
+        else { e.vy = -235; e.vx = d * 165; sv.projs.push({ x: e.x, y: e.y, vx: 0, vy: 65, r: 6.4, col: "#f5ebff", kind: "web", grav: 180, src: sid, dmg: 2, ref: false, life: 2.6 }); }
+      } else if (sid === "icke") {
+        if (atkMode === 1) { e.vy = -215; e.vx = d * (e.rage ? 255 : 205); addP(d * 240, 0, 5.4, "#ff7357", "heavy", 0, 3, 1.9); }
+        else { e.vy = -255; [-8, 6].forEach((oy) => sv.projs.push({ x: px, y: py + oy, vx: ld.x * 215, vy: ld.y * 215, r: 4.2, col: "#ff8f6b", kind: "bullet", grav: 0, src: sid, dmg: 2, ref: false, life: 2.2 })); }
+      } else if (sid === "shelly") {
+        if (atkMode === 1) { svSpawnRing(e.x, e.y, "#bdff00", 50, 220, 3.5); [[-1,0],[1,0],[-0.7,-0.7],[0.7,-0.7]].forEach(([vx,vy]) => sv.projs.push({ x: e.x, y: e.y, vx: vx * 165, vy: vy * 165, r: 5.0, col: "#bdff00", kind: "heavy", grav: 0, src: sid, dmg: 3, ref: false, life: 2.4 })); }
+        else [0.75, 1.0, 1.25].forEach((sm0) => addP(d * 125 * sm0, -145, 5.0, "#bdff00", "acid", 360, 2, 2.8));
+      } else if (sid === "dune") {
+        if (atkMode === 1) { e.vx = d * 235; [-4, 5].forEach((oy) => sv.projs.push({ x: px, y: py + oy, vx: d * 205, vy: oy * 4, r: 4.2, col: sp.color, kind: "bullet", grav: 0, src: sid, dmg: 2, ref: false, life: 2.3 })); }
+        else { e.vy = -235; e.vx = d * 145; [-0.25, 0, 0.25].forEach((a) => { const v = rotVec(ld, a); addP(v.x * 175, v.y * 175, 4.0, sp.color, "bullet", 0, 2, 2.2); }); }
+      }
+    }
+  }
+  function svHurtEnemy(e, dmg) {
+    if (e.dead) return;
+    const hpBefore = e.hp;
+    e.hp -= dmg;
+    e.flash = 0.22;
+    if (e.sp.trait === "rage" && e.hp > 0) e.rage = true;
+    if (e.hp > 0) e.hurtT = 0.28;
+    sv.hitStop = Math.max(sv.hitStop, 0.032);
+    sv.shake = Math.max(sv.shake, 3.5);
+    if (e.hp <= 0) {
+      e.dead = true; e.state = "death"; e.vy = -175;
+      sv.combo += 1; sv.comboT = 4.2;
+      sv.kills += 1; sv.score += 100 * (1 + sv.combo * 0.1);
+      svSpawnParticles(e.x, e.y, 18, e.sp.color, 60, 220, 140, 0.6, 3.0);
+      svSpawnRing(e.x, e.y, e.sp.color, 50, 240, 4);
+      svPopup(e.x, e.y - 30, `+${Math.round(100 * (1 + sv.combo * 0.1))}`, "#ffe047");
+      playSfx("stomp", 0.8);
+      if (sv.combo >= 5) svPopup(e.x, e.y - 50, `КОМБО x${sv.combo}!`, "#ff618f");
+    } else {
+      svSpawnParticles(e.x, e.y, 6, "#ff475c", 40, 130, 160, 0.3, 2.0);
+      playSfx("hurt", 0.7);
+    }
+  }
+  function svHurtHero(h, dmg, srcX, srcId) {
+    if (h.hp <= 0 || h.invuln > 0) return;
+    h.heroHurtT = 0.36;
+    h.hp = Math.max(0, h.hp - dmg);
+    h.invuln = 0.72;
+    sv.shake = Math.max(sv.shake, 5.4);
+    sv.flashA = Math.max(sv.flashA, 0.13); sv.flashCol = "#e62436";
+    h.vx = (h.x >= srcX ? 1 : -1) * 165;
+    h.vy = -175;
+    svSpawnParticles(h.x, h.y, 8, "#ff475c", 45, 160, 180, 0.34, 2.2);
+    playSfx("hurt", 1.0);
+    if (h.hp <= 0) {
+      h.state = "ko";
+      svPopup(h.x, h.y - 30, "НОКАУТ!", SV_HERO_COLORS[h.skin] || "#ff334d");
+      playSfx("stomp", 0.7);
+      svSpawnRing(h.x, h.y, SV_HERO_COLORS[h.skin] || "#ff334d", 60, 260, 4);
+    }
+  }
+  // Hero basic ranged attack: single bullet at nearest enemy
+  function svHeroBasicAttack(h) {
+    if (h.atkCd > 0 || h.hp <= 0) return;
+    const e = svNearestEnemy(h.x, h.y);
+    if (!e) return;
+    h.atkCd = 0.45;
+    h.attackT = 0.2;
+    const dx = e.x - h.x, dy = (e.y - 4) - h.y, ln = Math.hypot(dx, dy) || 1;
+    const px = h.x + h.facing * 14, py = h.y - 4;
+    svSpawnMuzzle(px, py, "#ffe68c", 11);
+    svSpawnParticles(px, py, 4, "#ffe68c", 30, 95, 260, 0.24, 1.8);
+    sv.projs.push({ x: px, y: py, vx: (dx / ln) * 320, vy: (dy / ln) * 320, r: 3.5, col: "#ffe68c", kind: "bullet", grav: 0, src: "hero", dmg: 2, ref: true, life: 2.0 });
+    playSfx("tick", 1.0);
+  }
+  // Hero uses ENEMY ATTACK (signature survival feature) — barrage toward nearest enemy
+  function svHeroEnemyAttack(h) {
+    if (h.enemyAtkCd > 0 || h.hp <= 0) return;
+    const e = svNearestEnemy(h.x, h.y);
+    if (!e) return;
+    h.enemyAtkCd = 2.2;
+    h.attackT = 0.3;
+    const sp = e.sp;
+    const sid = e.id;
+    const d = h.facing;
+    const px = h.x + d * 14, py = h.y - 4;
+    svSpawnMuzzle(px, py, sp.color, 16);
+    svSpawnParticles(px, py, 8, "#ffe68c", 40, 130, 260, 0.3, 2.0);
+    svSpawnRing(px, py, sp.color, 40, 220, 3);
+    svPopup(h.x, h.y - 34, `АТАКА: ${sp.name.toUpperCase()}!`, sp.color);
+    playSfx("sfx_1x_mass", 0.9);
+    sv.shake = Math.max(sv.shake, 4);
+    const ld = { x: (e.x - h.x), y: ((e.y - 4) - h.y) };
+    const ln = Math.hypot(ld.x, ld.y) || 1;
+    ld.x /= ln; ld.y /= ln;
+    const addP = (vx, vy, r, col, kind, grav, dmg, life = 2.4) => {
+      sv.projs.push({ x: px, y: py, vx, vy, r, col, kind, grav, src: "hero_enemy", dmg, ref: true, life });
+    };
+    // Fire a spread barrage using the enemy's signature pattern
+    if (sid === "baron") {
+      [-52, 0, 52].forEach((vy0) => addP(ld.x * 200, ld.y * 200 + vy0, 4.6, vy0 ? "#ffcc47" : "#ff4d3d", "heavy", 0, 3));
+    } else if (sid === "orange") {
+      [-0.30, -0.10, 0.10, 0.30].forEach((a) => { const cs = Math.cos(a), sn = Math.sin(a); addP((ld.x * cs - ld.y * sn) * 180, (ld.x * sn + ld.y * cs) * 180, 4.8, "#ffb85c", "heavy", 0, 3, 2.4); });
+    } else if (sid === "milky") {
+      [-0.22, 0, 0.22].forEach((a) => { const cs = Math.cos(a), sn = Math.sin(a); addP((ld.x * cs - ld.y * sn) * 220, (ld.x * sn + ld.y * cs) * 220, 3.6, "#dcf5ff", "bullet", 0, 2, 2.5); });
+    } else if (sid === "shelly") {
+      [[-1,0],[1,0],[-0.7,-0.7],[0.7,-0.7]].forEach(([vx,vy]) => addP(vx * 180, vy * 180, 5.0, "#bdff00", "heavy", 0, 3, 2.4));
+    } else if (sid === "roza") {
+      [-0.20, 0, 0.20].forEach((a) => { const cs = Math.cos(a), sn = Math.sin(a); addP((ld.x * cs - ld.y * sn) * 200, (ld.x * sn + ld.y * cs) * 200, 4.2, "#94f5ff", "frost", 0, 2, 2.6); });
+    } else if (sid === "velvet") {
+      [-0.28, 0, 0.28].forEach((a) => { const cs = Math.cos(a), sn = Math.sin(a); addP((ld.x * cs - ld.y * sn) * 170, (ld.x * sn + ld.y * cs) * 170, 4.8, "#f2f7ff", "web", 140, 2, 2.8); });
+    } else if (sid === "dune") {
+      [-0.25, 0, 0.25].forEach((a) => { const cs = Math.cos(a), sn = Math.sin(a); addP((ld.x * cs - ld.y * sn) * 200, (ld.x * sn + ld.y * cs) * 200, 4.0, sp.color, "bullet", 0, 2, 2.2); });
+    } else if (sid === "albino") {
+      addP(ld.x * 280, ld.y * 280, 3.5, "#fff5d9", "bullet", 0, 3);
+    } else {
+      // default: 3-round burst
+      [-0.18, 0, 0.18].forEach((a) => { const cs = Math.cos(a), sn = Math.sin(a); addP((ld.x * cs - ld.y * sn) * 240, (ld.x * sn + ld.y * cs) * 240, 3.8, sp.color, "bullet", 0, 2, 2.4); });
+    }
+  }
+  function svUpdateProjs(dt) {
+    for (let i = sv.projs.length - 1; i >= 0; i--) {
+      const p = sv.projs[i];
+      p.life -= dt; p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.life <= 0 || p.x < -20 || p.x > GG_ARENA_W + 20 || p.y > GG_FLOOR_Y + 20) {
+        if (p.kind === "frost" && !p.ref) { sv.icePatches = sv.icePatches || []; sv.icePatches.push({ x: Math.max(36, Math.min(GG_ARENA_W - 36, p.x)), w: 68, life: 5.5 }); }
+        sv.projs.splice(i, 1); continue;
+      }
+      if (p.ref) {
+        // hero projectile hits enemies
+        let hit = false;
+        for (const e of sv.enemies) {
+          if (!e.dead && Math.hypot(p.x - e.x, p.y - e.y) < 18) { svHurtEnemy(e, p.dmg); hit = true; break; }
+        }
+        if (hit) sv.projs.splice(i, 1);
+      } else {
+        // enemy projectile hits heroes
+        let hit = false;
+        for (const h of sv.heroes) {
+          if (h.hp <= 0) continue;
+          if (Math.hypot(p.x - h.x, p.y - h.y) < p.r + 11) {
+            svHurtHero(h, p.dmg, p.x, p.src);
+            hit = true; break;
+          }
+        }
+        if (hit) sv.projs.splice(i, 1);
+      }
+    }
+  }
+  function svUpdateBot(h, dt) {
+    if (h.hp <= 0) { h.vx *= 0.8; return; }
+    const e = svNearestEnemy(h.x, h.y);
+    if (!e) { h.vx *= 0.7; return; }
+    const dx = e.x - h.x;
+    const dist = Math.abs(dx);
+    h.facing = dx >= 0 ? 1 : -1;
+    // Move toward enemy but keep some distance
+    if (dist > 140) h.vx = h.facing * 120;
+    else if (dist < 80) h.vx = -h.facing * 80;
+    else h.vx = h.facing * 40;
+    // Jump over projectiles sometimes
+    if (h.onGround && Math.random() < dt * 0.8) h.vy = -380;
+    // Attack: basic when close, enemy-attack occasionally
+    h.atkCd -= dt; h.enemyAtkCd -= dt;
+    if (h.enemyAtkCd <= 0 && dist < 320 && Math.random() < dt * 0.25) {
+      svHeroEnemyAttack(h);
+    } else if (h.atkCd <= 0 && dist < 360 && Math.random() < dt * 1.2) {
+      svHeroBasicAttack(h);
+    }
+  }
+  function svStartPhase(idx) {
+    const ph = SV_PHASES[idx];
+    sv.phaseIdx = idx;
+    sv.phase = ph.tag;
+    sv.phaseTimer = SV_PHASE_TIME;
+    sv.enemies = [];
+    sv.projs = [];
+    // Pick fresh heroes for this phase (distinct, repetition across phases OK)
+    const [a, b] = svPickHeroes(sv.heroes[0] ? sv.heroes[0].skin : null, sv.heroes[1] ? sv.heroes[1].skin : null);
+    sv.heroes = [
+      { skin: a, x: 220, y: GG_FLOOR_Y - 16, vx: 0, vy: 0, facing: 1, hp: 20, hpDisp: 20, onGround: true, jumpsLeft: 2, atkCd: 0, enemyAtkCd: 0, attackT: 0, heroHurtT: 0, invuln: 0, state: "idle", isPlayer: true, blockT: 0, frostT: 0, webT: 0 },
+      { skin: b, x: GG_ARENA_W - 220, y: GG_FLOOR_Y - 16, vx: 0, vy: 0, facing: -1, hp: 20, hpDisp: 20, onGround: true, jumpsLeft: 2, atkCd: 0, enemyAtkCd: 0, attackT: 0, heroHurtT: 0, invuln: 0, state: "idle", isPlayer: false, blockT: 0, frostT: 0, webT: 0 },
+    ];
+    // Spawn enemies
+    const ids = svPickEnemyIds(ph.enemies, sv.prevEnemyIds || []);
+    sv.prevEnemyIds = ids;
+    ids.forEach((id, i) => {
+      const sx = Math.min(GG_ARENA_W - 80, Math.max(80, GG_ARENA_W / 2 + (i - (ph.enemies - 1) / 2) * 130));
+      svSpawnEnemy(id, sx);
+    });
+    // Phase transition banner
+    sv.bannerT = 2.0;
+    sv.bannerTxt = `ФАЗА: ${ph.label}`;
+    sv.bannerCol = "#ff618f";
+    sv.shake = Math.max(sv.shake, 8);
+    sv.flashA = Math.max(sv.flashA, 0.4); sv.flashCol = "#ff2947";
+    playSfx("powerup", 1.0);
+  }
+  function enterSurvival() {
+    stopWellDoneVideo();
+    mode = "survival";
+    showOverlay(null);
+    hudEl.classList.remove("show");
+    bossBar.classList.remove("show");
+    touchControls.classList.add("playing");
+    sv = {
+      phase: "2v3", phaseIdx: 0, phaseTimer: SV_PHASE_TIME,
+      t: 0, hitStop: 0, shake: 0, flashA: 0, flashCol: "#ffffff",
+      heroes: [], enemies: [], projs: [], particles: [], rings: [], popups: [], muzzles: [], speechBubbles: [],
+      icePatches: [], embers: Array.from({ length: 50 }, () => ({ x: Math.random() * GG_ARENA_W, y: Math.random() * GG_FLOOR_Y, vy: -(9 + Math.random() * 19), vx: (Math.random() * 2 - 1) * 10, s: 1 + Math.random() * 1.5, a: 0.35 + Math.random() * 0.5, col: Math.random() < 0.5 ? "#ff528c" : "#ff9b42" })),
+      combo: 0, comboT: 0, score: 0, kills: 0,
+      bannerT: 0, bannerTxt: "", bannerCol: "#ff618f",
+      camX: CAM_W / 2, camZoom: 1.0,
+      prevEnemyIds: [],
+      musicStarted: false,
+      over: false, overT: 0, victory: false,
+    };
+    svStartPhase(0);
+    // Music: single continuous track, does NOT restart between phases
+    playBgm("survival");
+    sv.musicStarted = true;
+  }
+  function svEndGame(victory) {
+    sv.over = true;
+    sv.victory = victory;
+    sv.overT = 0;
+    sv.bannerT = 3.0;
+    sv.bannerTxt = victory ? "ВЫЖИЛИ! SURVIVED!" : "ПРОВАЛ — ПЕРЕБИТЫ";
+    sv.bannerCol = victory ? "#3dff61" : "#ff2947";
+    sv.shake = Math.max(sv.shake, 10);
+    sv.flashA = Math.max(sv.flashA, 0.5); sv.flashCol = victory ? "#3dff61" : "#ff2947";
+    playSfx(victory ? "powerup" : "hurt", 1.2);
+  }
+  function updateSurvival(rawDt) {
+    if (!sv) return;
+    let timeM = 1.0;
+    const dt = rawDt * timeM;
+    sv.t += dt;
+    sv.flashA = Math.max(0, sv.flashA - rawDt * 2.2);
+    sv.shake = Math.max(0, sv.shake - rawDt * 22);
+    if (sv.hitStop > 0) { sv.hitStop -= dt; return; }
+    if (sv.bannerT > 0) sv.bannerT -= rawDt;
+    if (sv.comboT > 0) { sv.comboT -= dt; if (sv.comboT <= 0) sv.combo = 0; }
+    // Ambient embers
+    for (const em of sv.embers) {
+      em.x += em.vx * dt + Math.sin(sv.t * 2.1 + em.y * 0.05) * 8 * dt;
+      em.y += em.vy * dt;
+      if (em.y < -4) { em.y = GG_FLOOR_Y + 4; em.x = Math.random() * GG_ARENA_W; }
+    }
+    // FX arrays
+    for (let i = sv.particles.length - 1; i >= 0; i--) {
+      const pt = sv.particles[i];
+      pt.life -= dt; pt.vy += pt.g * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      if (pt.life <= 0) sv.particles.splice(i, 1);
+    }
+    for (let i = sv.rings.length - 1; i >= 0; i--) {
+      sv.rings[i].r += sv.rings[i].spd * dt;
+      if (sv.rings[i].r >= sv.rings[i].max) sv.rings.splice(i, 1);
+    }
+    for (let i = sv.muzzles.length - 1; i >= 0; i--) {
+      sv.muzzles[i].life -= dt;
+      if (sv.muzzles[i].life <= 0) sv.muzzles.splice(i, 1);
+    }
+    for (let i = sv.popups.length - 1; i >= 0; i--) {
+      sv.popups[i].life -= dt; sv.popups[i].y -= 12 * dt;
+      if (sv.popups[i].life <= 0) sv.popups.splice(i, 1);
+    }
+    for (let i = sv.speechBubbles.length - 1; i >= 0; i--) {
+      sv.speechBubbles[i].life -= dt; sv.speechBubbles[i].y -= 8 * dt;
+      if (sv.speechBubbles[i].life <= 0) sv.speechBubbles.splice(i, 1);
+    }
+    if (sv.icePatches) sv.icePatches = sv.icePatches.filter((ip) => (ip.life -= dt) > 0);
+    // Game over / victory flow
+    if (sv.over) {
+      sv.overT += dt;
+      if (sv.overT >= 2.5) {
+        if (sv.victory) { mode = "menu"; showOverlay("menu"); playBgm("menu"); }
+        else { mode = "menu"; showOverlay("menu"); playBgm("menu"); }
+        sv = null;
+      }
+      return;
+    }
+    // Phase timer
+    sv.phaseTimer -= dt;
+    if (sv.phaseTimer <= 0) {
+      // Survived the full 1:37 — advance phase (or victory on last)
+      if (sv.phaseIdx >= SV_PHASES.length - 1) {
+        svEndGame(true);
+        return;
+      }
+      svStartPhase(sv.phaseIdx + 1);
+      return;
+    }
+    // Heroes
+    for (let hi = 0; hi < sv.heroes.length; hi++) {
+      const h = sv.heroes[hi];
+      h.hpDisp += (h.hp - h.hpDisp) * Math.min(1, rawDt * 9);
+      h.heroHurtT = Math.max(0, h.heroHurtT - dt);
+      h.invuln = Math.max(0, h.invuln - dt);
+      h.attackT = Math.max(0, h.attackT - dt);
+      h.frostT = Math.max(0, h.frostT - dt);
+      if (h.webT > 0) h.webT = Math.max(0, h.webT - dt);
+      if (h.hp <= 0) { h.vx *= 0.85; h.vy += GG_GRAV * dt; h.y += h.vy * dt; if (h.y >= GG_FLOOR_Y - 16) { h.y = GG_FLOOR_Y - 16; h.vy = 0; } continue; }
+      if (h.isPlayer) {
+        // Player input
+        const moveIn = ((keys.right ? 1 : 0) - (keys.left ? 1 : 0));
+        const spMult = (h.frostT > 0 ? 0.68 : (h.webT > 0 ? 0.60 : 1.0));
+        h.vx = moveIn * 150 * spMult;
+        if (h.onGround) {
+          h.vy += GG_GRAV * dt;
+          h.y += h.vy * dt;
+          if (jumpPressedThisFrame && h.jumpsLeft > 0) {
+            h.vy = -380; h.onGround = false; h.jumpsLeft -= 1; playSfx("jump", 0.9);
+          }
+          if (h.y >= GG_FLOOR_Y - 16) { h.y = GG_FLOOR_Y - 16; h.vy = 0; h.onGround = true; }
+        } else {
+          h.vy += GG_GRAV * dt; h.y += h.vy * dt;
+          if (h.y >= GG_FLOOR_Y - 16) { h.y = GG_FLOOR_Y - 16; h.vy = 0; h.onGround = true; h.jumpsLeft = 2; }
+        }
+        h.facing = moveIn !== 0 ? moveIn : h.facing;
+        // Attacks
+        if (svKeys.has("KeyF") || svKeys.has("KeyJ")) svHeroBasicAttack(h);
+        if (svKeys.has("KeyE") || svKeys.has("KeyK")) svHeroEnemyAttack(h);
+      } else {
+        svUpdateBot(h, dt);
+        // Bot physics
+        h.vy += GG_GRAV * dt; h.y += h.vy * dt;
+        if (h.y >= GG_FLOOR_Y - 16) { h.y = GG_FLOOR_Y - 16; h.vy = 0; h.onGround = true; h.jumpsLeft = 2; }
+        else h.onGround = false;
+      }
+      h.x = Math.max(24, Math.min(GG_ARENA_W - 24, h.x + h.vx * dt));
+      // State for sprite
+      if (h.hp <= 0) h.state = "ko";
+      else if (h.heroHurtT > 0) h.state = "hurt";
+      else if (!h.onGround) h.state = "jump";
+      else if (h.attackT > 0) h.state = "idle";
+      else h.state = Math.floor(sv.t * 4) % 2 === 0 ? "idle" : "idle_1";
+    }
+    // Enemies AI
+    for (const e of sv.enemies) {
+      if (e.dead) {
+        e.deadT = (e.deadT || 0) + dt;
+        e.vy += GG_GRAV * dt; e.y += e.vy * dt;
+        if (e.y >= GG_FLOOR_Y - 14) { e.y = GG_FLOOR_Y - 14; e.vy = 0; }
+        continue;
+      }
+      e.aliveT += dt;
+      e.hurtT = Math.max(0, e.hurtT - dt);
+      e.flash = Math.max(0, e.flash - dt);
+      e.sayCd = Math.max(0, e.sayCd - dt);
+      e.stT = Math.max(0, e.stT - dt);
+      e.atkCd = Math.max(0, e.atkCd - dt);
+      e.tongueT = Math.max(0, e.tongueT - dt);
+      e.burstT = Math.max(0, e.burstT - dt);
+      if (e.burst > 0 && e.burstT <= 0) {
+        e.burst -= 1; e.burstT = 0.12;
+        const target = svNearestHero(e.x, e.y);
+        if (target) {
+          const dx = target.x - e.x, dy = (target.y - 4) - e.y, ln = Math.hypot(dx, dy) || 1;
+          sv.projs.push({ x: e.x + e.dir * 14, y: e.y - 4, vx: (dx / ln) * 200, vy: (dy / ln) * 200, r: 3.5, col: e.sp.color, kind: "bullet", grav: 0, src: e.id, dmg: 2, ref: false, life: 2.0 });
+        }
+      }
+      const target = svNearestHero(e.x, e.y);
+      if (!target) { e.vx *= 0.8; continue; }
+      const dx = target.x - e.x;
+      e.dir = dx >= 0 ? 1 : -1;
+      const dist = Math.abs(dx);
+      const spd = e.sp.chase * e.spdMult * (e.rage ? 1.3 : 1.0);
+      if (dist > e.sp.atkRange) {
+        e.vx = e.dir * spd;
+      } else {
+        e.vx *= 0.6;
+        if (e.atkCd <= 0 && e.stT <= 0) svEnemyAttack(e);
+      }
+      // regen traits
+      if (e.sp.trait === "regen" && e.hp < e.maxHp && Math.random() < dt * 0.3) e.hp = Math.min(e.maxHp, e.hp + 1);
+      // rage on low hp
+      if (e.sp.trait === "rage" && e.hp < e.maxHp * 0.4 && !e.rage) e.rage = true;
+      // physics
+      e.vy += GG_GRAV * dt; e.y += e.vy * dt;
+      if (e.y >= GG_FLOOR_Y - 14) { e.y = GG_FLOOR_Y - 14; e.vy = 0; e.grounded = true; }
+      else e.grounded = false;
+      e.x = Math.max(30, Math.min(GG_ARENA_W - 30, e.x + e.vx * dt));
+    }
+    // Remove fully-dead enemies after fade
+    for (let i = sv.enemies.length - 1; i >= 0; i--) {
+      if (sv.enemies[i].dead && (sv.enemies[i].deadT || 0) > 1.5) sv.enemies.splice(i, 1);
+    }
+    // Projectiles
+    svUpdateProjs(dt);
+    // Phase transition: all enemies dead → advance (abrupt switch)
+    const liveEnemies = sv.enemies.filter((e) => !e.dead);
+    if (liveEnemies.length === 0 && !sv.over) {
+      if (sv.phaseIdx >= SV_PHASES.length - 1) {
+        svEndGame(true);
+      } else {
+        svStartPhase(sv.phaseIdx + 1);
+      }
+      return;
+    }
+    // All heroes dead → defeat
+    if (sv.heroes.every((h) => h.hp <= 0)) {
+      svEndGame(false);
+      return;
+    }
+    // Camera
+    const focusX = (sv.heroes[0].x + (sv.heroes[1] ? sv.heroes[1].x : sv.heroes[0].x)) / 2;
+    sv.camX = (sv.camX || CAM_W / 2) + (Math.max(CAM_W / 2, Math.min(GG_ARENA_W - CAM_W / 2, focusX)) - (sv.camX || CAM_W / 2)) * Math.min(1, dt * 5);
+    const liveCnt = sv.enemies.filter((e) => !e.dead).length;
+    sv.camZoom = 1.0 + (liveCnt >= 3 ? -0.04 : 0) + (sv.shake > 0 ? 0.02 : 0);
+  }
+  function handleSurvivalKey(code) {
+    if (!sv) return;
+    if (code === "Escape") {
+      resetBgmForMenu();
+      playSfx("click", 0.9);
+      mode = "menu"; showOverlay("menu"); playBgm("menu"); sv = null;
+      return;
+    }
+    if (sv.over) {
+      if (code === "Space" || code === "Enter" || code === "Escape") {
+        mode = "menu"; showOverlay("menu"); playBgm("menu"); sv = null;
+      }
+      return;
+    }
+  }
+  function resetBgmForMenu() {
+    if (bgmEl) { try { bgmEl.pause(); } catch (_) {} bgmEl = null; }
+    currentBgm = "";
+  }
+  function renderSurvival() {
+    if (!sv) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.save();
+    ctx.scale(ZOOM, ZOOM);
+    // Camera transform
+    const cx = Math.round(sv.camX || CAM_W / 2);
+    const shakeX = sv.shake > 0 ? (Math.random() - 0.5) * sv.shake * 2 : 0;
+    const shakeY = sv.shake > 0 ? (Math.random() - 0.5) * sv.shake * 2 : 0;
+    ctx.translate(-cx + shakeX, -CAM_H / 2 + shakeY);
+    // Background
+    ctx.fillStyle = "#0a060c";
+    ctx.fillRect(cx - CAM_W / 2, -20, CAM_W, CAM_H + 40);
+    // Arena floor
+    ctx.fillStyle = "#1a1018";
+    ctx.fillRect(cx - CAM_W / 2, GG_FLOOR_Y, CAM_W, CAM_H);
+    ctx.fillStyle = "#2a1820";
+    ctx.fillRect(cx - CAM_W / 2, GG_FLOOR_Y, CAM_W, 4);
+    // Platforms
+    for (const pl of GG_PLATS) {
+      ctx.fillStyle = "#241420";
+      ctx.fillRect(pl.x, pl.y, pl.w, 8);
+      ctx.fillStyle = "#3a2030";
+      ctx.fillRect(pl.x, pl.y, pl.w, 2);
+    }
+    // Embers
+    for (const em of sv.embers) {
+      ctx.globalAlpha = em.a * Math.min(1, (em.y + 4) / GG_FLOOR_Y);
+      ctx.fillStyle = em.col;
+      ctx.fillRect(em.x - em.s / 2, em.y, em.s, em.s);
+    }
+    ctx.globalAlpha = 1;
+    // Ice patches
+    if (sv.icePatches) for (const ip of sv.icePatches) {
+      ctx.fillStyle = "rgba(120,220,255,0.15)";
+      ctx.fillRect(ip.x - ip.w / 2, GG_FLOOR_Y - 2, ip.w, 4);
+    }
+    // Speech bubbles (enemies)
+    for (const sb of sv.speechBubbles) {
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(sb.x - 44, sb.y - 8, 88, 14);
+      ctx.fillStyle = sb.col || "#fff";
+      ctx.font = "8px monospace"; ctx.textAlign = "center";
+      ctx.fillText(sb.txt, sb.x, sb.y + 2);
+      ctx.textAlign = "left";
+    }
+    // Enemies
+    for (const e of sv.enemies) {
+      const sp = e.sp;
+      let st = "idle";
+      if (e.dead) st = "death";
+      else if (e.hurtT > 0) st = "hurt_0";
+      else if (e.state === "attack") st = "attack";
+      else if (!e.grounded) st = "jump_0";
+      else st = Math.floor(sv.t * 6 + e.x) % 2 === 0 ? "idle" : "idle_1";
+      const im = imgs[`gunsaw_${e.id}_${st}`] || imgs[`gunsaw_${e.id}`] || imgs.gunsaw_experiment;
+      if (im) {
+        const flip = e.dir < 0;
+        const drawX = e.x - (im.width / 2);
+        const drawY = e.y - im.height;
+        ctx.save();
+        if (e.flash > 0) ctx.filter = "brightness(2)";
+        if (flip) { ctx.translate(drawX + im.width, drawY); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0); }
+        else ctx.drawImage(im, drawX, drawY);
+        ctx.filter = "none";
+        ctx.restore();
+      }
+      // HP bar
+      if (!e.dead && e.hp < e.maxHp) {
+        const bw = 30;
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(e.x - bw / 2, e.y - 38, bw, 4);
+        ctx.fillStyle = sp.color;
+        ctx.fillRect(e.x - bw / 2, e.y - 38, bw * (e.hp / e.maxHp), 4);
+      }
+    }
+    // Heroes
+    for (let hi = 0; hi < sv.heroes.length; hi++) {
+      const h = sv.heroes[hi];
+      let hk = "idle_0";
+      if (h.state === "ko") hk = "ko";
+      else if (h.state === "hurt") hk = "hurt";
+      else if (h.state === "jump") hk = "jump_0";
+      else hk = h.state === "idle_1" ? "idle_1" : "idle_0";
+      const im = svHeroImg(h.skin, hk);
+      if (im) {
+        const drawX = h.x - im.width / 2;
+        const drawY = h.y - im.height;
+        ctx.save();
+        if (h.heroHurtT > 0 && Math.floor(sv.t * 24) % 2 === 0) ctx.filter = "brightness(1.3)";
+        if (h.facing < 0) { ctx.translate(drawX + im.width, drawY); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0); }
+        else ctx.drawImage(im, drawX, drawY);
+        ctx.filter = "none";
+        ctx.restore();
+      }
+      // Hero HP bar + label
+      const bw = 50;
+      const col = SV_HERO_COLORS[h.skin] || "#73d9ff";
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      ctx.fillRect(h.x - bw / 2, h.y - 46, bw, 6);
+      ctx.fillStyle = col;
+      ctx.fillRect(h.x - bw / 2, h.y - 46, bw * (h.hp / 20), 6);
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1;
+      ctx.strokeRect(h.x - bw / 2, h.y - 46, bw, 6);
+      ctx.fillStyle = col; ctx.font = "bold 7px monospace"; ctx.textAlign = "center";
+      ctx.fillText(`${SV_HERO_NAMES[h.skin]} ${h.hp}/20`, h.x, h.y - 50);
+      ctx.textAlign = "left";
+      // Player marker
+      if (h.isPlayer && h.hp > 0) {
+        ctx.fillStyle = "#ffe047";
+        ctx.font = "bold 8px monospace"; ctx.textAlign = "center";
+        ctx.fillText("ТЫ", h.x, h.y - 58);
+        ctx.textAlign = "left";
+      }
+    }
+    // Projectiles
+    for (const p of sv.projs) {
+      ctx.fillStyle = p.col;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Rings
+    for (const r of sv.rings) {
+      ctx.strokeStyle = r.col; ctx.lineWidth = r.lw;
+      ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Muzzles
+    for (const m of sv.muzzles) {
+      const a = m.life / m.max;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = m.col;
+      ctx.beginPath(); ctx.arc(m.x, m.y, m.r * (1 + (1 - a) * 0.8), 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // Particles
+    for (const pt of sv.particles) {
+      ctx.globalAlpha = Math.min(1, pt.life / pt.max);
+      ctx.fillStyle = pt.col;
+      ctx.fillRect(pt.x - pt.s / 2, pt.y - pt.s / 2, pt.s, pt.s);
+    }
+    ctx.globalAlpha = 1;
+    // Popups
+    for (const pp of sv.popups) {
+      ctx.globalAlpha = Math.min(1, pp.life / pp.max);
+      ctx.fillStyle = pp.col; ctx.font = "bold 10px monospace"; ctx.textAlign = "center";
+      ctx.fillText(pp.txt, pp.x, pp.y);
+      ctx.textAlign = "left";
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    // HUD overlay (screen space)
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Phase timer (top center)
+    const tm = Math.max(0, sv.phaseTimer);
+    const m = Math.floor(tm / 60), s = Math.floor(tm % 60);
+    const timerStr = `${m}:${s.toString().padStart(2, "0")}`;
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(VIEW_W / 2 - 90, 12, 180, 34);
+    ctx.strokeStyle = sv.phaseTimer < 15 ? "#ff2947" : "#ff618f"; ctx.lineWidth = 2;
+    ctx.strokeRect(VIEW_W / 2 - 90, 12, 180, 34);
+    ctx.fillStyle = sv.phaseTimer < 15 ? "#ff4d5e" : "#ffe073";
+    ctx.font = "bold 22px monospace"; ctx.textAlign = "center";
+    ctx.fillText(`${sv.phase}  ${timerStr}`, VIEW_W / 2, 36);
+    ctx.textAlign = "left";
+    // Phase segment indicators
+    for (let i = 0; i < SV_PHASES.length; i++) {
+      const x = VIEW_W / 2 - 36 + i * 36;
+      ctx.fillStyle = i === sv.phaseIdx ? "#ff618f" : (i < sv.phaseIdx ? "#3dff61" : "rgba(255,255,255,0.2)");
+      ctx.fillRect(x, 52, 24, 4);
+    }
+    // Score / combo
+    ctx.fillStyle = "#ffe073"; ctx.font = "bold 12px monospace";
+    ctx.fillText(`ОЧКИ: ${Math.round(sv.score)}`, 16, 28);
+    if (sv.combo >= 2) {
+      ctx.fillStyle = "#ff618f";
+      ctx.fillText(`КОМБО x${sv.combo}`, 16, 44);
+    }
+    ctx.fillStyle = "#bdc7e0"; ctx.font = "8px monospace";
+    ctx.fillText("A/D: передвижение • Space: прыжок • F/J: выстрел • E/K: атака врага • Esc: выход", 16, VIEW_H - 16);
+    // Phase banner
+    if (sv.bannerT > 0) {
+      const a = Math.min(1, sv.bannerT / 0.5);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "rgba(0,0,0,0.5)";
+      ctx.fillRect(0, VIEW_H / 2 - 40, VIEW_W, 80);
+      ctx.fillStyle = sv.bannerCol;
+      ctx.font = "bold 32px monospace"; ctx.textAlign = "center";
+      ctx.fillText(sv.bannerTxt, VIEW_W / 2, VIEW_H / 2 + 10);
+      ctx.textAlign = "left";
+      ctx.globalAlpha = 1;
+    }
+    // Game over / victory screen
+    if (sv.over) {
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillStyle = sv.victory ? "#3dff61" : "#ff2947";
+      ctx.font = "bold 36px monospace"; ctx.textAlign = "center";
+      ctx.fillText(sv.victory ? "ВЫЖИВАНИЕ ЗАВЕРШЕНО" : "ТЫ ПРОИГРАЛ", VIEW_W / 2, VIEW_H / 2 - 10);
+      ctx.fillStyle = "#ffe073"; ctx.font = "bold 18px monospace";
+      ctx.fillText(`ОЧКИ: ${Math.round(sv.score)}  •  УБИЙСТВА: ${sv.kills}`, VIEW_W / 2, VIEW_H / 2 + 20);
+      ctx.fillStyle = "#bdc7e0"; ctx.font = "12px monospace";
+      ctx.fillText("Нажмите Space, чтобы вернуться в меню", VIEW_W / 2, VIEW_H / 2 + 50);
+      ctx.textAlign = "left";
+    }
+    // Flash
+    if (sv.flashA > 0) {
+      ctx.globalAlpha = sv.flashA;
+      ctx.fillStyle = sv.flashCol;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function renderGunsawGauntlet() {
     if (!gg) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -14731,6 +15544,7 @@
   $("btnLevelSelect").onclick = () => { playSfx("click"); openLevelSelect(); };
   $("btnMenuSound").onclick = () => { unlockAudio(); toggleMute(); playSfx("click"); };
   $("btnMenuBonus").onclick = () => { unlockAudio(); playSfx("click"); openBonusOverlay(); };
+  $("btnMenuSurvival").onclick = () => { unlockAudio(); playSfx("click"); enterSurvival(); };
   $("btnBonusBack").onclick = () => { playSfx("click"); openMenu(); };
   $("btnBonusPrev").onclick = () => { playSfx("click"); bonusIdx = (bonusIdx - 1 + GG_BONUS_HEROES.length) % GG_BONUS_HEROES.length; renderBonusPage(); };
   $("btnBonusNext").onclick = () => { playSfx("click"); bonusIdx = (bonusIdx + 1) % GG_BONUS_HEROES.length; renderBonusPage(); };
