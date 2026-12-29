@@ -130,7 +130,7 @@ func _init_embers() -> void:
 			"vx": rng.randf_range(-10.0, 10.0),
 			"s": rng.randf_range(1.0, 2.5),
 			"a": rng.randf_range(0.35, 0.85),
-			"col": rng.rand_from_set(Color(1.0, 0.32, 0.55), Color(1.0, 0.60, 0.26)),
+			"col": rng.rand_from_set([Color(1.0, 0.32, 0.55), Color(1.0, 0.60, 0.26)]),
 		})
 
 func _hero_img(skin: String, hk: String) -> Texture2D:
