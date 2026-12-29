@@ -80,13 +80,13 @@ func _ready() -> void:
 		var stream: Resource
 		if ResourceLoader.exists(bpath_mp3):
 			var s_mp3: Resource = load(bpath_mp3)
-			if not s_mp3.is_null():
+			if s_mp3 != null:
 				stream = s_mp3
-		if stream.is_null() and ResourceLoader.exists(bpath_wav):
+		if stream == null and ResourceLoader.exists(bpath_wav):
 			var s_wav: Resource = load(bpath_wav)
-			if not s_wav.is_null():
+			if s_wav != null:
 				stream = s_wav
-		if stream.is_null():
+		if stream == null:
 			continue
 		if stream is AudioStreamWAV:
 			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
