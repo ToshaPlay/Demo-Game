@@ -1,5 +1,7 @@
 extends Control
 
+const GunsawDataScript = preload("res://Scripts/gunsaw_data.gd")
+
 ## ВЫЖИВАНИЕ — Survival Mode (1:1 with Web)
 ## 2v3 → 2v2 → 2v1, each phase 1:37, two heroes (player + bot), 20 HP each.
 ## Player can use enemy attacks. Music: 3×1:37 continuous, no restart.
@@ -50,6 +52,7 @@ var cam_x: float = W / 2.0
 var over: bool = false
 var over_t: float = 0.0
 var victory: bool = false
+var game_state: String = "menu"
 var prev_enemy_ids: Array = []
 
 var heroes: Array = []
@@ -88,48 +91,73 @@ func _dist(x1: float, y1: float, x2: float, y2: float) -> float:
 	return sqrt(dx * dx + dy * dy)
 
 func _ready() -> void:
+	# Survival is a standalone mode. Do not inherit a paused tree from a level,
+	# otherwise the preparation screen and the flash timer never advance.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().paused = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	clip_contents = true
+	# The root Control must cover the viewport, not retain the size of the
+	# previous scene. This also makes viewport resize events reliable.
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
+	clip_contents = false
 	set_process(true)
 	set_process_input(true)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_update_view_metrics()
 	rng.randomize()
 	_font = get_theme_default_font()
 	_load_textures()
 	_init_embers()
-	AudioManager.play_bgm("survival")
-	_start_phase(0)
+	AudioManager.play_bgm("menu")
+	game_state = "menu"
+	queue_redraw()
 
 func _load_textures() -> void:
 	var h_keys := ["idle_0", "idle_1", "hurt", "hurt_0", "hurt_1", "jump_0", "ko"]
 	for hk in h_keys:
-		var gg_path := "res://Assets/Sprites/gg_hero_%s.png" % hk
+		var gg_path: String = "res://Assets/Sprites/gg_hero_%s.png" % hk
 		if ResourceLoader.exists(gg_path):
 			hero_tex["rift_%s" % hk] = load(gg_path)
-		var crow_path := "res://Assets/Sprites/gg_crow_%s.png" % hk
+		var crow_path: String = "res://Assets/Sprites/gg_crow_%s.png" % hk
 		if ResourceLoader.exists(crow_path):
 			hero_tex["crow_%s" % hk] = load(crow_path)
-		var nut_path := "res://Assets/Sprites/gg_nut_%s.png" % hk
+		var nut_path: String = "res://Assets/Sprites/gg_nut_%s.png" % hk
 		if ResourceLoader.exists(nut_path):
 			hero_tex["nut_%s" % hk] = load(nut_path)
-		var onex_path := "res://Assets/Sprites/gg_1x_%s.png" % hk
+		var onex_path: String = "res://Assets/Sprites/gg_1x_%s.png" % hk
 		if ResourceLoader.exists(onex_path):
 			hero_tex["1x_%s" % hk] = load(onex_path)
 	for sid in ENEMY_POOL:
 		for st in ["idle", "idle_1", "hurt_0", "attack", "jump_0", "death"]:
-			var p := "res://Assets/Sprites/gunsaw_%s_%s.png" % [sid, st]
+			var p: String = "res://Assets/Sprites/gunsaw_%s_%s.png" % [sid, st]
 			if ResourceLoader.exists(p):
 				enemy_tex["%s_%s" % [sid, st]] = load(p)
-		var bp := "res://Assets/Sprites/gunsaw_%s.png" % sid
+		var bp: String = "res://Assets/Sprites/gunsaw_%s.png" % sid
 		if ResourceLoader.exists(bp):
 			enemy_tex[sid] = load(bp)
 
-func _update_view_metrics() -> void:
-	var vp: Vector2 = size
+func _update_view_metrics() -> Vector2:
+	# With canvas_items stretch, the Control's size can temporarily be the old
+	# scene size. The window's content scale size is the stable design canvas.
+	var vp: Vector2 = get_viewport_rect().size
+	var base_size: Vector2i = get_window().content_scale_size
+	if base_size.x >= 10 and base_size.y >= 10:
+		vp = Vector2(float(base_size.x), float(base_size.y))
+	elif vp.x < 10.0 or vp.y < 10.0:
+		vp = size
 	if vp.x < 10.0 or vp.y < 10.0:
-		vp = get_viewport_rect().size
+		vp = Vector2(1152.0, 648.0)
 	_view_scale = maxf(0.1, minf(vp.x / W, vp.y / H))
 	_view_off = (vp - Vector2(W * _view_scale, H * _view_scale)) * 0.5
+	return vp
+
+func _on_viewport_size_changed() -> void:
+	_update_view_metrics()
+	queue_redraw()
 
 func _init_embers() -> void:
 	for i in range(50):
@@ -144,34 +172,44 @@ func _init_embers() -> void:
 		})
 
 func _hero_img(skin: String, hk: String) -> Texture2D:
-	var key := "%s_%s" % [skin, hk]
+	var key: String = "%s_%s" % [skin, hk]
 	if hero_tex.has(key):
 		return hero_tex[key]
 	return hero_tex.get("rift_idle_0", null)
 
 func _pick_heroes(prev_a: String, prev_b: String) -> Array:
-	var a: String = prev_a
-	var b: String = prev_b
-	for i in range(30):
-		a = HEROES[rng.randi_range(0, HEROES.size() - 1)]
-		b = HEROES[rng.randi_range(0, HEROES.size() - 1)]
-		if a != b:
-			break
-	return [a, b]
+	var pairs: Array = []
+	var fallback: Array = []
+	for a in HEROES:
+		for b in HEROES:
+			if a == b:
+				continue
+			var pair: Array = [a, b]
+			fallback.append(pair)
+			var same_pair: bool = (a == prev_a and b == prev_b) or (a == prev_b and b == prev_a)
+			if not same_pair:
+				pairs.append(pair)
+	if pairs.is_empty():
+		pairs = fallback
+	var chosen: Array = pairs[rng.randi_range(0, pairs.size() - 1)]
+	return chosen
 
 func _pick_enemy_ids(count: int, prev: Array) -> Array:
 	var ids: Array = []
-	for v in prev:
-		if not ids.has(v):
-			ids.append(v)
-	while ids.size() < count:
-		var id: String = ENEMY_POOL[rng.randi_range(0, ENEMY_POOL.size() - 1)]
-		if not ids.has(id):
-			ids.append(id)
+	var candidates: Array = []
+	for id in ENEMY_POOL:
+		if not prev.has(id):
+			candidates.append(id)
+	if candidates.size() < count:
+		candidates = ENEMY_POOL.duplicate()
+	while ids.size() < count and not candidates.is_empty():
+		var index: int = rng.randi_range(0, candidates.size() - 1)
+		ids.append(candidates[index])
+		candidates.remove_at(index)
 	return ids
 
 func _spawn_enemy(sid: String, sx: float) -> void:
-	var sp: Dictionary = GunsawData.get_spec(sid)
+	var sp: Dictionary = GunsawDataScript.get_spec(sid)
 	var mhp: int = maxi(3, int(sp["hp"]) + 1)
 	var e := {
 		"id": sid, "sp": sp, "x": sx, "y": FLOOR_Y - 14.0,
@@ -194,6 +232,7 @@ func _start_phase(idx: int) -> void:
 	phase_idx = idx
 	phase = ph["tag"]
 	phase_timer = PHASE_TIME
+	cam_x = ARENA_W * 0.5
 	enemies.clear()
 	projs.clear()
 	var prev_a: String = heroes[0]["skin"] if heroes.size() > 0 else ""
@@ -211,8 +250,7 @@ func _start_phase(idx: int) -> void:
 	banner_txt = "ФАЗА: %s" % ph["label"]
 	banner_col = Color(1.0, 0.38, 0.56)
 	shake = maxf(shake, 8.0)
-	flash_a = maxf(flash_a, 0.4)
-	flash_col = Color(1.0, 0.16, 0.28)
+	flash_a = 0.0
 	AudioManager.play_sfx("powerup", 1.0)
 
 func _make_hero(skin: String, x: float, facing: float, is_player: bool) -> Dictionary:
@@ -516,8 +554,9 @@ func _hurt_hero(h: Dictionary, dmg: int, src_x: float) -> void:
 	h["hp"] = maxi(0, h["hp"] - dmg)
 	h["invuln"] = 0.72
 	shake = maxf(shake, 5.4)
-	flash_a = maxf(flash_a, 0.13)
-	flash_col = Color(0.90, 0.14, 0.21)
+	if h["is_player"]:
+		flash_a = maxf(flash_a, 0.08)
+		flash_col = Color(0.90, 0.14, 0.21)
 	h["vx"] = (1.0 if h["x"] >= src_x else -1.0) * 165.0
 	h["vy"] = -175.0
 	_sv_particles(h["x"], h["y"], 8, Color(1.0, 0.28, 0.35), 45.0, 160.0, 180.0, 0.34, 2.2)
@@ -680,12 +719,66 @@ func _end_game(vic: bool) -> void:
 	banner_txt = "ВЫЖИЛИ! SURVIVED!" if vic else "ПРОВАЛ — ПЕРЕБИТЫ"
 	banner_col = Color(0.24, 1.0, 0.38) if vic else Color(1.0, 0.16, 0.28)
 	shake = maxf(shake, 10.0)
-	flash_a = maxf(flash_a, 0.5)
-	flash_col = Color(0.24, 1.0, 0.38) if vic else Color(1.0, 0.16, 0.28)
+	flash_a = 0.0
 	AudioManager.play_sfx("powerup" if vic else "hurt", 1.2)
+
+func _begin_game() -> void:
+	get_tree().paused = false
+	game_state = "playing"
+	over = false
+	victory = false
+	over_t = 0.0
+	hit_stop = 0.0
+	shake = 0.0
+	flash_a = 0.0
+	banner_t = 0.0
+	score = 0.0
+	kills = 0
+	combo = 0
+	combo_t = 0.0
+	phase_idx = 0
+	prev_enemy_ids = []
+	heroes.clear()
+	enemies.clear()
+	projs.clear()
+	particles.clear()
+	rings.clear()
+	popups.clear()
+	muzzles.clear()
+	speech_bubbles.clear()
+	ice_patches.clear()
+	_keys_down.clear()
+	_clear_pressed()
+	_start_phase(0)
+	AudioManager.play_bgm("survival", 0.0)
+	AudioManager.play_sfx("powerup", 1.0)
+	queue_redraw()
+
+func _show_preparation() -> void:
+	game_state = "menu"
+	over = false
+	victory = false
+	over_t = 0.0
+	hit_stop = 0.0
+	flash_a = 0.0
+	banner_t = 0.0
+	heroes.clear()
+	enemies.clear()
+	projs.clear()
+	particles.clear()
+	rings.clear()
+	popups.clear()
+	muzzles.clear()
+	speech_bubbles.clear()
+	ice_patches.clear()
+	_keys_down.clear()
+	_clear_pressed()
+	AudioManager.play_bgm("menu")
+	queue_redraw()
 
 func _process(delta: float) -> void:
 	t += delta
+	queue_redraw()
 	flash_a = maxf(0.0, flash_a - delta * 2.2)
 	shake = maxf(0.0, shake - delta * 22.0)
 	if hit_stop > 0.0:
@@ -728,11 +821,12 @@ func _process(delta: float) -> void:
 		ice_patches[i]["life"] -= delta
 		if ice_patches[i]["life"] <= 0.0:
 			ice_patches.remove_at(i)
+	if game_state != "playing":
+		_clear_pressed()
+		return
 	if over:
 		over_t += delta
-		if over_t >= 2.5:
-			AudioManager.play_bgm("menu")
-			get_tree().change_scene_to_file("res://UI/main_menu.tscn")
+		_clear_pressed()
 		return
 	phase_timer -= delta
 	if phase_timer <= 0.0:
@@ -828,7 +922,7 @@ func _process(delta: float) -> void:
 			e["burst"] -= 1
 			e["burst_t"] = 0.12
 			var tgt: Dictionary = _nearest_hero(e["x"], e["y"])
-			if tgt:
+			if not tgt.is_empty():
 				var dx2: float = tgt["x"] - e["x"]
 				var dy2: float = (tgt["y"] - 4.0) - e["y"]
 				var ln2: float = maxf(sqrt(dx2 * dx2 + dy2 * dy2), 1.0)
@@ -892,40 +986,104 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
-		var kc: int = event.keycode
+		var key_event := event as InputEventKey
+		var kc: int = key_event.keycode
 		if kc != KEY_UNKNOWN:
-			if event.pressed and not event.echo:
+			if key_event.pressed and not key_event.echo:
 				_keys_down[kc] = true
 				_keys_pressed_this_frame[kc] = true
-			elif event.released:
+			elif not key_event.pressed:
 				_keys_down[kc] = false
-		if event.pressed and not event.echo:
+		if key_event.pressed and not key_event.echo:
 			if kc == KEY_ESCAPE:
 				AudioManager.play_sfx("click", 0.9)
 				AudioManager.play_bgm("menu")
+				get_tree().paused = false
 				get_tree().change_scene_to_file("res://UI/main_menu.tscn")
 				return
-	if over and event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_ESCAPE]:
-			AudioManager.play_bgm("menu")
-			get_tree().change_scene_to_file("res://UI/main_menu.tscn")
+			if game_state == "menu" and (kc == KEY_SPACE or kc == KEY_ENTER):
+				_begin_game()
+				return
+			if over and (kc == KEY_SPACE or kc == KEY_ENTER):
+				_show_preparation()
+				return
+	elif event is InputEventMouseButton:
+		var mouse_event := event as InputEventMouseButton
+		if game_state == "menu" and mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed:
+			_begin_game()
+			return
+
+func _draw_sprite_bottom(tex: Texture2D, bottom_center: Vector2, flip: bool, mod: Color) -> void:
+	if tex == null:
+		return
+	var zs: float = _view_scale
+	var center: Vector2 = bottom_center - Vector2(0.0, float(tex.get_height()) * 0.5)
+	var xform_pos: Vector2 = _view_off + center * zs
+	var xscale := Vector2(-zs, zs) if flip else Vector2(zs, zs)
+	draw_set_transform(xform_pos, 0.0, xscale)
+	draw_texture_rect(tex, Rect2(-float(tex.get_width()) * 0.5, -float(tex.get_height()) * 0.5, float(tex.get_width()), float(tex.get_height())), false, mod)
+	draw_set_transform(_view_off, 0.0, Vector2(zs, zs))
+
+func _draw_menu() -> void:
+	draw_rect(Rect2(0.0, 0.0, W, H), Color(0.039, 0.024, 0.048))
+	draw_rect(Rect2(0.0, FLOOR_Y, W, H - FLOOR_Y), Color(0.102, 0.063, 0.094))
+	draw_rect(Rect2(0.0, FLOOR_Y, W, 4), Color(0.165, 0.094, 0.125))
+	for em in embers:
+		var ea: float = em["a"] * minf(1.0, (em["y"] + 4.0) / FLOOR_Y)
+		var ex: float = fmod(float(em["x"]), W)
+		draw_rect(Rect2(ex - em["s"] / 2.0, em["y"], em["s"], em["s"]), Color(em["col"].r, em["col"].g, em["col"].b, ea), true)
+	var pulse: float = 0.5 + 0.5 * sin(t * 2.6)
+	if _font != null:
+		draw_string(_font, Vector2(0.0, 50.0), "ВЫЖИВАНИЕ", HORIZONTAL_ALIGNMENT_CENTER, int(W), 44, Color(1.0, 0.40, 0.58))
+		draw_string(_font, Vector2(0.0, 84.0), "2v3 → 2v2 → 2v1 • 1:37 на фазу • 20 HP на героя", HORIZONTAL_ALIGNMENT_CENTER, int(W), 12, Color(0.74, 0.78, 0.88))
+	var chips: Array = ["2v3", "2v2", "2v1"]
+	for i in range(chips.size()):
+		var cx: float = W / 2.0 - 78.0 + float(i) * 78.0
+		draw_rect(Rect2(cx - 30.0, 104.0, 60.0, 18.0), Color(0.0, 0.0, 0.0, 0.55), true)
+		draw_rect(Rect2(cx - 30.0, 104.0, 60.0, 18.0), Color(1.0, 0.38, 0.56), false, 2.0)
+		if _font != null:
+			draw_string(_font, Vector2(cx - 30.0, 117.0), chips[i], HORIZONTAL_ALIGNMENT_CENTER, 60, 11, Color(1.0, 0.88, 0.28))
+	var hxs: Array = [W / 2.0 - 165.0, W / 2.0 - 55.0, W / 2.0 + 55.0, W / 2.0 + 165.0]
+	for i in range(HEROES.size()):
+		var skin: String = HEROES[i]
+		var him: Texture2D = _hero_img(skin, "idle_0")
+		var ix: float = hxs[i]
+		if him != null:
+			var sc: float = 46.0 / float(him.get_height())
+			var iw: float = float(him.get_width()) * sc
+			var ih: float = float(him.get_height()) * sc
+			draw_texture_rect(him, Rect2(ix - iw / 2.0, 168.0 - ih, iw, ih), false, Color.WHITE)
+		if _font != null:
+			draw_string(_font, Vector2(ix - 50.0, 180.0), str(HERO_NAMES.get(skin, skin)), HORIZONTAL_ALIGNMENT_CENTER, 100, 9, Color(0.74, 0.78, 0.88))
+	if _font != null:
+		var ctrl_l: Array = ["A/D или ←/→ — движение", "Пробел / W / ↑ — прыжок (2×)", "F / J — выстрел"]
+		var ctrl_r: Array = ["E / K — атака врага", "Esc — главное меню", "Space / Enter — подготовка"]
+		for i in range(3):
+			draw_string(_font, Vector2(48.0, 214.0 + float(i) * 18.0), ctrl_l[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.82, 0.86, 0.95))
+			draw_string(_font, Vector2(330.0, 214.0 + float(i) * 18.0), ctrl_r[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.82, 0.86, 0.95))
+	draw_rect(Rect2(W / 2.0 - 130.0, 288.0, 260.0, 26.0), Color(0.0, 0.0, 0.0, 0.55), true)
+	draw_rect(Rect2(W / 2.0 - 130.0, 288.0, 260.0, 26.0), Color(1.0, 0.88, 0.28), false, 2.0)
+	if _font != null:
+		draw_string(_font, Vector2(W / 2.0 - 130.0, 304.0), "НАЧАТЬ — ПРОБЕЛ / ЛКМ", HORIZONTAL_ALIGNMENT_CENTER, 260, 15, Color(1.0, 0.88, 0.28, 0.55 + 0.45 * pulse))
 
 func _draw() -> void:
-	_update_view_metrics()
+	var vp: Vector2 = _update_view_metrics()
 	var zs: float = _view_scale
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_rect(Rect2(0.0, 0.0, size.x, size.y), Color(0.039, 0.024, 0.048))
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.039, 0.024, 0.048))
 	draw_set_transform(_view_off, 0.0, Vector2(zs, zs))
-	var cx: int = int(cam_x)
+	if game_state == "menu":
+		_draw_menu()
+		return
 	var shx: float = (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
 	var shy: float = (rng.randf_range(-1.0, 1.0) * shake) if shake > 0.0 else 0.0
 	draw_rect(Rect2(-20, -20, W + 40, H + 40), Color(0.039, 0.024, 0.048))
-	draw_rect(Rect2(cx - W / 2.0, FLOOR_Y, W, H), Color(0.102, 0.063, 0.094))
-	draw_rect(Rect2(cx - W / 2.0, FLOOR_Y, W, 4), Color(0.165, 0.094, 0.125))
-	var cam_off := Vector2(-float(cx) + shx, -H / 2.0 + shy)
+	draw_rect(Rect2(0.0, FLOOR_Y, W, H - FLOOR_Y), Color(0.102, 0.063, 0.094))
+	draw_rect(Rect2(0.0, FLOOR_Y, W, 4), Color(0.165, 0.094, 0.125))
+	var cam_off := Vector2(W * 0.5 - cam_x + shx, shy)
 	for em in embers:
 		var a: float = em["a"] * minf(1.0, (em["y"] + 4.0) / FLOOR_Y)
-		draw_rect(Rect2(em["x"] + cam_off.x - em["s"] / 2.0, em["y"] + cam_off.y, em["s"], em["s"]), em["col"], true, a)
+		draw_rect(Rect2(em["x"] + cam_off.x - em["s"] / 2.0, em["y"] + cam_off.y, em["s"], em["s"]), Color(em["col"].r, em["col"].g, em["col"].b, a), true)
 	for ip in ice_patches:
 		draw_rect(Rect2(ip["x"] + cam_off.x - ip["w"] / 2.0, FLOOR_Y - 2.0 + cam_off.y, ip["w"], 4), Color(0.47, 0.86, 1.0, 0.15), true)
 	for e in enemies:
@@ -943,16 +1101,12 @@ func _draw() -> void:
 		var im: Texture2D = enemy_tex.get("%s_%s" % [e["id"], st], null)
 		if im == null:
 			im = enemy_tex.get(e["id"], null)
-		if im:
-			var ex: float = e["x"] + cam_off.x - im.get_width() / 2.0
-			var ey: float = e["y"] + cam_off.y - im.get_height()
-			var rect := Rect2(ex, ey, im.get_width(), im.get_height())
-			if e["dir"] < 0.0:
-				draw_texture_rect(im, Rect2(ex - im.get_width(), ey, im.get_width(), im.get_height()), true, Color(1.0, 1.0, 1.0, 1.0))
-			else:
-				draw_texture_rect(im, rect, true, Color(1.0, 1.0, 1.0, 1.0))
+		if im != null:
+			var bottom := Vector2(float(e["x"]) + cam_off.x, float(e["y"]) + cam_off.y + 14.0)
+			_draw_sprite_bottom(im, bottom, float(e["dir"]) < 0.0, Color.WHITE)
+			var rect := Rect2(bottom.x - float(im.get_width()) * 0.5, bottom.y - float(im.get_height()), float(im.get_width()), float(im.get_height()))
 			if e["flash"] > 0.0:
-				draw_rect(rect, Color(1.0, 1.0, 1.0, e["flash"] * 2.0), false, e["flash"] * 2.0)
+				draw_rect(rect, Color(1.0, 1.0, 1.0, e["flash"] * 2.0), false, 1.0)
 		if not e["dead"] and e["hp"] < e["max_hp"]:
 			var bw: float = 30.0
 			draw_rect(Rect2(e["x"] + cam_off.x - bw / 2.0, e["y"] + cam_off.y - 38.0, bw, 4), Color(0.0, 0.0, 0.0, 0.6), true)
@@ -968,25 +1122,21 @@ func _draw() -> void:
 		elif h["state"] == "idle_1":
 			hk = "idle_1"
 		var him: Texture2D = _hero_img(h["skin"], hk)
-		if him:
-			var hx: float = h["x"] + cam_off.x - him.get_width() / 2.0
-			var hy: float = h["y"] + cam_off.y - him.get_height()
-			var hrect := Rect2(hx, hy, him.get_width(), him.get_height())
-			if h["facing"] < 0.0:
-				draw_texture_rect(him, Rect2(hx - him.get_width(), hy, him.get_width(), him.get_height()), true, Color(1.0, 1.0, 1.0, 1.0))
-			else:
-				draw_texture_rect(him, hrect, true, Color(1.0, 1.0, 1.0, 1.0))
+		if him != null:
+			var bottom := Vector2(float(h["x"]) + cam_off.x, float(h["y"]) + cam_off.y + 16.0)
+			_draw_sprite_bottom(him, bottom, float(h["facing"]) < 0.0, Color.WHITE)
+			var hrect := Rect2(bottom.x - float(him.get_width()) * 0.5, bottom.y - float(him.get_height()), float(him.get_width()), float(him.get_height()))
 			if h["hero_hurt_t"] > 0.0 and int(t * 24.0) % 2 == 0:
-				draw_rect(hrect, Color(1.0, 1.0, 1.0, 0.3), false, 0.3)
+				draw_rect(hrect, Color(1.0, 1.0, 1.0, 0.3), false, 1.0)
 		var hcol: Color = HERO_COLORS.get(h["skin"], Color(0.45, 0.85, 1.0))
 		var hbw: float = 50.0
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw, 6), Color(0.0, 0.0, 0.0, 0.7), true)
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw * (float(h["hp"]) / float(MAX_HP)), 6), hcol, true)
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw, 6), Color(1.0, 1.0, 1.0, 0.7), false)
-		if _font:
-			draw_string(_font, Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 50.0), "%s %d/20" % [HERO_NAMES.get(h["skin"], "HERO"), h["hp"]], HORIZONTAL_ALIGNMENT_CENTER, -1, 7, hcol)
+		if _font != null:
+			draw_string(_font, Vector2(h["x"] + cam_off.x - 50.0, h["y"] + cam_off.y - 50.0), "%s %d/20" % [HERO_NAMES.get(h["skin"], "HERO"), h["hp"]], HORIZONTAL_ALIGNMENT_CENTER, 100, 7, hcol)
 			if h["is_player"] and h["hp"] > 0:
-				draw_string(_font, Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 58.0), "ТЫ", HORIZONTAL_ALIGNMENT_CENTER, -1, 8, Color(1.0, 0.88, 0.28))
+				draw_string(_font, Vector2(h["x"] + cam_off.x - 30.0, h["y"] + cam_off.y - 58.0), "ТЫ", HORIZONTAL_ALIGNMENT_CENTER, 60, 8, Color(1.0, 0.88, 0.28))
 	for p in projs:
 		draw_circle(Vector2(p["x"] + cam_off.x, p["y"] + cam_off.y), p["r"], p["col"])
 		draw_circle(Vector2(p["x"] + cam_off.x, p["y"] + cam_off.y), p["r"] * 0.4, Color(1.0, 1.0, 1.0, 0.5))
@@ -994,14 +1144,14 @@ func _draw() -> void:
 		draw_arc(Vector2(r["x"] + cam_off.x, r["y"] + cam_off.y), r["r"], 0.0, TAU, 64, r["col"], r["lw"])
 	for m in muzzles:
 		var ma: float = m["life"] / m["max"]
-		draw_circle(Vector2(m["x"] + cam_off.x, m["y"] + cam_off.y), m["r"] * (1.0 + (1.0 - ma) * 0.8), m["col"], true, ma)
+		draw_circle(Vector2(m["x"] + cam_off.x, m["y"] + cam_off.y), m["r"] * (1.0 + (1.0 - ma) * 0.8), Color(m["col"].r, m["col"].g, m["col"].b, ma))
 	for pt in particles:
 		var pa: float = minf(1.0, pt["life"] / pt["max"])
-		draw_rect(Rect2(pt["x"] + cam_off.x - pt["s"] / 2.0, pt["y"] + cam_off.y - pt["s"] / 2.0, pt["s"], pt["s"]), pt["col"], true, pa)
+		draw_rect(Rect2(pt["x"] + cam_off.x - pt["s"] / 2.0, pt["y"] + cam_off.y - pt["s"] / 2.0, pt["s"], pt["s"]), Color(pt["col"].r, pt["col"].g, pt["col"].b, pa), true)
 	for pp in popups:
 		var pa2: float = minf(1.0, pp["life"] / pp["max"])
-		if _font:
-			draw_string(_font, Vector2(pp["x"] + cam_off.x, pp["y"] + cam_off.y), pp["txt"], HORIZONTAL_ALIGNMENT_CENTER, -1, 10, Color(pp["col"].r, pp["col"].g, pp["col"].b, pa2))
+		if _font != null:
+			draw_string(_font, Vector2(pp["x"] + cam_off.x - 80.0, pp["y"] + cam_off.y), pp["txt"], HORIZONTAL_ALIGNMENT_CENTER, 160, 10, Color(pp["col"].r, pp["col"].g, pp["col"].b, pa2))
 	# HUD
 	var tm: float = maxf(0.0, phase_timer)
 	var mm: int = int(tm / 60.0)
@@ -1010,28 +1160,30 @@ func _draw() -> void:
 	draw_rect(Rect2(W / 2.0 - 90.0, 12.0, 180.0, 34.0), Color(0.0, 0.0, 0.0, 0.6), true)
 	var tcol: Color = Color(1.0, 0.16, 0.28) if phase_timer < 15.0 else Color(1.0, 0.38, 0.56)
 	draw_rect(Rect2(W / 2.0 - 90.0, 12.0, 180.0, 34.0), tcol, false, 2.0)
-	if _font:
-		draw_string(_font, Vector2(W / 2.0, 36.0), "%s  %s" % [phase, timer_str], HORIZONTAL_ALIGNMENT_CENTER, -1, 22, tcol)
+	if _font != null:
+		draw_string(_font, Vector2(W / 2.0 - 90.0, 36.0), "%s  %s" % [phase, timer_str], HORIZONTAL_ALIGNMENT_CENTER, 180, 22, tcol)
 	for i in range(PHASES.size()):
 		var ix: float = W / 2.0 - 36.0 + float(i) * 36.0
 		var ic: Color = Color(1.0, 0.38, 0.56) if i == phase_idx else (Color(0.24, 1.0, 0.38) if i < phase_idx else Color(1.0, 1.0, 1.0, 0.2))
 		draw_rect(Rect2(ix, 52.0, 24.0, 4.0), ic, true)
-	if _font:
+	if _font != null:
 		draw_string(_font, Vector2(16.0, 28.0), "ОЧКИ: %d" % int(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.88, 0.28))
 		if combo >= 2:
 			draw_string(_font, Vector2(16.0, 44.0), "КОМБО x%d" % combo, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.38, 0.56))
 		draw_string(_font, Vector2(16.0, H - 16.0), "A/D: движение • Space: прыжок • F: выстрел • E: атака врага • Esc: выход", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.74, 0.78, 0.88))
 	if banner_t > 0.0:
 		var ba: float = minf(1.0, banner_t / 0.5)
-		draw_rect(Rect2(0.0, H / 2.0 - 40.0, W, 80.0), Color(0.0, 0.0, 0.0, 0.5), true, ba)
-		if _font:
-			draw_string(_font, Vector2(W / 2.0, H / 2.0 + 10.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 32, Color(banner_col.r, banner_col.g, banner_col.b, ba))
-	if over:
-		draw_rect(Rect2(0.0, 0.0, W, H), Color(0.0, 0.0, 0.0, 0.7), true)
-		var vc: Color = Color(0.24, 1.0, 0.38) if victory else Color(1.0, 0.16, 0.28)
-		if _font:
-			draw_string(_font, Vector2(W / 2.0, H / 2.0 - 10.0), "ВЫЖИВАНИЕ ЗАВЕРШЕНО" if victory else "ТЫ ПРОИГРАЛ", HORIZONTAL_ALIGNMENT_CENTER, -1, 36, vc)
-			draw_string(_font, Vector2(W / 2.0, H / 2.0 + 20.0), "ОЧКИ: %d  •  УБИЙСТВА: %d" % [int(score), kills], HORIZONTAL_ALIGNMENT_CENTER, -1, 18, Color(1.0, 0.88, 0.28))
-			draw_string(_font, Vector2(W / 2.0, H / 2.0 + 50.0), "Нажмите Space, чтобы вернуться в меню", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color(0.74, 0.78, 0.88))
+		draw_rect(Rect2(0.0, H / 2.0 - 40.0, W, 80.0), Color(0.0, 0.0, 0.0, 0.5 * ba), true)
+		if _font != null:
+			draw_string(_font, Vector2(0.0, H / 2.0 + 10.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, int(W), 32, Color(banner_col.r, banner_col.g, banner_col.b, ba))
 	if flash_a > 0.0:
-		draw_rect(Rect2(0.0, 0.0, W, H), flash_col, true, flash_a)
+		# Keep hit feedback local: a full-screen Color with alpha=1 used to
+		# leave a solid red frame when the tree was paused or a phase repeated.
+		draw_rect(Rect2(2.0, 2.0, W - 4.0, H - 4.0), Color(flash_col.r, flash_col.g, flash_col.b, clampf(flash_a, 0.0, 1.0)), false, 3.0)
+	if over:
+		draw_rect(Rect2(0.0, 0.0, W, H), Color(0.0, 0.0, 0.0, 0.75), true)
+		var vc: Color = Color(0.24, 1.0, 0.38) if victory else Color(1.0, 0.16, 0.28)
+		if _font != null:
+			draw_string(_font, Vector2(0.0, H / 2.0 - 10.0), "ВЫЖИВАНИЕ ЗАВЕРШЕНО" if victory else "ТЫ ПРОИГРАЛ", HORIZONTAL_ALIGNMENT_CENTER, int(W), 36, vc)
+			draw_string(_font, Vector2(0.0, H / 2.0 + 20.0), "ОЧКИ: %d  •  УБИЙСТВА: %d" % [int(score), kills], HORIZONTAL_ALIGNMENT_CENTER, int(W), 18, Color(1.0, 0.88, 0.28))
+			draw_string(_font, Vector2(0.0, H / 2.0 + 50.0), "Space / Enter — подготовка  •  Esc — главное меню", HORIZONTAL_ALIGNMENT_CENTER, int(W), 12, Color(0.74, 0.78, 0.88))

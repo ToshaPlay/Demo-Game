@@ -61,22 +61,22 @@ const BGM_NAMES := [
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for sfx_id in SFX_NAMES:
-		var path := "res://Assets/Audio/%s.wav" % sfx_id
+		var path: String = "res://Assets/Audio/%s.wav" % sfx_id
 		if ResourceLoader.exists(path):
 			var wst: Resource = load(path)
 			if wst is AudioStreamWAV:
 				wst.loop_mode = AudioStreamWAV.LOOP_DISABLED
 			sfx_streams[sfx_id] = wst
 	for sfx_id in SFX_MP3_NAMES:
-		var mpath := "res://Assets/Audio/%s.mp3" % sfx_id
+		var mpath: String = "res://Assets/Audio/%s.mp3" % sfx_id
 		if ResourceLoader.exists(mpath):
 			var st: Resource = load(mpath)
 			if st is AudioStreamMP3:
 				st.loop = false
 			sfx_streams[sfx_id] = st
 	for bname in BGM_NAMES:
-		var bpath_mp3 := "res://Assets/Audio/bgm_%s.mp3" % bname
-		var bpath_wav := "res://Assets/Audio/bgm_%s.wav" % bname
+		var bpath_mp3: String = "res://Assets/Audio/bgm_%s.mp3" % bname
+		var bpath_wav: String = "res://Assets/Audio/bgm_%s.wav" % bname
 		var stream: Resource
 		if ResourceLoader.exists(bpath_mp3):
 			var s_mp3: Resource = load(bpath_mp3)
