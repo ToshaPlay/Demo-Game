@@ -155,7 +155,7 @@ func _pick_enemy_ids(count: int, prev: Array) -> Array:
 		if not ids.has(v):
 			ids.append(v)
 	while ids.size() < count:
-var id: String = ENEMY_POOL[
+		var id: String = ENEMY_POOL[
 		if not ids.has(id):
 			ids.append(id)
 	return ids
