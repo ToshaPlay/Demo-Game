@@ -217,7 +217,7 @@ func _make_hero(skin: String, x: float, facing: float, is_player: bool) -> Dicti
 	}
 
 func _nearest_hero(x: float, y: float) -> Dictionary:
-var best: Dictionary = {}
+	var best: Dictionary = {}
 	var bd: float = 99999.0
 	for h in heroes:
 		if h["hp"] <= 0:
@@ -229,7 +229,7 @@ var best: Dictionary = {}
 	return best
 
 func _nearest_enemy(x: float, y: float) -> Dictionary:
-var best: Dictionary = {}
+	var best: Dictionary = {}
 	var bd: float = 99999.0
 	for e in enemies:
 		if e["dead"]:
