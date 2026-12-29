@@ -180,8 +180,8 @@ func _start_phase(idx: int) -> void:
 	phase_timer = PHASE_TIME
 	enemies.clear()
 	projs.clear()
-	var prev_a := heroes.size() > 0 and heroes[0] ? heroes[0]["skin"] : ""
-	var prev_b := heroes.size() > 1 and heroes[1] ? heroes[1]["skin"] : ""
+	var prev_a := heroes[0]["skin"] if heroes.size() > 0 else ""
+	var prev_b := heroes[1]["skin"] if heroes.size() > 1 else ""
 	var hs := _pick_heroes(prev_a, prev_b)
 	heroes.clear()
 	heroes.append(_make_hero(hs[0], 220.0, 1.0, true))
