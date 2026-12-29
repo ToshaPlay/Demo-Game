@@ -155,7 +155,7 @@ func _pick_enemy_ids(count: int, prev: Array) -> Array:
 		if not ids.has(v):
 			ids.append(v)
 	while ids.size() < count:
-		var id := ENEMY_POOL[rng.randi_range(0, ENEMY_POOL.size() - 1)]
+var id: String = ENEMY_POOL[
 		if not ids.has(id):
 			ids.append(id)
 	return ids
@@ -217,7 +217,7 @@ func _make_hero(skin: String, x: float, facing: float, is_player: bool) -> Dicti
 	}
 
 func _nearest_hero(x: float, y: float) -> Dictionary:
-	var best: Dictionary = null
+var best: Dictionary = {}
 	var bd: float = 99999.0
 	for h in heroes:
 		if h["hp"] <= 0:
@@ -229,7 +229,7 @@ func _nearest_hero(x: float, y: float) -> Dictionary:
 	return best
 
 func _nearest_enemy(x: float, y: float) -> Dictionary:
-	var best: Dictionary = null
+var best: Dictionary = {}
 	var bd: float = 99999.0
 	for e in enemies:
 		if e["dead"]:
@@ -284,7 +284,7 @@ func _enemy_attack(e: Dictionary) -> void:
 	e["st_t"] = 0.42
 	e["atk_cd"] = float(sp["atk_cd"]) * rng.randf_range(0.85, 1.2)
 	var target: Dictionary = _nearest_hero(e["x"], e["y"])
-	if target == null:
+	if target.is_empty():
 		return
 	var px: float = e["x"] + d * 14.0
 	var py: float = e["y"] - 4.0
@@ -523,7 +523,7 @@ func _hero_basic_attack(h: Dictionary) -> void:
 	if h["atk_cd"] > 0.0 or h["hp"] <= 0:
 		return
 	var e: Dictionary = _nearest_enemy(h["x"], h["y"])
-	if e == null:
+	if e.is_empty():
 		return
 	h["atk_cd"] = 0.45
 	h["attack_t"] = 0.2
@@ -541,7 +541,7 @@ func _hero_enemy_attack(h: Dictionary) -> void:
 	if h["enemy_atk_cd"] > 0.0 or h["hp"] <= 0:
 		return
 	var e: Dictionary = _nearest_enemy(h["x"], h["y"])
-	if e == null:
+	if e.is_empty():
 		return
 	h["enemy_atk_cd"] = 2.2
 	h["attack_t"] = 0.3
@@ -639,7 +639,7 @@ func _update_bot(h: Dictionary, dt: float) -> void:
 		h["vx"] *= 0.8
 		return
 	var e: Dictionary = _nearest_enemy(h["x"], h["y"])
-	if e == null:
+	if e.is_empty():
 		h["vx"] *= 0.7
 		return
 	var dx: float = e["x"] - h["x"]
@@ -822,7 +822,7 @@ func _process(delta: float) -> void:
 				var ln2: float = maxf(sqrt(dx2 * dx2 + dy2 * dy2), 1.0)
 				_add_proj(e["x"] + e["dir"] * 14.0, e["y"] - 4.0, (dx2 / ln2) * 200.0, (dy2 / ln2) * 200.0, 3.5, e["sp"]["color"], "bullet", 0.0, 2, false, 2.0)
 		var tgt2: Dictionary = _nearest_hero(e["x"], e["y"])
-		if tgt2 == null:
+		if tgt2.is_empty():
 			e["vx"] *= 0.8
 			continue
 		var dx3: float = tgt2["x"] - e["x"]
@@ -931,9 +931,9 @@ func _draw() -> void:
 			var ey: float = e["y"] + cam_off.y - im.get_height()
 			var rect := Rect2(ex, ey, im.get_width(), im.get_height())
 			if e["dir"] < 0.0:
-				draw_texture_rect(rect, im, Color(1.0, 1.0, 1.0, 1.0), Vector2(-1.0, 1.0))
+draw_texture_rect(im, Rect2(ex - im.get_width(), ey, im.get_width(), im.get_height()), true, Color(1.0, 1.0, 1.0, 1.0))
 			else:
-				draw_texture_rect(rect, im)
+				draw_texture_rect(im, rect, true, Color(1.0, 1.0, 1.0, 1.0))
 			if e["flash"] > 0.0:
 				draw_rect(rect, Color(1.0, 1.0, 1.0, e["flash"] * 2.0), false, e["flash"] * 2.0)
 		if not e["dead"] and e["hp"] < e["max_hp"]:
@@ -956,9 +956,9 @@ func _draw() -> void:
 			var hy: float = h["y"] + cam_off.y - him.get_height()
 			var hrect := Rect2(hx, hy, him.get_width(), him.get_height())
 			if h["facing"] < 0.0:
-				draw_texture_rect(hrect, him, Color(1.0, 1.0, 1.0, 1.0), Vector2(-1.0, 1.0))
+draw_texture_rect(him, Rect2(hx - him.get_width(), hy, him.get_width(), him.get_height()), true, Color(1.0, 1.0, 1.0, 1.0))
 			else:
-				draw_texture_rect(hrect, him)
+				draw_texture_rect(him, hrect, true, Color(1.0, 1.0, 1.0, 1.0))
 			if h["hero_hurt_t"] > 0.0 and int(t * 24.0) % 2 == 0:
 				draw_rect(hrect, Color(1.0, 1.0, 1.0, 0.3), false, 0.3)
 		var hcol: Color = HERO_COLORS.get(h["skin"], Color(0.45, 0.85, 1.0))
@@ -967,9 +967,9 @@ func _draw() -> void:
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw * (float(h["hp"]) / float(MAX_HP)), 6), hcol, true)
 		draw_rect(Rect2(h["x"] + cam_off.x - hbw / 2.0, h["y"] + cam_off.y - 46.0, hbw, 6), Color(1.0, 1.0, 1.0, 0.7), false)
 		if _font:
-			draw_string(Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 50.0), "%s %d/20" % [HERO_NAMES.get(h["skin"], "HERO"), h["hp"]], HORIZONTAL_ALIGNMENT_CENTER, -1, 7, hcol)
+draw_string(_font, Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 50.0),
 			if h["is_player"] and h["hp"] > 0:
-				draw_string(Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 58.0), "ТЫ", HORIZONTAL_ALIGNMENT_CENTER, -1, 8, Color(1.0, 0.88, 0.28))
+draw_string(_font, Vector2(h["x"] + cam_off.x, h["y"] + cam_off.y - 58.0), "ТЫ",
 	for p in projs:
 		draw_circle(Vector2(p["x"] + cam_off.x, p["y"] + cam_off.y), p["r"], p["col"])
 		draw_circle(Vector2(p["x"] + cam_off.x, p["y"] + cam_off.y), p["r"] * 0.4, Color(1.0, 1.0, 1.0, 0.5))
@@ -984,37 +984,37 @@ func _draw() -> void:
 	for pp in popups:
 		var pa2: float = minf(1.0, pp["life"] / pp["max"])
 		if _font:
-			draw_string(Vector2(pp["x"] + cam_off.x, pp["y"] + cam_off.y), pp["txt"], HORIZONTAL_ALIGNMENT_CENTER, -1, 10, pp["col"], true, pa2)
+draw_string(_font, Vector2(pp["x"] + cam_off.x, pp["y"] + cam_off.y), pp["txt"],
 	# HUD
 	var tm: float = maxf(0.0, phase_timer)
 	var mm: int = int(tm / 60.0)
-	var ss: int = int(tm % 60.0)
+var ss: int = int(tm - mm * 60.0)
 	var timer_str: String = "%d:%02d" % [mm, ss]
 	draw_rect(Rect2(W / 2.0 - 90.0, 12.0, 180.0, 34.0), Color(0.0, 0.0, 0.0, 0.6), true)
 	var tcol: Color = Color(1.0, 0.16, 0.28) if phase_timer < 15.0 else Color(1.0, 0.38, 0.56)
 	draw_rect(Rect2(W / 2.0 - 90.0, 12.0, 180.0, 34.0), tcol, false, 2.0)
 	if _font:
-		draw_string(Vector2(W / 2.0, 36.0), "%s  %s" % [phase, timer_str], HORIZONTAL_ALIGNMENT_CENTER, -1, 22, tcol, true)
+draw_string(_font, Vector2(W / 2.0, 36.0), "%s  %s"
 	for i in range(PHASES.size()):
 		var ix: float = W / 2.0 - 36.0 + float(i) * 36.0
 		var ic: Color = Color(1.0, 0.38, 0.56) if i == phase_idx else (Color(0.24, 1.0, 0.38) if i < phase_idx else Color(1.0, 1.0, 1.0, 0.2))
 		draw_rect(Rect2(ix, 52.0, 24.0, 4.0), ic, true)
 	if _font:
-		draw_string(Vector2(16.0, 28.0), "ОЧКИ: %d" % int(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.88, 0.28), true)
+draw_string(_font, Vector2(16.0, 28.0), "ОЧКИ:
 		if combo >= 2:
-			draw_string(Vector2(16.0, 44.0), "КОМБО x%d" % combo, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.38, 0.56), true)
-		draw_string(Vector2(16.0, H - 16.0), "A/D: движение • Space: прыжок • F: выстрел • E: атака врага • Esc: выход", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.74, 0.78, 0.88))
+draw_string(_font, Vector2(16.0, 44.0), "КОМБО
+draw_string(_font, Vector2(16.0, H - 16.0), "A/D:
 	if banner_t > 0.0:
 		var ba: float = minf(1.0, banner_t / 0.5)
 		draw_rect(Rect2(0.0, H / 2.0 - 40.0, W, 80.0), Color(0.0, 0.0, 0.0, 0.5), true, ba)
 		if _font:
-			draw_string(Vector2(W / 2.0, H / 2.0 + 10.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 32, banner_col, true, ba)
+draw_string(_font, Vector2(W / 2.0, H / 2.0 + 10.0), banner_txt,
 	if over:
 		draw_rect(Rect2(0.0, 0.0, W, H), Color(0.0, 0.0, 0.0, 0.7), true)
 		var vc: Color = Color(0.24, 1.0, 0.38) if victory else Color(1.0, 0.16, 0.28)
 		if _font:
-			draw_string(Vector2(W / 2.0, H / 2.0 - 10.0), "ВЫЖИВАНИЕ ЗАВЕРШЕНО" if victory else "ТЫ ПРОИГРАЛ", HORIZONTAL_ALIGNMENT_CENTER, -1, 36, vc, true)
-			draw_string(Vector2(W / 2.0, H / 2.0 + 20.0), "ОЧКИ: %d  •  УБИЙСТВА: %d" % [int(score), kills], HORIZONTAL_ALIGNMENT_CENTER, -1, 18, Color(1.0, 0.88, 0.28), true)
-			draw_string(Vector2(W / 2.0, H / 2.0 + 50.0), "Нажмите Space, чтобы вернуться в меню", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color(0.74, 0.78, 0.88))
+draw_string(_font, Vector2(W / 2.0, H / 2.0 - 10.0), "ВЫЖИВАНИЕ ЗАВЕРШЕНО"
+draw_string(_font, Vector2(W / 2.0, H / 2.0 + 20.0), "ОЧКИ:
+draw_string(_font, Vector2(W / 2.0, H / 2.0 + 50.0), "Нажмите Space
 	if flash_a > 0.0:
 		draw_rect(Rect2(0.0, 0.0, W, H), flash_col, true, flash_a)
