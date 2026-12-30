@@ -5,6 +5,7 @@ var bgm_streams: Dictionary = {}
 var sfx_players: Array[AudioStreamPlayer] = []
 var bgm_player: AudioStreamPlayer
 var bgm_tween: Tween
+var bgm_bus_idx: int = 0
 var muted: bool = false
 var current_bgm: String = ""
 
@@ -12,7 +13,19 @@ const BGM_VOLUME_DB := {
 	"exe_chase": -20.5,     # MP3s are ~10 dB hotter than synthesized WAVs; leveled smoothly (~70% target)
 	"exe_choke": -20.5,
 	"exe_last_life": -21.0,
+	"gunsaw_boss": -20.5,
+	"gg_tough": -20.5,
+	"gg_last_stand": -20.0,
+	"gg_make_it_count": -20.0,
+	"gg_finale": -20.5,
+	"gg_good_ending": -19.5,
+	"gg_bad_ending": -19.5,
+	"gg_nut_main": -20.0,
+	"gg_nut_low": -19.5,
+	"gg_1x_main": -19.5,
+	"survival": -19.5,
 }
+const BGM_NO_LOOP := ["gg_good_ending", "gg_bad_ending"]
 const DEFAULT_BGM_DB := -12.6 # ~70% linear amplitude of previous -9.5 dB
 
 const SFX_NAMES := [
@@ -23,7 +36,9 @@ const SFX_NAMES := [
 	"continue_yes", "death_fall", "death_spikes", "death_enemy", "life_lost",
 	"text_blip", "lightning", "boss_laugh", "intro_sting",
 	"exe_teleport", "exe_deflect", "exe_hit", "exe_static", "dropkick", "orange_drop", "taunt",
-	"parry", "shockwave", "glory_kill",
+	"parry", "shockwave", "glory_kill", "neck_snap", "tx_screech",
+	"bee_buzz", "bee_sting", "bee_honk",
+	"sfx_1x_mass", "sfx_1x_entangle", "sfx_1x_eye", "sfx_1x_summon",
 ]
 
 const SFX_MP3_NAMES := ["exe_laugh"]
@@ -33,51 +48,88 @@ const SFX_DEFAULT_DB := {
 
 const BGM_LOOP_OFFSETS := {
 	"exe_last_life": 25.0,
+	"gg_1x_main": 36.0,
 }
 
 const BGM_NAMES := [
 	"menu", "main", "intro", "level1", "level2", "level3", "level4",
 	"boss", "boss_fail", "continue", "gameover", "ending_good", "ending_true",
-	"exe_boss", "exe_fail", "exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss",
+	"exe_boss", "exe_fail", "exe_chase", "exe_choke", "exe_last_life", "gunsaw_boss", "gg_tough", "gg_last_stand", "gg_make_it_count", "gg_finale", "gg_good_ending", "gg_bad_ending", "gg_nut_main", "gg_nut_low", "gg_1x_main", "survival",
 ]
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for sfx_id in SFX_NAMES:
-		var path := "res://Assets/Audio/%s.wav" % sfx_id
+		var path: String = "res://Assets/Audio/%s.wav" % sfx_id
 		if ResourceLoader.exists(path):
-			sfx_streams[sfx_id] = load(path)
+			var wst: Resource = load(path)
+			if wst is AudioStreamWAV:
+				wst.loop_mode = AudioStreamWAV.LOOP_DISABLED
+			sfx_streams[sfx_id] = wst
 	for sfx_id in SFX_MP3_NAMES:
-		var mpath := "res://Assets/Audio/%s.mp3" % sfx_id
+		var mpath: String = "res://Assets/Audio/%s.mp3" % sfx_id
 		if ResourceLoader.exists(mpath):
 			var st: Resource = load(mpath)
 			if st is AudioStreamMP3:
 				st.loop = false
 			sfx_streams[sfx_id] = st
 	for bname in BGM_NAMES:
-		var bpath_mp3 := "res://Assets/Audio/bgm_%s.mp3" % bname
-		var bpath_wav := "res://Assets/Audio/bgm_%s.wav" % bname
-		var bpath := bpath_mp3 if ResourceLoader.exists(bpath_mp3) else bpath_wav
-		if ResourceLoader.exists(bpath):
-			var stream: Resource = load(bpath)
-			if stream is AudioStreamWAV:
-				stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				stream.loop_begin = 0
-				stream.loop_end = int(stream.get_length() * stream.mix_rate)
-			elif stream is AudioStreamMP3:
-				stream.loop = true
-				if BGM_LOOP_OFFSETS.has(bname):
-					stream.loop_offset = float(BGM_LOOP_OFFSETS[bname])
-			bgm_streams[bname] = stream
+		var bpath_mp3: String = "res://Assets/Audio/bgm_%s.mp3" % bname
+		var bpath_wav: String = "res://Assets/Audio/bgm_%s.wav" % bname
+		var stream: Resource
+		if ResourceLoader.exists(bpath_mp3):
+			var s_mp3: Resource = load(bpath_mp3)
+			if s_mp3 != null:
+				stream = s_mp3
+		if stream == null and ResourceLoader.exists(bpath_wav):
+			var s_wav: Resource = load(bpath_wav)
+			if s_wav != null:
+				stream = s_wav
+		if stream == null:
+			continue
+		if stream is AudioStreamWAV:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+			stream.loop_end = int(stream.get_length() * stream.mix_rate)
+		elif stream is AudioStreamMP3:
+			stream.loop = not (bname in BGM_NO_LOOP)
+			if BGM_LOOP_OFFSETS.has(bname):
+				stream.loop_offset = float(BGM_LOOP_OFFSETS[bname])
+		bgm_streams[bname] = stream
 	for i in range(8):
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
 		add_child(p)
 		sfx_players.append(p)
+	bgm_bus_idx = AudioServer.get_bus_index("BGM")
+	if bgm_bus_idx == -1:
+		AudioServer.add_bus()
+		bgm_bus_idx = AudioServer.get_bus_count() - 1
+		AudioServer.set_bus_name(bgm_bus_idx, "BGM")
+		AudioServer.set_bus_send(bgm_bus_idx, "Master")
 	bgm_player = AudioStreamPlayer.new()
+	bgm_player.bus = "BGM"
 	bgm_player.volume_db = -9.5
 	add_child(bgm_player)
+
+
+func get_bgm_bus_idx() -> int:
+	return bgm_bus_idx
+
+
+func reset_bgm_fx() -> void:
+	if bgm_player != null:
+		bgm_player.pitch_scale = 1.0
+	if bgm_bus_idx >= 0 and bgm_bus_idx < AudioServer.get_bus_count():
+		for i in range(AudioServer.get_bus_effect_count(bgm_bus_idx)):
+			var eff := AudioServer.get_bus_effect(bgm_bus_idx, i)
+			if eff is AudioEffectDistortion:
+				eff.drive = 0.0
+				eff.pre_gain = 0.0
+				eff.post_gain = 0.0
+			elif eff is AudioEffectLowPassFilter:
+				eff.cutoff_hz = 20500.0
 
 
 func play_sfx(sfx_name: String, pitch: float = 1.0, volume_db: float = 999.0) -> void:
@@ -96,6 +148,21 @@ func play_sfx(sfx_name: String, pitch: float = 1.0, volume_db: float = 999.0) ->
 	fallback.pitch_scale = pitch
 	fallback.volume_db = target_db
 	fallback.play()
+
+
+func stop_sfx(sfx_name: String) -> void:
+	if not sfx_streams.has(sfx_name):
+		return
+	var target: Resource = sfx_streams[sfx_name]
+	for p in sfx_players:
+		if p.playing and p.stream == target:
+			p.stop()
+
+
+func stop_all_sfx() -> void:
+	for p in sfx_players:
+		if p.playing:
+			p.stop()
 
 
 func _start_bgm_with_fade(bgm_name: String, offset: float) -> void:
@@ -119,7 +186,7 @@ func play_bgm(bgm_name: String, start_offset: float = -1.0) -> void:
 			bgm_tween.kill()
 		bgm_player.stop()
 		return
-	var off := start_offset if start_offset >= 0.0 else float(BGM_LOOP_OFFSETS.get(bgm_name, 0.0))
+	var off: float = start_offset if start_offset >= 0.0 else float(BGM_LOOP_OFFSETS.get(bgm_name, 0.0))
 	_start_bgm_with_fade(bgm_name, off)
 
 
@@ -128,6 +195,7 @@ func stop_bgm() -> void:
 	if bgm_tween and bgm_tween.is_valid():
 		bgm_tween.kill()
 	bgm_player.stop()
+	reset_bgm_fx()
 
 
 func toggle_mute() -> bool:

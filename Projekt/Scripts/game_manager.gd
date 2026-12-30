@@ -134,6 +134,7 @@ var exe_hardmode: bool = false
 var exe_god_death: bool = false
 var hero_skin: String = "default"
 var debug_lives_override: int = 0 # 0 = off (default 3), 1..99 = forced starting lives
+var debug_bee_godmode: bool = false # Dev Room toggle: invincibility in Hive bonus level
 
 # Power-up states
 var has_shield: bool = false
@@ -218,6 +219,10 @@ func set_debug_lives(val: int) -> void:
 	else:
 		lives = START_LIVES
 	hud_updated.emit()
+
+
+func set_debug_bee_godmode(enabled: bool) -> void:
+	debug_bee_godmode = enabled
 
 
 func start_level(level_idx: int, reset_total: bool = false, keep_checkpoint: bool = false) -> void:
@@ -506,6 +511,36 @@ func go_to_exe_ut(from_dev: bool = true) -> void:
 	is_intro = false
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://Levels/exe_ut.tscn")
+
+
+func go_to_tails_exe_arena(from_dev: bool = true) -> void:
+	return_to_dev = from_dev
+	exe_arena_active = true
+	exe_defeat_grab_pending = false
+	is_playing = true
+	is_paused = false
+	is_intro = false
+	is_dying = false
+	is_game_over = false
+	level_finished = false
+	boss_active = false
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://Levels/tails_exe_arena.tscn")
+
+
+func go_to_bee_hive(from_dev: bool = true) -> void:
+	return_to_dev = from_dev
+	exe_arena_active = false
+	exe_defeat_grab_pending = false
+	is_playing = true
+	is_paused = false
+	is_intro = false
+	is_dying = false
+	is_game_over = false
+	level_finished = false
+	boss_active = false
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://Levels/bee_hive.tscn")
 
 
 func unlock_all_progress() -> void:

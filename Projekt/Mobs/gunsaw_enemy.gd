@@ -51,6 +51,7 @@ var quote_stage: int = 0
 var quote_color: Color = Color.WHITE
 var name_label: Label = null
 var state_label: Label = null
+var speech_box: PanelContainer = null
 var speech_label: Label = null
 
 
@@ -77,41 +78,64 @@ func _ready() -> void:
 	if label_visible or showcase_mode:
 		name_label = Label.new()
 		name_label.text = str(spec["name"])
+		name_label.scale = Vector2(0.5, 0.5)
 		name_label.position = Vector2(-42, -39)
-		name_label.size = Vector2(84, 14)
+		name_label.size = Vector2(168, 22)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.add_theme_font_size_override("font_size", 8)
+		name_label.add_theme_font_size_override("font_size", 16)
 		name_label.add_theme_color_override("font_color", quote_color)
 		name_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
-		name_label.add_theme_constant_override("outline_size", 2)
+		name_label.add_theme_constant_override("outline_size", 3)
 		add_child(name_label)
 
 		state_label = Label.new()
 		state_label.text = "[IDLE]"
+		state_label.scale = Vector2(0.5, 0.5)
 		state_label.position = Vector2(-42, -29)
-		state_label.size = Vector2(84, 12)
+		state_label.size = Vector2(168, 18)
 		state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		state_label.add_theme_font_size_override("font_size", 6)
-		state_label.add_theme_color_override("font_color", Color(0.82, 0.88, 1.0, 0.92))
+		state_label.add_theme_font_size_override("font_size", 13)
+		state_label.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0, 0.96))
 		state_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
-		state_label.add_theme_constant_override("outline_size", 2)
+		state_label.add_theme_constant_override("outline_size", 3)
 		add_child(state_label)
 
+	# Crisp dialogue speech bubble (rendered at 2x font_size & 0.5x scale so it stays razor-sharp!)
+	speech_box = PanelContainer.new()
+	speech_box.z_index = 25
+	speech_box.scale = Vector2(0.5, 0.5)
+	speech_box.position = Vector2(-62, -62 if (label_visible or showcase_mode) else -44)
+	speech_box.custom_minimum_size = Vector2(248, 34)
+	speech_box.size = Vector2(248, 34)
+	var sbox := StyleBoxFlat.new()
+	sbox.bg_color = Color(0.05, 0.06, 0.12, 0.94)
+	sbox.border_width_left = 2
+	sbox.border_width_top = 2
+	sbox.border_width_right = 2
+	sbox.border_width_bottom = 2
+	sbox.border_color = quote_color
+	sbox.corner_radius_top_left = 6
+	sbox.corner_radius_top_right = 6
+	sbox.corner_radius_bottom_right = 6
+	sbox.corner_radius_bottom_left = 6
+	sbox.content_margin_left = 8.0
+	sbox.content_margin_top = 4.0
+	sbox.content_margin_right = 8.0
+	sbox.content_margin_bottom = 4.0
+	speech_box.add_theme_stylebox_override("panel", sbox)
 	speech_label = Label.new()
-	speech_label.position = Vector2(-78, -64 if (label_visible or showcase_mode) else -46)
-	speech_label.size = Vector2(156, 26)
 	speech_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	speech_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	speech_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	speech_label.add_theme_font_size_override("font_size", 7)
+	speech_label.custom_minimum_size = Vector2(228, 22)
+	speech_label.add_theme_font_size_override("font_size", 15)
 	speech_label.add_theme_color_override("font_color", quote_color)
-	speech_label.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.05, 0.95))
-	speech_label.add_theme_constant_override("outline_size", 2)
-	speech_label.visible = false
-	add_child(speech_label)
+	speech_box.add_child(speech_label)
+	speech_box.visible = false
+	add_child(speech_box)
 
 	if showcase_mode:
-		say_category("alert", 2.8)
+		say_category("alert", 3.6)
 
 
 func _apply_state_tex(st: String) -> void:
@@ -147,16 +171,17 @@ func set_forced_state(st: String) -> void:
 		forced_state = ""
 
 
-func say_category(cat: String, duration: float = 2.4) -> void:
+func say_category(cat: String, duration: float = 3.2) -> void:
 	var lines: Array = spec.get(cat, [])
 	if lines.is_empty():
 		return
 	quote_text = str(lines[randi() % lines.size()])
 	quote_timer = duration
-	if speech_label:
+	if speech_label and speech_box:
 		speech_label.text = "\"%s\"" % quote_text
-		speech_label.modulate = Color(1, 1, 1, 1)
-		speech_label.visible = true
+		speech_box.modulate = Color(1, 1, 1, 1)
+		speech_box.visible = true
+	queue_redraw()
 
 
 func _spawn_proj(vx: float, vy: float, kind: String, col: Color, r: float = 3.5, grav: float = 0.0) -> void:
@@ -269,10 +294,13 @@ func _physics_process(delta: float) -> void:
 	anim_t += delta
 	if quote_timer > 0.0:
 		quote_timer -= delta
-		if speech_label:
-			speech_label.modulate.a = clampf(quote_timer / 0.45, 0.0, 1.0)
+		if speech_box:
+			speech_box.modulate.a = clampf(quote_timer / 0.45, 0.0, 1.0)
 			if quote_timer <= 0.0:
-				speech_label.visible = false
+				speech_box.visible = false
+	elif showcase_mode and anim_t > 2.5 and quote_cd <= 0.0 and not is_dead:
+		say_category("spot" if randf() < 0.5 else "alert", 3.0)
+		quote_cd = 4.2
 	if quote_cd > 0.0:
 		quote_cd -= delta
 	if hurt_flash > 0.0:
@@ -434,6 +462,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _draw() -> void:
+	# Speech bubble pointer tail toward enemy head
+	if speech_box and speech_box.visible:
+		var ty_top: float = speech_box.position.y + speech_box.size.y * speech_box.scale.y - 1.0
+		var tail_pts := PackedVector2Array([Vector2(-4, ty_top), Vector2(4, ty_top), Vector2(0, ty_top + 6.0)])
+		draw_colored_polygon(tail_pts, Color(0.05, 0.06, 0.12, speech_box.modulate.a * 0.94))
+		draw_line(tail_pts[0], tail_pts[2], Color(quote_color.r, quote_color.g, quote_color.b, speech_box.modulate.a), 1.0)
+		draw_line(tail_pts[1], tail_pts[2], Color(quote_color.r, quote_color.g, quote_color.b, speech_box.modulate.a), 1.0)
+
 	# HP bar
 	if not is_dead and eff_max_hp > 1:
 		var bw := 24.0

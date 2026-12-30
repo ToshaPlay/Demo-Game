@@ -17,6 +17,7 @@ const PEDESTALS := [
 @onready var debug_panel: CenterContainer = $UI/DebugOverlay
 @onready var debug_lives_lbl: Label = $UI/DebugOverlay/Panel/VBox/LivesValue
 @onready var debug_skin_lbl: Label = $UI/DebugOverlay/Panel/VBox/SkinTitle
+@onready var btn_bee_god: Button = $UI/DebugOverlay/Panel/VBox/BtnBeeGod
 @onready var btn_debug: Button = $UI/TopBar/HBox/BtnDebug
 
 var textures: Dictionary = {}
@@ -32,7 +33,7 @@ func _ready() -> void:
 	GameManager.is_game_over = false
 	GameManager.level_finished = false
 	GameManager.boss_active = false
-	AudioManager.play_bgm("menu")
+	AudioManager.play_bgm("gg_finale")
 	if hero and hero.has_method("configure_camera"):
 		hero.configure_camera(576, 324)
 	for pd in PEDESTALS:
@@ -144,8 +145,10 @@ func _trigger(pid: String) -> void:
 
 
 func _refresh_status() -> void:
-	var dbg_str := ("  •  ДЕБАГ ЖИЗНИ: %d" % GameManager.debug_lives_override) if GameManager.debug_lives_override > 0 else ""
-	status_label.text = "DEV ROOM  •  Уровни: %d/7  •  Звёзды: %d/21  •  Апельсины: %d/210  •  Концовки: %d/3%s" % [
+	var dbg_str := ("  •  Жизни: %d" % GameManager.debug_lives_override) if GameManager.debug_lives_override > 0 else ""
+	if GameManager.debug_bee_godmode:
+		dbg_str += "  •  Пчёлки: GOD"
+	status_label.text = "DEV ROOM  •  Ур: %d/7  •  Звёзды: %d/21  •  Ап: %d/210  •  Конц: %d/3%s" % [
 		GameManager.unlocked_level,
 		GameManager.total_stars_earned(),
 		GameManager.total_best_oranges(),
@@ -163,6 +166,13 @@ func _refresh_status() -> void:
 			debug_lives_lbl.add_theme_color_override("font_color", Color(0.76, 0.94, 1.0, 1.0))
 	if debug_skin_lbl:
 		debug_skin_lbl.text = "Скин: %s" % GameManager.get_hero_skin_label()
+	if btn_bee_god:
+		if GameManager.debug_bee_godmode:
+			btn_bee_god.text = "Неуязвимость (Пчёлки): ВКЛ"
+			btn_bee_god.add_theme_color_override("font_color", Color(0.42, 1.0, 0.56, 1.0))
+		else:
+			btn_bee_god.text = "Неуязвимость (Пчёлки): ВЫКЛ"
+			btn_bee_god.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36, 1.0))
 
 
 func _set_debug_lives(val: int) -> void:
@@ -211,6 +221,10 @@ func _on_skin_orange() -> void:
 	AudioManager.play_sfx("click")
 	GameManager.set_hero_skin("orange")
 	_refresh_status()
+func _on_debug_bee_god() -> void:
+	AudioManager.play_sfx("powerup" if not GameManager.debug_bee_godmode else "click")
+	GameManager.set_debug_bee_godmode(not GameManager.debug_bee_godmode)
+	_refresh_status()
 
 
 func _show_notice(msg: String) -> void:
@@ -230,6 +244,9 @@ func _on_btn_exe() -> void:
 func _on_btn_exe2() -> void:
 	AudioManager.play_sfx("exe_static")
 	GameManager.go_to_exe_arena(true)
+func _on_btn_tails_exe() -> void:
+	AudioManager.play_sfx("tx_screech", 1.0, -8.0)
+	GameManager.go_to_tails_exe_arena(true)
 func _on_btn_exe_ut() -> void:
 	AudioManager.play_sfx("exe_teleport")
 	GameManager.go_to_exe_ut(true)
@@ -239,6 +256,9 @@ func _on_btn_gunsaw_test() -> void:
 func _on_btn_gauntlet() -> void:
 	AudioManager.play_sfx("glory_kill")
 	GameManager.go_to_gunsaw_gauntlet(true)
+func _on_btn_bee_hive() -> void:
+	AudioManager.play_sfx("bee_honk")
+	GameManager.go_to_bee_hive(true)
 func _on_btn_sprites() -> void:
 	AudioManager.play_sfx("click")
 	GameManager.go_to_sprite_test()

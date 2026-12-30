@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://UI/exe_gameover.gd" id="1_eg"]
 [ext_resource type="Texture2D" path="res://Assets/Sprites/exe_twitch_0.png" id="2_tw"]
 [ext_resource type="Texture2D" path="res://Assets/Sprites/hp_ring_exe.png" id="3_rexe"]
+[ext_resource type="VideoStream" path="res://exe_gameover.ogv" id="4_vid"]
 
 [node name="ExeGameOver" type="Control"]
 layout_mode = 3
@@ -101,5 +102,49 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "В МЕНЮ"
 
+[node name="VideoOverlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBG" type="ColorRect" parent="VideoOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 1)
+
+[node name="VideoPlayer" type="VideoStreamPlayer" parent="VideoOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stream = ExtResource("4_vid")
+expand = true
+
+[node name="BtnSkip" type="Button" parent="VideoOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -210.0
+offset_top = -56.0
+offset_right = -18.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_font_sizes/font_size = 16
+text = "ПРОПУСТИТЬ (Esc)"
+
 [connection signal="pressed" from="Buttons/BtnRetry" to="." method="_on_retry_pressed"]
 [connection signal="pressed" from="Buttons/BtnMenu" to="." method="_on_menu_pressed"]
+[connection signal="pressed" from="VideoOverlay/BtnSkip" to="." method="_on_skip_video"]

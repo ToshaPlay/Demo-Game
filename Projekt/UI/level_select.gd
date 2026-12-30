@@ -1,9 +1,21 @@
 extends Control
 
-@onready var grid: GridContainer = $Center/Panel/VBox/Grid
+const CARD_W := 212.0
+const CARD_GAP := 16.0
+const CARDS_PER_PAGE := 4
+const PAGE_STEP := int((CARD_W + CARD_GAP) * CARDS_PER_PAGE)
+
+@onready var scroll: ScrollContainer = $Center/Panel/VBox/CarouselRow/Scroll
+@onready var row: HBoxContainer = $Center/Panel/VBox/CarouselRow/Scroll/Row
+@onready var btn_prev: Button = $Center/Panel/VBox/CarouselRow/BtnPrev
+@onready var btn_next: Button = $Center/Panel/VBox/CarouselRow/BtnNext
+@onready var page_label: Label = $Center/Panel/VBox/PagerRow/PageLabel
 
 var star_full: Texture2D = preload("res://Assets/Sprites/star_full.png")
 var star_empty: Texture2D = preload("res://Assets/Sprites/star_empty.png")
+var scroll_tween: Tween = null
+var total_cards: int = 0
+var target_scroll_x: int = 0
 
 
 func _ready() -> void:
@@ -11,7 +23,7 @@ func _ready() -> void:
 		var idx: int = int(lv["index"])
 		var unlocked: bool = idx <= GameManager.unlocked_level
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(212, 138)
+		card.custom_minimum_size = Vector2(CARD_W, 138)
 
 		var vb := VBoxContainer.new()
 		vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -55,10 +67,11 @@ func _ready() -> void:
 		)
 		vb.add_child(btn)
 
-		grid.add_child(card)
+		row.add_child(card)
+		total_cards += 1
 
 	var ex_card := PanelContainer.new()
-	ex_card.custom_minimum_size = Vector2(212, 138)
+	ex_card.custom_minimum_size = Vector2(CARD_W, 138)
 	var ex_vb := VBoxContainer.new()
 	ex_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	ex_vb.add_theme_constant_override("separation", 6)
@@ -84,7 +97,80 @@ func _ready() -> void:
 		GameManager.go_to_gunsaw_gauntlet(false)
 	)
 	ex_vb.add_child(ex_btn)
-	grid.add_child(ex_card)
+	row.add_child(ex_card)
+	total_cards += 1
+
+	var hbar := scroll.get_h_scroll_bar()
+	if hbar:
+		hbar.value_changed.connect(func(_v: float) -> void: _update_pager())
+		hbar.changed.connect(func() -> void: _update_pager())
+	call_deferred("_update_pager")
+
+
+func _max_scroll_x() -> int:
+	var hbar := scroll.get_h_scroll_bar()
+	if hbar:
+		return maxi(0, int(hbar.max_value - hbar.page))
+	var content_w := int(total_cards * CARD_W + maxf(0.0, float(total_cards - 1)) * CARD_GAP)
+	return maxi(0, content_w - int(scroll.size.x))
+
+
+func _scroll_to_x(x: int) -> void:
+	target_scroll_x = clampi(x, 0, _max_scroll_x())
+	if scroll_tween and scroll_tween.is_running():
+		scroll_tween.kill()
+	scroll_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	scroll_tween.tween_property(scroll, "scroll_horizontal", target_scroll_x, 0.24)
+	scroll_tween.tween_callback(_update_pager)
+
+
+func _scroll_by(delta_x: int) -> void:
+	var cur := target_scroll_x if (scroll_tween and scroll_tween.is_running()) else scroll.scroll_horizontal
+	_scroll_to_x(cur + delta_x)
+
+
+func _update_pager() -> void:
+	var max_x := _max_scroll_x()
+	var total_pages := maxi(1, int(ceil(float(total_cards) / float(CARDS_PER_PAGE))))
+	var cur_x := scroll.scroll_horizontal
+	var cur_page := 1
+	if max_x > 0 and total_pages > 1:
+		cur_page = clampi(int(round(float(cur_x) / float(PAGE_STEP))) + 1, 1, total_pages)
+	page_label.text = "%d / %d   •   листайте стрелками, колесом мыши или ←/→" % [cur_page, total_pages]
+	btn_prev.disabled = cur_x <= 2
+	btn_next.disabled = cur_x >= max_x - 2
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_scroll_by(int(CARD_W + CARD_GAP))
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_scroll_by(-int(CARD_W + CARD_GAP))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var kc: int = event.keycode
+	if kc in [KEY_RIGHT, KEY_D, KEY_PAGEDOWN]:
+		AudioManager.play_sfx("click", 1.05)
+		_scroll_by(PAGE_STEP)
+	elif kc in [KEY_LEFT, KEY_A, KEY_PAGEUP]:
+		AudioManager.play_sfx("click", 0.95)
+		_scroll_by(-PAGE_STEP)
+	elif kc == KEY_ESCAPE:
+		_on_back_pressed()
+
+
+func _on_prev_pressed() -> void:
+	AudioManager.play_sfx("click", 0.95)
+	_scroll_by(-PAGE_STEP)
+
+
+func _on_next_pressed() -> void:
+	AudioManager.play_sfx("click", 1.05)
+	_scroll_by(PAGE_STEP)
 
 
 func _on_back_pressed() -> void:

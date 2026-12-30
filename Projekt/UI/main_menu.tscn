@@ -143,6 +143,20 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "СЮЖЕТ / ИНТРО"
 
+[node name="BtnBonus" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 1.0, 0.68, 1)
+theme_override_font_sizes/font_size = 17
+text = "БОНУСЫ"
+
+[node name="BtnSurvival" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.36, 1)
+theme_override_font_sizes/font_size = 17
+text = "ВЫЖИВАНИЕ"
+
 [node name="BtnQuit" type="Button" parent="Center/Panel/VBox"]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
@@ -175,5 +189,7 @@ text = "🛠 РАЗРАБОТЧИК"
 [connection signal="pressed" from="Center/Panel/VBox/BtnSound" to="." method="_on_sound_pressed"]
 [connection signal="pressed" from="Center/Panel/VBox/BtnSkin" to="." method="_on_skin_pressed"]
 [connection signal="pressed" from="Center/Panel/VBox/BtnIntro" to="." method="_on_intro_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnBonus" to="." method="_on_bonus_pressed"]
+[connection signal="pressed" from="Center/Panel/VBox/BtnSurvival" to="." method="_on_survival_pressed"]
 [connection signal="pressed" from="Center/Panel/VBox/BtnQuit" to="." method="_on_quit_pressed"]
 [connection signal="pressed" from="BtnDev" to="." method="_on_dev_pressed"]

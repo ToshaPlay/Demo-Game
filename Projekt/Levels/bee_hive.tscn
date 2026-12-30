@@ -1,0 +1,222 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Levels/bee_hive.gd" id="1_bh"]
+[ext_resource type="PackedScene" path="res://Player/Hero.tscn" id="2_hero"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_floor"]
+size = Vector2(576, 68)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_plat"]
+size = Vector2(88, 10)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall"]
+size = Vector2(12, 324)
+
+[node name="BeeHive" type="Node2D"]
+script = ExtResource("1_bh")
+
+[node name="FloorBody" type="StaticBody2D" parent="."]
+position = Vector2(288, 290)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="FloorBody"]
+shape = SubResource("RectangleShape2D_floor")
+
+[node name="PlatL" type="StaticBody2D" parent="."]
+position = Vector2(112, 192)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="PlatL"]
+shape = SubResource("RectangleShape2D_plat")
+one_way_collision = true
+
+[node name="PlatR" type="StaticBody2D" parent="."]
+position = Vector2(464, 192)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="PlatR"]
+shape = SubResource("RectangleShape2D_plat")
+one_way_collision = true
+
+[node name="PlatMid" type="StaticBody2D" parent="."]
+position = Vector2(288, 148)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="PlatMid"]
+shape = SubResource("RectangleShape2D_plat")
+one_way_collision = true
+
+[node name="WallL" type="StaticBody2D" parent="."]
+position = Vector2(6, 162)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="WallL"]
+shape = SubResource("RectangleShape2D_wall")
+
+[node name="WallR" type="StaticBody2D" parent="."]
+position = Vector2(570, 162)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="WallR"]
+shape = SubResource("RectangleShape2D_wall")
+
+[node name="Hero" parent="." instance=ExtResource("2_hero")]
+position = Vector2(96, 232)
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="TopBar" type="PanelContainer" parent="UI"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 42.0
+grow_horizontal = 2
+
+[node name="HBox" type="HBoxContainer" parent="UI/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HpLabel" type="Label" parent="UI/TopBar/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.28, 1)
+theme_override_font_sizes/font_size = 16
+text = "HP: ♥♥♥♥"
+
+[node name="WaveLabel" type="Label" parent="UI/TopBar/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.72, 1)
+theme_override_font_sizes/font_size = 15
+text = "Волна 1/3"
+
+[node name="Title" type="Label" parent="UI/TopBar/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.82, 0.22, 1)
+theme_override_font_sizes/font_size = 17
+text = "ПЧЕЛКИ: УЛЕЙ"
+horizontal_alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="UI/TopBar/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.55, 1)
+theme_override_font_sizes/font_size = 15
+text = "Очки: 0"
+
+[node name="BtnMenu" type="Button" parent="UI/TopBar/HBox"]
+layout_mode = 2
+text = "ВЫЙТИ"
+
+[node name="BossBar" type="PanelContainer" parent="UI"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -240.0
+offset_top = -48.0
+offset_right = 240.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="UI/BossBar"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="BossName" type="Label" parent="UI/BossBar/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.24, 1)
+theme_override_font_sizes/font_size = 14
+text = "МАТКА УЛЬЯ — «ПЧЕЛОК УВАЖАЕШЬ?!»"
+horizontal_alignment = 1
+
+[node name="HP" type="ProgressBar" parent="UI/BossBar/VBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+max_value = 10.0
+value = 10.0
+show_percentage = false
+
+[node name="DialogOverlay" type="PanelContainer" parent="UI"]
+visible = false
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = -126.0
+offset_right = -48.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="UI/DialogOverlay"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Speaker" type="Label" parent="UI/DialogOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.22, 1)
+theme_override_font_sizes/font_size = 16
+text = "МАТКА УЛЬЯ"
+
+[node name="Line" type="Label" parent="UI/DialogOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.86, 1)
+theme_override_font_sizes/font_size = 18
+text = "Пчелок уважаешь?!"
+autowrap_mode = 2
+
+[node name="Hint" type="Label" parent="UI/DialogOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.78, 0.44, 0.85)
+theme_override_font_sizes/font_size = 12
+text = "[Space / Enter / E / Клик] — дальше"
+horizontal_alignment = 2
+
+[node name="EndOverlay" type="CenterContainer" parent="UI"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="UI/EndOverlay"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="UI/EndOverlay/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="EndTitle" type="Label" parent="UI/EndOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.24, 1)
+theme_override_font_sizes/font_size = 24
+text = "УЛЕЙ ПРИЗНАЛ ТЕБЯ!"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="EndSub" type="Label" parent="UI/EndOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.84, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="EndHint" type="Label" parent="UI/EndOverlay/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.82, 0.56, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "R / Enter — ещё раз   •   Esc — в Dev Room"
+horizontal_alignment = 1
+
+[connection signal="pressed" from="UI/TopBar/HBox/BtnMenu" to="." method="_on_menu_pressed"]
