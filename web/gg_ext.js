@@ -4,6 +4,9 @@
 (function () {
   "use strict";
   const STATS_KEY = "gunsaw_rift_stats_v1";
+  const STATS_KEY_V2 = "gunsaw_rift_stats_v2";
+  const RULES = (typeof globalThis !== "undefined" && globalThis.GG_RULES) ? globalThis.GG_RULES : null;
+  const SAVE_VERSION = RULES ? RULES.SAVE_VERSION : 2;
 
   const MOD_ORDER = ["melee_only", "one_shot", "turbo", "no_heal"];
   const MOD_INFO = {
@@ -166,26 +169,104 @@
     return FX_SKINS.find((s) => s.id === sid) || FX_SKINS[0];
   }
 
-  function loadStore() {
-    try {
-      const raw = localStorage.getItem(STATS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          return {
-            records: parsed.records || {},
-            bestiary: parsed.bestiary || {},
-            achs: parsed.achs || {},
-            fxSkin: parsed.fxSkin || "default",
-          };
-        }
-      }
-    } catch (_e) {}
-    return { records: {}, bestiary: {}, achs: {}, fxSkin: "default" };
+  function emptyStore() {
+    return RULES ? RULES.emptyStore() : { version: 2, records: {}, legacy_records: {}, history: [], bestiary: {}, achs: {}, fx_skin: "default", settings: {} };
   }
-
+  function cleanStore(store) {
+    return RULES ? RULES.sanitizeStore(store) : emptyStore();
+  }
+  function backupRaw(key, kind) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw == null) return "";
+      const stamp = Date.now();
+      let destination = `${key}.${kind}-${stamp}`;
+      let suffix = 0;
+      // Date.now() has millisecond resolution; never overwrite an earlier
+      // corrupt/legacy backup when two loads happen in the same tick.
+      while (localStorage.getItem(destination) != null) {
+        suffix += 1;
+        destination = `${key}.${kind}-${stamp}-${suffix}`;
+      }
+      localStorage.setItem(destination, raw);
+      return destination;
+    } catch (_e) { return ""; }
+  }
+  function migrateLegacyStore(parsed) {
+    if (!RULES || !parsed || typeof parsed !== "object") return emptyStore();
+    const source = JSON.parse(JSON.stringify(parsed));
+    const oldRecords = source.records && typeof source.records === "object" ? source.records : {};
+    const legacy = source.legacy_records && typeof source.legacy_records === "object" ? source.legacy_records : {};
+    for (const [key, rec] of Object.entries(oldRecords)) {
+      if (!rec || typeof rec !== "object") continue;
+      legacy[key] = Object.assign({}, rec, {
+        best_wave: rec.best_wave != null ? rec.best_wave : rec.bestWave,
+        best_score: rec.best_score != null ? rec.best_score : rec.bestScore,
+        best_combo: rec.best_combo != null ? rec.best_combo : rec.bestCombo,
+        best_rank: rec.best_rank != null ? rec.best_rank : rec.bestRank,
+        wins: rec.wins != null ? rec.wins : rec.wins,
+        runs: rec.runs != null ? rec.runs : rec.runs,
+      });
+    }
+    source.records = {};
+    source.legacy_records = legacy;
+    source.fx_skin = source.fx_skin || source.fxSkin || "default";
+    return RULES.sanitizeStore(source);
+  }
+  function loadStoreWithStatus() {
+    const result = { store: emptyStore(), status: "empty", error: "", backup: "", migrated: false };
+    let rawV2 = null;
+    try { rawV2 = localStorage.getItem(STATS_KEY_V2); } catch (_e) { result.error = "localStorage unavailable"; return result; }
+    if (rawV2 != null) {
+      try {
+        const parsed = JSON.parse(rawV2);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          if (!Number.isInteger(parsed.version) || parsed.version !== SAVE_VERSION) throw new Error("unsupported save version");
+          result.store = cleanStore(parsed);
+          result.status = "loaded";
+          return result;
+        }
+        throw new Error("not an object");
+      } catch (_e) {
+        result.status = "corrupt";
+        result.error = "Versioned browser save is invalid; original preserved";
+        result.backup = backupRaw(STATS_KEY_V2, "corrupt");
+        return result;
+      }
+    }
+    let oldRaw = null;
+    try { oldRaw = localStorage.getItem(STATS_KEY); } catch (_e) { return result; }
+    if (oldRaw != null) {
+      try {
+        const parsed = JSON.parse(oldRaw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+        result.store = migrateLegacyStore(parsed);
+        result.status = "migrated";
+        result.migrated = true;
+        result.backup = backupRaw(STATS_KEY, "legacy");
+        if (!result.backup) result.error = "Legacy browser backup failed; original was not removed";
+        return result;
+      } catch (_e) {
+        result.status = "corrupt";
+        result.error = "Legacy browser save is invalid; original preserved";
+        result.backup = backupRaw(STATS_KEY, "corrupt");
+      }
+    }
+    return result;
+  }
+  function loadStore() {
+    const result = loadStoreWithStatus();
+    if (window.GG_EXT) window.GG_EXT.lastLoadStatus = result;
+    return result.store;
+  }
   function saveStore(store) {
-    try { localStorage.setItem(STATS_KEY, JSON.stringify(store)); } catch (_e) {}
+    try {
+      const clean = cleanStore(store);
+      const previous = localStorage.getItem(STATS_KEY_V2);
+      if (previous) localStorage.setItem(STATS_KEY_V2 + ".backup", previous);
+      localStorage.setItem(STATS_KEY_V2, JSON.stringify(clean));
+      return true;
+    } catch (_e) { return false; }
   }
 
   const ENEMY_EYES = {
@@ -242,6 +323,8 @@
     COWARD_IDS: COWARD_SPECIES, RAGE_IDS: RAGE_SPECIES, PROTECT_IDS: PROTECT_VIP,
     ELITE_TITLES, BESTIARY, ENEMY_EYES,
     BARREL_TYPES, EVENT_ORDER, EVENT_LABELS, BOSS_RUSH_ORDER, ACHIEVEMENTS, ACH_PER_PAGE, FX_SKINS, fxSkinDef,
+    STATS_KEY_V2, emptyStore, migrateLegacyStore, loadStoreWithStatus,
+    recordKeyV2: (config) => RULES ? RULES.recordKey(config) : "",
     styleRankIdx, modsKey, recordKey, loadStore, saveStore, setHeartbeat, playHeartbeat,
   };
 })();

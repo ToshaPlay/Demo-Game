@@ -5,6 +5,7 @@ extends RefCounted
 # and persistent stats/records (stored in user://gunsaw_rift_ext.cfg).
 
 const SAVE_PATH := "user://gunsaw_rift_ext.cfg"
+const GAUNTLET_RULES = preload("res://Scripts/gunsaw_gauntlet_rules.gd")
 
 const MOD_ORDER := ["melee_only", "one_shot", "turbo", "no_heal"]
 const MOD_INFO := {
@@ -187,35 +188,180 @@ static func fx_skin_def(sid: String) -> Dictionary:
 			return s
 	return FX_SKINS[0]
 
-static func load_store() -> Dictionary:
+static func _copy_file(source: String, destination: String) -> bool:
+	if not FileAccess.file_exists(source):
+		return false
+	var input := FileAccess.open(source, FileAccess.READ)
+	var output := FileAccess.open(destination, FileAccess.WRITE)
+	if input == null or output == null:
+		if input != null:
+			input.close()
+		if output != null:
+			output.close()
+		return false
+	var buffer := input.get_buffer(input.get_length())
+	output.store_buffer(buffer)
+	input.close()
+	output.close()
+	return FileAccess.file_exists(destination)
+
+
+static func _backup_file(path: String, kind: String) -> String:
+	var stamp := int(Time.get_unix_time_from_system())
+	var ticks := Time.get_ticks_msec()
+	var destination := "%s.%s-%d-%d" % [path, kind, stamp, ticks]
+	var suffix := 0
+	while FileAccess.file_exists(destination):
+		suffix += 1
+		destination = "%s.%s-%d-%d-%d" % [path, kind, stamp, ticks, suffix]
+	return destination if _copy_file(path, destination) else ""
+
+
+static func _read_legacy_cfg(cfg: ConfigFile) -> Dictionary:
 	var data := {"records": {}, "bestiary": {}, "achs": {}, "fx_skin": "default"}
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
-		return data
 	for sec in cfg.get_sections():
 		if sec.begins_with("rec_"):
 			var rk := sec.substr(4)
 			data["records"][rk] = {
-				"best_wave": int(cfg.get_value(sec, "best_wave", 0)),
-				"best_score": int(cfg.get_value(sec, "best_score", 0)),
-				"best_combo": int(cfg.get_value(sec, "best_combo", 0)),
-				"best_rank": int(cfg.get_value(sec, "best_rank", 0)),
-				"wins": int(cfg.get_value(sec, "wins", 0)),
-				"runs": int(cfg.get_value(sec, "runs", 0)),
+				"best_wave": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "best_wave", 0)),
+				"best_score": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "best_score", 0)),
+				"best_combo": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "best_combo", 0)),
+				"best_rank": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "best_rank", 0)),
+				"wins": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "wins", 0)),
+				"runs": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "runs", 0)),
 			}
 		elif sec.begins_with("best_"):
 			var sid := sec.substr(5)
 			data["bestiary"][sid] = {
-				"kills": int(cfg.get_value(sec, "kills", 0)),
-				"deaths": int(cfg.get_value(sec, "deaths", 0)),
+				"kills": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "kills", 0)),
+				"deaths": GAUNTLET_RULES._nonnegative_int(cfg.get_value(sec, "deaths", 0)),
 			}
 		elif sec == "achs":
 			for k in cfg.get_section_keys(sec):
-				if bool(cfg.get_value(sec, k, false)):
+				if GAUNTLET_RULES.bool_value(cfg.get_value(sec, k, false)):
 					data["achs"][k] = true
 		elif sec == "prefs":
-			data["fx_skin"] = String(cfg.get_value(sec, "fx_skin", "default"))
+			data["fx_skin"] = GAUNTLET_RULES.string_value(cfg.get_value(sec, "fx_skin", "default"), "default")
 	return data
+
+
+static func _save_version(value: Variant) -> int:
+	# Match the browser's Number.isInteger() check.  In particular, arrays,
+	# dictionaries, null, fractional numbers, and numeric strings are corrupt.
+	if value is int:
+		return value
+	if value is float:
+		if value != value or value == INF or value == -INF or value > GAUNTLET_RULES.MAX_SAFE_INT or value < -GAUNTLET_RULES.MAX_SAFE_INT or value != floori(value):
+			return -1
+		return int(value)
+	return -1
+
+
+static func load_store_with_status(path: String = SAVE_PATH) -> Dictionary:
+	var result := {
+		"data": GAUNTLET_RULES.empty_store(),
+		"status": "empty",
+		"error": "",
+		"backup": "",
+		"migrated": false,
+	}
+	if not FileAccess.file_exists(path):
+		return result
+	var cfg := ConfigFile.new()
+	var load_error := cfg.load(path)
+	if load_error != OK:
+		result["status"] = "corrupt"
+		result["error"] = "ConfigFile load error %d; original preserved" % load_error
+		result["backup"] = _backup_file(path, "corrupt")
+		return result
+	if cfg.get_sections().is_empty():
+		var raw_text := FileAccess.get_file_as_string(path).strip_edges()
+		result["status"] = "corrupt"
+		result["error"] = "Save does not contain ConfigFile sections" if raw_text != "" else "Save is empty"
+		result["backup"] = _backup_file(path, "corrupt")
+		return result
+	var version := _save_version(cfg.get_value("meta", "version", 1))
+	if (cfg.has_section("store") and version != GAUNTLET_RULES.SAVE_VERSION) or (cfg.has_section("meta") and not cfg.has_section_key("meta", "version")):
+		result["status"] = "corrupt"
+		result["error"] = "Save payload has no valid version; original preserved"
+		result["backup"] = _backup_file(path, "corrupt")
+		return result
+	if version > GAUNTLET_RULES.SAVE_VERSION or version < 1:
+		result["status"] = "corrupt"
+		result["error"] = "Unsupported save version %d; original preserved" % version
+		result["backup"] = _backup_file(path, "corrupt")
+		return result
+	if version == GAUNTLET_RULES.SAVE_VERSION:
+		if not cfg.has_section("store") or not cfg.has_section_key("store", "data"):
+			result["status"] = "corrupt"
+			result["error"] = "Versioned save has no store payload"
+			result["backup"] = _backup_file(path, "corrupt")
+			return result
+		var parsed = JSON.parse_string(GAUNTLET_RULES.string_value(cfg.get_value("store", "data", "{}"), ""))
+		if not (parsed is Dictionary):
+			result["status"] = "corrupt"
+			result["error"] = "Versioned save payload is not valid JSON"
+			result["backup"] = _backup_file(path, "corrupt")
+			return result
+		result["data"] = GAUNTLET_RULES.sanitize_store(parsed)
+		result["status"] = "loaded"
+		return result
+	# Version 1 records cannot be attributed to an arena, mode, or seed that
+	# was never stored.  Preserve them verbatim in a separate legacy bucket.
+	var legacy := _read_legacy_cfg(cfg)
+	var migrated := GAUNTLET_RULES.empty_store()
+	migrated["legacy_records"] = legacy["records"]
+	migrated["bestiary"] = legacy["bestiary"]
+	migrated["achs"] = legacy["achs"]
+	migrated["fx_skin"] = legacy["fx_skin"]
+	result["data"] = GAUNTLET_RULES.sanitize_store(migrated)
+	result["status"] = "migrated"
+	result["migrated"] = true
+	result["backup"] = _backup_file(path, "legacy")
+	if result["backup"] == "":
+		result["error"] = "Legacy backup failed; original was not overwritten"
+	return result
+
+
+static func load_store() -> Dictionary:
+	# Kept for existing callers; new code should inspect load_store_with_status()
+	# so corruption and migration warnings are not silently discarded.
+	return load_store_with_status()["data"]
+
+
+static func gauntlet_record_key(config: Dictionary) -> String:
+	return GAUNTLET_RULES.record_key(config)
+
+
+static func save_store(data: Dictionary, path: String = SAVE_PATH) -> bool:
+	var clean := GAUNTLET_RULES.sanitize_store(data)
+	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "version", GAUNTLET_RULES.SAVE_VERSION)
+	cfg.set_value("meta", "updated_unix", int(Time.get_unix_time_from_system()))
+	cfg.set_value("store", "data", JSON.stringify(clean))
+	var temporary := path + ".tmp"
+	var save_error := cfg.save(temporary)
+	if save_error != OK:
+		return false
+	var had_original := FileAccess.file_exists(path)
+	var backup := path + ".backup"
+	if had_original and not _copy_file(path, backup):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
+		return false
+	var temporary_abs := ProjectSettings.globalize_path(temporary)
+	var save_abs := ProjectSettings.globalize_path(path)
+	var rename_error := DirAccess.rename_absolute(temporary_abs, save_abs)
+	if rename_error != OK and had_original:
+		# Some platforms do not replace an existing destination atomically.
+		# The fixed backup above makes this fallback recoverable.
+		DirAccess.remove_absolute(save_abs)
+		rename_error = DirAccess.rename_absolute(temporary_abs, save_abs)
+	if rename_error != OK:
+		if had_original and not FileAccess.file_exists(path) and FileAccess.file_exists(backup):
+			_copy_file(backup, path)
+		DirAccess.remove_absolute(temporary_abs)
+		return false
+	return true
 
 const ENEMY_EYES := {
 	"experiment": {"dx": 2.0, "dy": -3.2, "col": Color(1.0, 0.58, 0.13), "mode": "one"},
@@ -234,21 +380,3 @@ const ENEMY_EYES := {
 	"shelly":     {"dx": 2.0, "dy": -4.7, "col": Color(0.46, 1.0, 0.35),  "mode": "four"},
 	"dune":       {"dx": 2.0, "dy": -4.0, "col": Color(1.0, 1.0, 1.0),    "mode": "slit"},
 }
-
-static func save_store(data: Dictionary) -> void:
-	var cfg := ConfigFile.new()
-	for rk in data.get("records", {}).keys():
-		var r: Dictionary = data["records"][rk]
-		var sec := "rec_" + String(rk)
-		for f in ["best_wave", "best_score", "best_combo", "best_rank", "wins", "runs"]:
-			cfg.set_value(sec, f, int(r.get(f, 0)))
-	for sid in data.get("bestiary", {}).keys():
-		var b: Dictionary = data["bestiary"][sid]
-		var sec := "best_" + String(sid)
-		cfg.set_value(sec, "kills", int(b.get("kills", 0)))
-		cfg.set_value(sec, "deaths", int(b.get("deaths", 0)))
-	for ak in data.get("achs", {}).keys():
-		if bool(data["achs"][ak]):
-			cfg.set_value("achs", String(ak), true)
-	cfg.set_value("prefs", "fx_skin", String(data.get("fx_skin", "default")))
-	cfg.save(SAVE_PATH)

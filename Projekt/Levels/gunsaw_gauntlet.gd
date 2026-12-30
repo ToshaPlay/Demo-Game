@@ -99,6 +99,9 @@ const SETUP_SAND_RECT := Rect2(366, 188, 76, 22)
 const SETUP_START_RECT := Rect2(134, 222, 308, 34)
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
+const GunsawRiftExt = preload("res://Scripts/gunsaw_rift_ext.gd")
+const GunsawData = preload("res://Scripts/gunsaw_data.gd")
+const GauntletRules = preload("res://Scripts/gunsaw_gauntlet_rules.gd")
 
 const DIALOGUE_NUT := [
 	{"who": "baron", "name": "BARON", "col": Color(0.95, 0.30, 0.26), "txt": "Погодите... Что это за красная игрушка? Почему у него на спине крутится заводной ключ?!"},
@@ -167,7 +170,24 @@ var best_idx := 0
 var run_stats := {"kills": 0, "overkills": 0, "parries": 0, "barrel_kills": 0, "elite_kills": 0, "saber_slices": 0, "max_combo": 0, "max_rank": 0, "dmg_taken": 0}
 var last_rec_is_new := false
 var last_rec_snap := {}
+var last_rec_prev := {}
+var last_rec_flags := {}
 var last_rec_key := ""
+var last_run_entry := {}
+var active_run_config := {}
+var run_seed := ""
+var seed_source := "auto"  # auto | custom | daily | share
+var daily_challenge := false
+var daily_date := ""
+var run_finalized := false
+var run_started_unix := 0
+var run_elapsed := 0.0
+var save_notice := ""
+var history_idx := 0
+var history_page := 0
+var seed_editing := false
+var seed_edit_mode := "seed"  # seed | code
+var seed_buffer := ""
 
 # Style rank (D..SS)
 var style_pts := 0.0
@@ -291,6 +311,7 @@ var wave_banner_col := Color(1.0, 0.38, 0.56)
 var wave_delay_t := 0.0
 var pending_wave := 0
 var pending_spawns: Array = []
+var wave_barrel_plan: Array = []
 var endless_mode := false
 var best_wave := 1
 var rng := RandomNumberGenerator.new()
@@ -432,6 +453,186 @@ func _screen_to_game(pos: Vector2) -> Vector2:
 	return (pos - _view_off) / _view_scale
 
 
+func _today_date() -> String:
+	var d := Time.get_date_dict_from_system()
+	return "%04d-%02d-%02d" % [int(d["year"]), int(d["month"]), int(d["day"])]
+
+
+func _make_auto_seed() -> String:
+	var alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	var r := GauntletRules.rng_for("%d-%d" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec()], "auto-seed")
+	var result := ""
+	for i in range(8):
+		result += alphabet.substr(r.index(alphabet.length()), 1)
+	return result
+
+
+func _save_ext_store() -> bool:
+	var saved := GunsawRiftExt.save_store(ext_store)
+	if not saved:
+		save_notice = "ОШИБКА СОХРАНЕНИЯ: данные не записаны"
+	return saved
+
+
+func _current_mode() -> String:
+	return GauntletRules.mode_for(endless_mode, boss_rush, daily_date if daily_challenge else "")
+
+
+func _intermission_mode() -> String:
+	var settings = ext_store.get("settings", {})
+	if settings is Dictionary and String(settings.get("intermission_mode", "auto")) == "manual":
+		return "manual"
+	return "auto"
+
+
+func _toggle_intermission_mode() -> void:
+	if not (ext_store.get("settings", {}) is Dictionary):
+		ext_store["settings"] = {}
+	var settings: Dictionary = ext_store["settings"]
+	var next_mode := "auto" if _intermission_mode() == "manual" else "manual"
+	settings["intermission_mode"] = next_mode
+	settings["auto_continue"] = next_mode == "auto"
+	settings["intermission"] = true
+	ext_store["settings"] = settings
+	_save_ext_store()
+	save_notice = "ИНТЕРМИССИЯ: " + ("АВТО" if next_mode == "auto" else "РУЧНО [SPACE]")
+	AudioManager.play_sfx("click", 1.1)
+
+
+func _make_run_config(duration_sec: int = 0) -> Dictionary:
+	return {
+		"hero_skin": hero_skin,
+		"arena_mode": arena_mode,
+		"cur_arena": cur_arena,
+		"mode": _current_mode(),
+		"hard_mode": hard_mode,
+		"mods": mods.duplicate(true),
+		"seed": run_seed,
+		"daily_date": daily_date if daily_challenge else "",
+		"duration_sec": duration_sec,
+	}
+
+
+func _resolve_run_seed() -> void:
+	if daily_challenge:
+		if daily_date == "":
+			daily_date = _today_date()
+		run_seed = GauntletRules.daily_seed(daily_date)
+		seed_source = "daily"
+	elif run_seed.strip_edges() == "":
+		run_seed = _make_auto_seed()
+		seed_source = "auto"
+	else:
+		run_seed = GauntletRules.normalize_seed(run_seed)
+
+
+func _begin_seed_edit(mode: String = "seed") -> void:
+	seed_edit_mode = mode
+	seed_buffer = run_seed if mode == "seed" else ""
+	seed_editing = true
+	setup_sub = ""
+	AudioManager.play_sfx("click", 1.05)
+	queue_redraw()
+
+
+func _commit_seed_edit() -> void:
+	if seed_edit_mode == "code":
+		var parsed := GauntletRules.parse_share_code(seed_buffer)
+		if parsed.is_empty():
+			save_notice = "НЕВЕРНЫЙ КОД: формат GG1:дата:герой:арена:hard:моды"
+			AudioManager.play_sfx("tick", 0.7)
+			return
+		hero_skin = String(parsed["hero_skin"])
+		arena_mode = String(parsed["arena_mode"])
+		cur_arena = String(parsed["cur_arena"])
+		hard_mode = bool(parsed["hard_mode"])
+		mods = parsed["mods"]
+		daily_challenge = true
+		daily_date = String(parsed["daily_date"])
+		run_seed = String(parsed["seed"])
+		seed_source = "share"
+		endless_mode = false
+		boss_rush = false
+		save_notice = "ЧЕЛЛЕНДЖ ИМПОРТИРОВАН: " + daily_date
+	else:
+		run_seed = GauntletRules.normalize_seed(seed_buffer)
+		daily_challenge = false
+		if run_seed == "":
+			run_seed = _make_auto_seed()
+			seed_source = "auto"
+		else:
+			seed_source = "custom"
+		daily_date = _today_date()
+	seed_editing = false
+	AudioManager.play_sfx("click", 1.2)
+	_popup(Vector2(W * 0.5, 42.0), "СИД: " + run_seed, Color(0.55, 0.94, 1.0))
+	queue_redraw()
+
+
+func _toggle_daily_challenge() -> void:
+	daily_challenge = not daily_challenge
+	if daily_challenge:
+		daily_date = _today_date()
+		run_seed = GauntletRules.daily_seed(daily_date)
+		seed_source = "daily"
+		endless_mode = false
+		boss_rush = false
+	else:
+		run_seed = _make_auto_seed()
+		seed_source = "auto"
+		daily_date = _today_date()
+	AudioManager.play_sfx("click", 1.2 if daily_challenge else 0.85)
+	_popup(Vector2(W * 0.5, 42.0), "ЕЖЕДНЕВНЫЙ ЧЕЛЛЕНДЖ: %s" % ("ВКЛ" if daily_challenge else "ВЫКЛ"), Color(1.0, 0.84, 0.32) if daily_challenge else Color(0.75, 0.82, 0.92))
+	queue_redraw()
+
+
+func _new_auto_seed() -> void:
+	daily_challenge = false
+	run_seed = _make_auto_seed()
+	seed_source = "auto"
+	AudioManager.play_sfx("click", 1.1)
+	_popup(Vector2(W * 0.5, 42.0), "НОВЫЙ СИД: " + run_seed, Color(0.55, 0.94, 1.0))
+	queue_redraw()
+
+
+func _share_daily_code() -> void:
+	if not daily_challenge:
+		save_notice = "ВКЛЮЧИТЕ ЕЖЕДНЕВНЫЙ ЧЕЛЛЕНДЖ [D]"
+		return
+	var code := GauntletRules.share_code(_make_run_config())
+	if code == "":
+		save_notice = "НЕ ВОЗМОЖНО СОЗДАТЬ КОД"
+		return
+	DisplayServer.clipboard_set(code)
+	save_notice = "КОД СКОПИРОВАН: " + code
+	AudioManager.play_sfx("one_up", 1.1)
+	queue_redraw()
+
+
+func _open_history() -> void:
+	setup_sub = "history"
+	var count: int = ext_store.get("history", []).size()
+	history_idx = clampi(history_idx, 0, maxi(0, count - 1))
+	history_page = int(history_idx / 6.0)
+	AudioManager.play_sfx("click", 1.05)
+	queue_redraw()
+
+
+func _history_time_label(timestamp: int) -> String:
+	if timestamp <= 0:
+		return "—"
+	var d := Time.get_datetime_dict_from_unix_time(timestamp)
+	return "%02d-%02d %02d:%02d" % [int(d["day"]), int(d["month"]), int(d["hour"]), int(d["minute"])]
+
+
+func _new_record_label(flags: Dictionary) -> String:
+	var names: Array = []
+	for key in ["score", "wave", "combo", "rank", "mode_completion"]:
+		if bool(flags.get(key, false)):
+			names.append(String(key))
+	return ", ".join(names) if not names.is_empty() else "—"
+
+
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
@@ -442,7 +643,17 @@ func _ready() -> void:
 	_init_music_analyzer()
 	_load_textures()
 	_init_embers()
-	ext_store = GunsawRiftExt.load_store()
+	var load_info := GunsawRiftExt.load_store_with_status()
+	ext_store = load_info["data"]
+	if bool(load_info.get("migrated", false)) and String(load_info.get("backup", "")) != "":
+		if not _save_ext_store():
+			save_notice = "МИГРАЦИЯ: не удалось записать v2; исходник сохранён"
+	elif bool(load_info.get("migrated", false)):
+		save_notice = "МИГРАЦИЯ: резервная копия не создана; исходник не затёрт"
+	elif String(load_info.get("status", "")) == "corrupt":
+		save_notice = "ПОВРЕЖДЁННЫЙ СЕЙВ: оригинал сохранён в резервной копии"
+	run_seed = _make_auto_seed()
+	daily_date = _today_date()
 	_init_heartbeat_and_blackout()
 	for i in range(44):
 		rain_drops.append({"x": rng.randf_range(0.0, ARENA_W), "y": rng.randf_range(0.0, FLOOR_Y), "spd": rng.randf_range(240.0, 390.0), "len": rng.randf_range(7.0, 14.0)})
@@ -558,33 +769,33 @@ func _load_textures() -> void:
 		"ls_low_idle_2", "ls_low_idle_3", "ls_low_parry_0", "ls_low_parry_1",
 	]
 	for hk in h_keys:
-		var gg_path := "res://Assets/Sprites/gg_hero_%s.png" % hk
-		var fb_path := "res://Assets/Sprites/hero_%s.png" % hk
+		var gg_path: String = "res://Assets/Sprites/gg_hero_%s.png" % hk
+		var fb_path: String = "res://Assets/Sprites/hero_%s.png" % hk
 		if ResourceLoader.exists(gg_path):
 			hero_tex[hk] = load(gg_path)
 		elif ResourceLoader.exists(fb_path):
 			hero_tex[hk] = load(fb_path)
-		var cw_path := "res://Assets/Sprites/gg_crow_%s.png" % hk
+		var cw_path: String = "res://Assets/Sprites/gg_crow_%s.png" % hk
 		if ResourceLoader.exists(cw_path):
 			crow_tex[hk] = load(cw_path)
-		var cwl_path := "res://Assets/Sprites/gg_crow_l_%s.png" % hk
+		var cwl_path: String = "res://Assets/Sprites/gg_crow_l_%s.png" % hk
 		if ResourceLoader.exists(cwl_path):
 			crow_l_tex[hk] = load(cwl_path)
-		var nt_path := "res://Assets/Sprites/gg_nut_%s.png" % hk
+		var nt_path: String = "res://Assets/Sprites/gg_nut_%s.png" % hk
 		if ResourceLoader.exists(nt_path):
 			nut_tex[hk] = load(nt_path)
 	for n_extra in ["ram_0", "ram_1", "ram_2", "ram_3", "slash_0", "slash_1", "low_ram_0", "low_ram_1", "low_ram_2", "low_ram_3", "low_slash_0", "low_slash_1"]:
-		var nep := "res://Assets/Sprites/gg_nut_%s.png" % n_extra
+		var nep: String = "res://Assets/Sprites/gg_nut_%s.png" % n_extra
 		if ResourceLoader.exists(nep):
 			nut_tex[n_extra] = load(nep)
 	if ResourceLoader.exists("res://Assets/Sprites/gg_nut_gift.png"):
 		nut_gift_tex = load("res://Assets/Sprites/gg_nut_gift.png")
 	for oxk in ["idle_0", "idle_1", "idle_2", "idle_3", "run_0", "run_1", "run_2", "run_3", "jump_0", "fall_0", "double_jump_0", "double_jump_1", "double_jump_2", "double_jump_3", "crouch", "hurt", "hurt_0", "hurt_1", "slash_0", "slash_1", "throw_0", "throw_1", "eye_0", "eye_1", "summon_0", "summon_1", "ko", "victory_0", "victory_1"]:
-		var oxp := "res://Assets/Sprites/gg_1x_%s.png" % oxk
+		var oxp: String = "res://Assets/Sprites/gg_1x_%s.png" % oxk
 		if ResourceLoader.exists(oxp):
 			one_x_tex[oxk] = load(oxp)
 	for oxf in ["idle_0", "idle_1", "hurt", "low_0", "low_1", "eye", "summon", "ko"]:
-		var oxfp := "res://Assets/Sprites/gg_1x_face_%s.png" % oxf
+		var oxfp: String = "res://Assets/Sprites/gg_1x_face_%s.png" % oxf
 		if ResourceLoader.exists(oxfp):
 			one_x_face_tex[oxf] = load(oxfp)
 	for oxwp in ["res://Assets/Sprites/gg_1x_wave_0.png", "res://Assets/Sprites/gg_1x_wave_1.png"]:
@@ -610,7 +821,7 @@ func _load_textures() -> void:
 			if ResourceLoader.exists(pp):
 				d[pst] = load(pp)
 		gs_tex[sid] = d
-		var gkp := "res://Assets/Sprites/gk_scene_%s.png" % sid
+		var gkp: String = "res://Assets/Sprites/gk_scene_%s.png" % sid
 		if ResourceLoader.exists(gkp):
 			gk_scene_tex[sid] = load(gkp)
 
@@ -622,7 +833,7 @@ func _load_textures() -> void:
 		"gg_br_wall", "gg_br_ceiling", "gg_br_ceiling_off", "gg_br_floor", "gg_br_plat", "gg_br_door",
 	]
 	for ek in env_keys:
-		var ep := "res://Assets/Sprites/%s.png" % ek
+		var ep: String = "res://Assets/Sprites/%s.png" % ek
 		if ResourceLoader.exists(ep):
 			env_tex[ek] = load(ep)
 	for gk in ["brain", "heart", "kidney", "lungs", "liver", "spleen", "intestine", "stomach", "rib", "skull_chip", "gore", "bone"]:
@@ -632,7 +843,7 @@ func _load_textures() -> void:
 	if ResourceLoader.exists("res://Assets/Sprites/giant_orange.png"):
 		orange_tex = load("res://Assets/Sprites/giant_orange.png")
 	for zk in ["zeike_idle_0", "zeike_idle_1", "zeike_hold", "zeike_drop"]:
-		var zp := "res://Assets/Sprites/%s.png" % zk
+		var zp: String = "res://Assets/Sprites/%s.png" % zk
 		if ResourceLoader.exists(zp):
 			zeike_tex[zk] = load(zp)
 	for pk in ["bullet", "shadow", "heavy", "frost", "web", "acid", "parry"]:
@@ -724,14 +935,17 @@ func _init_embers() -> void:
 func _pick_arena() -> String:
 	if arena_mode == "random":
 		var choices := ["rift", "xmas", "exe", "backrooms", "sfoth"]
-		return choices[rng.randi() % choices.size()]
+		var arena_rng := GauntletRules.rng_for(run_seed if run_seed != "" else "setup", "arena")
+		return String(choices[arena_rng.index(choices.size())])
 	return arena_mode
 
 
 func _cycle_arena() -> void:
 	var idx := ARENA_MODES.find(arena_mode)
 	arena_mode = ARENA_MODES[(idx + 1) % ARENA_MODES.size()]
-	cur_arena = _pick_arena()
+	# Random is resolved from the run seed when the fight starts, not by the
+	# shared cosmetic RNG while the player is browsing the setup menu.
+	cur_arena = "rift" if arena_mode == "random" else arena_mode
 	backrooms_dip_t = 0.0
 	backrooms_dim = 0.0
 	AudioManager.play_sfx("click", 1.15)
@@ -935,29 +1149,31 @@ func _record_bestiary(sid: String, field: String) -> void:
 		bm[sid] = {"kills": 0, "deaths": 0}
 	bm[sid][field] = int(bm[sid].get(field, 0)) + 1
 	ext_store["bestiary"] = bm
+	_save_ext_store()
 
 
 func _finalize_run_record(won: bool) -> void:
-	if phase == "sandbox":
+	if phase == "sandbox" or run_finalized:
 		return
-	var rk: String = GunsawRiftExt.record_key(hero_skin, hard_mode, mods)
-	var recs: Dictionary = ext_store.get("records", {})
-	var prev: Dictionary = recs.get(rk, {"best_wave": 0, "best_score": 0, "best_combo": 0, "best_rank": 0, "wins": 0, "runs": 0})
-	var is_new: bool = score > int(prev["best_score"]) or wave_num > int(prev["best_wave"])
-	var next_r := {
-		"best_wave": maxi(int(prev["best_wave"]), wave_num),
-		"best_score": maxi(int(prev["best_score"]), score),
-		"best_combo": maxi(int(prev["best_combo"]), int(run_stats["max_combo"])),
-		"best_rank": maxi(int(prev["best_rank"]), int(run_stats["max_rank"])),
-		"wins": int(prev["wins"]) + (1 if won else 0),
-		"runs": int(prev["runs"]) + 1,
-	}
-	recs[rk] = next_r
-	ext_store["records"] = recs
-	last_rec_key = rk
-	last_rec_is_new = is_new
-	last_rec_snap = next_r
-	GunsawRiftExt.save_store(ext_store)
+	run_finalized = true
+	_resolve_run_seed()
+	if active_run_config.is_empty():
+		active_run_config = _make_run_config()
+	var config: Dictionary = active_run_config.duplicate(true)
+	config["duration_sec"] = int(run_elapsed)
+	var result := GauntletRules.apply_run(ext_store, config, run_stats, score, wave_num, won, int(Time.get_unix_time_from_system()))
+	ext_store = result["store"]
+	last_rec_key = String(result["key"])
+	last_rec_prev = result["previous"] if bool(result.get("had_previous", false)) else {}
+	last_rec_snap = result["record"]
+	last_rec_flags = result["flags"]
+	last_run_entry = result["entry"]
+	last_rec_is_new = false
+	for flag in last_rec_flags.values():
+		if bool(flag):
+			last_rec_is_new = true
+			break
+	_save_ext_store()
 
 
 func _cur_fx() -> Dictionary:
@@ -981,7 +1197,7 @@ func _unlock_ach(aid: String) -> void:
 		return
 	a[aid] = true
 	ext_store["achs"] = a
-	GunsawRiftExt.save_store(ext_store)
+	_save_ext_store()
 	for df in GunsawRiftExt.ACHIEVEMENTS:
 		if String(df["id"]) == aid:
 			ach_toasts.append({"title": String(df["title"]), "col": df["col"], "life": 3.4})
@@ -1000,7 +1216,7 @@ func _cycle_fx_skin() -> void:
 	var cur := String(ext_store.get("fx_skin", "default"))
 	var idx := avail.find(cur)
 	ext_store["fx_skin"] = String(avail[(idx + 1) % avail.size()])
-	GunsawRiftExt.save_store(ext_store)
+	_save_ext_store()
 	AudioManager.play_sfx("click", 1.15)
 
 
@@ -1022,6 +1238,17 @@ func _spawn_barrel_at(bx: float, by: float, bkind: String = "") -> void:
 func _spawn_barrels(count: int) -> void:
 	barrels.clear()
 	var spots := [150.0, 320.0, 480.0, 640.0, 810.0]
+	if phase == "fight" and not wave_barrel_plan.is_empty():
+		for i in range(mini(count, wave_barrel_plan.size())):
+			var plan_entry: Dictionary = wave_barrel_plan[i]
+			var spot_index: int = int(plan_entry["spot"]) % spots.size()
+			var bx: float = float(spots[spot_index]) + float(plan_entry["offset"])
+			if absf(bx - px) < 70.0:
+				bx = clampf(bx + (140.0 if bx >= px else -140.0), 60.0, ARENA_W - 60.0)
+			_spawn_barrel_at(bx, FLOOR_Y - 12.0, String(plan_entry["kind"]))
+		wave_barrel_plan.clear()
+		return
+	# Sandbox and explicit sandbox spawns keep their free-form random behavior.
 	spots.shuffle()
 	var types := GunsawRiftExt.BARREL_TYPES.duplicate()
 	types.shuffle()
@@ -1410,8 +1637,22 @@ func _exit_gauntlet() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if seed_editing:
+			_commit_seed_edit()
+			return
 		var mp: Vector2 = _screen_to_game(event.position)
 		if phase == "setup":
+			if setup_sub == "history":
+				for i in range(6):
+					if Rect2(42, 48 + i * 24, 492, 21).has_point(mp):
+						var selected := history_page * 6 + i
+						if selected < ext_store.get("history", []).size():
+							history_idx = selected
+						return
+				if Rect2(42, 266, 110, 22).has_point(mp):
+					setup_sub = ""
+					return
+				return
 			if setup_sub == "mods":
 				for i in range(GunsawRiftExt.MOD_ORDER.size()):
 					if Rect2(126, 86 + i * 38, 324, 32).has_point(mp):
@@ -1511,7 +1752,39 @@ func _input(event: InputEvent) -> void:
 	var k: int = event.keycode if event.keycode != 0 else event.physical_keycode
 	var is_esc: bool = (k == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE or event.is_action_pressed("ui_cancel"))
 
+	if seed_editing:
+		if phase != "setup":
+			seed_editing = false
+		elif is_esc:
+			seed_editing = false
+			queue_redraw()
+		elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
+			_commit_seed_edit()
+		elif k == KEY_BACKSPACE:
+			if not seed_buffer.is_empty():
+				seed_buffer = seed_buffer.substr(0, seed_buffer.length() - 1)
+		elif event.unicode >= 32 and event.unicode != 127 and seed_buffer.length() < 32:
+			seed_buffer += String.chr(event.unicode)
+		return
+
 	if phase == "setup":
+		if setup_sub == "history":
+			var hc: int = ext_store.get("history", []).size()
+			if is_esc or k == KEY_L:
+				setup_sub = ""
+			elif hc > 0 and (k == KEY_UP or k == KEY_W):
+				history_idx = (history_idx - 1 + hc) % hc
+				history_page = int(history_idx / 6.0)
+			elif hc > 0 and (k == KEY_DOWN or k == KEY_S):
+				history_idx = (history_idx + 1) % hc
+				history_page = int(history_idx / 6.0)
+			elif k == KEY_LEFT or k == KEY_A:
+				history_page = maxi(0, history_page - 1)
+				history_idx = mini(history_page * 6, maxi(0, hc - 1))
+			elif k == KEY_RIGHT or k == KEY_D:
+				history_page = mini(int(ceil(float(hc) / 6.0)) - 1, history_page + 1) if hc > 0 else 0
+				history_idx = mini(history_page * 6, maxi(0, hc - 1))
+			return
 		if setup_sub == "mods":
 			if is_esc or k == KEY_C:
 				setup_sub = ""
@@ -1546,6 +1819,16 @@ func _input(event: InputEvent) -> void:
 			return
 		if is_esc:
 			_exit_gauntlet()
+		elif k == KEY_K:
+			_begin_seed_edit("seed")
+		elif k == KEY_I:
+			_begin_seed_edit("code")
+		elif k == KEY_D:
+			_toggle_daily_challenge()
+		elif k == KEY_Y:
+			_share_daily_code()
+		elif k == KEY_L:
+			_open_history()
 		elif k == KEY_H:
 			_toggle_hero_skin()
 		elif k == KEY_N:
@@ -1687,6 +1970,14 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if phase == "fight" or phase == "sandbox":
+		if phase == "fight" and wave_delay_t > 0.0:
+			if k == KEY_V:
+				_toggle_intermission_mode()
+				return
+			if _intermission_mode() == "manual" and (k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER):
+				wave_delay_t = 0.0
+				_materialize_wave()
+				return
 		# Web struggle mechanic: alternate Left/Right (A/D) rapidly to rip free!
 		if web_t > 0.0:
 			var wdir: int = -1 if (k == KEY_LEFT or k == KEY_A) else (1 if (k == KEY_RIGHT or k == KEY_D) else 0)
@@ -2021,6 +2312,13 @@ func _click_gk_menu(mp: Vector2) -> void:
 
 
 func _start_fight() -> void:
+	_resolve_run_seed()
+	run_finalized = false
+	run_started_unix = int(Time.get_unix_time_from_system())
+	run_elapsed = 0.0
+	last_rec_prev = {}
+	last_rec_flags = {}
+	last_run_entry = {}
 	phase = "fight"
 	paused = false
 	photo_hide_hud = false
@@ -2128,6 +2426,7 @@ func _start_fight() -> void:
 	wave_delay_t = 0.0
 	pending_wave = 0
 	pending_spawns.clear()
+	wave_barrel_plan.clear()
 	last_stand_used = false
 	last_stand_active = false
 	last_stand_t = 0.0
@@ -2135,6 +2434,7 @@ func _start_fight() -> void:
 	tough_music_started = false
 	make_it_count_started = false
 	cur_arena = _pick_arena()
+	active_run_config = _make_run_config()
 	backrooms_dip_cd = rng.randf_range(4.5, 8.0)
 	backrooms_dip_t = 0.0
 	backrooms_dim = 0.0
@@ -2165,46 +2465,10 @@ func _start_fight() -> void:
 
 
 func _build_wave_list(wnum: int) -> Array:
-	if boss_rush:
-		var bi := clampi(wnum - 1, 0, GunsawRiftExt.BOSS_RUSH_ORDER.size() - 1)
-		return [String(GunsawRiftExt.BOSS_RUSH_ORDER[bi])]
-	var list: Array = []
-	var count := 3
-	var pool: Array = POOL_EARLY
-	if wnum <= 2:
-		count = 2
-		pool = POOL_EARLY
-	elif wnum <= 4:
-		count = 3
-		pool = POOL_MID
-	elif wnum <= 9:
-		count = 3 if (wnum % 2 == 1) else 4
-		pool = POOL_ALL
-	elif wnum <= 14:
-		count = 4
-		pool = POOL_ALL
-	elif wnum <= 19:
-		count = 4 if (wnum % 2 == 1) else 5
-		pool = POOL_ALL
-	elif wnum == 20:
-		list.append("baron")
-		count = 4
-		pool = POOL_ALL
-	else:
-		count = mini(6, 4 + int((wnum - 18) / 3.0))
-		pool = POOL_ALL
-		if wnum % 5 == 0:
-			list.append("baron")
-			count -= 1
-
-	# Elite waves at 5, 10, 15 guaranteed boss-tier Gunsaw!
-	if wnum < 20 and wnum % 5 == 0:
-		list.append(POOL_ELITES[rng.randi() % POOL_ELITES.size()])
-		count = maxi(1, count - 1)
-
-	for i in range(count):
-		list.append(pool[rng.randi() % pool.size()])
-	return list
+	# Public interface retained; the actual plan also contains spawn/barrel data.
+	_resolve_run_seed()
+	var plan := GauntletRules.build_wave(run_seed, wnum, _current_mode(), cur_arena)
+	return plan["ids"]
 
 
 func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
@@ -2224,25 +2488,22 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 		_popup(Vector2(px, py - 26.0), "+5 HP (ВОЛНА %d)" % (wnum - 1), Color(0.45, 1.0, 0.76))
 		AudioManager.play_sfx("one_up", 1.15)
 
-	var row: Array = _build_wave_list(wnum)
+	_resolve_run_seed()
+	var plan := GauntletRules.build_wave(run_seed, wnum, _current_mode(), cur_arena)
+	var row: Array = plan["ids"]
 	var is_boss: bool = (wnum == 20 or (wnum % 5 == 0))
 	var hp_bonus: int = int(wnum / 6.0)
 	var speed_mult: float = 1.0 + minf(0.85, float(wnum - 1) * 0.032)
 	var n: int = row.size()
-	var avail_pts: Array = []
-	for pt_raw in SPAWN_PTS:
-		var pt: Vector2 = pt_raw
-		if absf(pt.x - px) >= 105.0:
-			avail_pts.append(pt)
-	if avail_pts.size() < n:
-		avail_pts = SPAWN_PTS.duplicate()
-	avail_pts.shuffle()
-	for i in range(n):
-		var sid: String = String(row[i])
+	wave_barrel_plan = plan["barrels"].duplicate(true)
+	for spawn_raw in plan["spawns"]:
+		var spawn_plan: Dictionary = spawn_raw
+		var sid: String = String(spawn_plan["id"])
 		var sp: Dictionary = GunsawData.get_spec(sid)
 		var base_hp: int = int(sp["hp"]) + (2 if sid == "baron" else 0) + hp_bonus
-		var sp_pt: Vector2 = avail_pts[i % avail_pts.size()]
-		var sx: float = clampf(sp_pt.x + rng.randf_range(-24.0, 24.0), 42.0, ARENA_W - 42.0)
+		var point_index: int = int(spawn_plan["point"]) % SPAWN_PTS.size()
+		var sp_pt: Vector2 = SPAWN_PTS[point_index]
+		var sx: float = clampf(sp_pt.x + float(spawn_plan["offset"]), 42.0, ARENA_W - 42.0)
 		var sy: float = sp_pt.y
 		pending_spawns.append({
 			"id": sid,
@@ -2252,8 +2513,9 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 			"hp": base_hp,
 			"spd_mult": speed_mult,
 		})
-	# Wave events rotation (7 events) starting wave 3 (none in Boss Rush)!
-	wave_event = ""
+	# Composition, spawn layout, events and barrels all come from the same
+	# seed-derived plan; cosmetic/combat RNG no longer changes them.
+	wave_event = String(plan["event"])
 	ambush_queue.clear()
 	ambush_t = 0.0
 	ice_patches.clear()
@@ -2262,9 +2524,6 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	gold_coins.clear()
 	coin_cd = 0.8
 	fin_slow_used = false
-	if not boss_rush and wnum >= 3 and (wnum % 3 == 0 or (wnum > TOTAL_WAVES and wnum % 2 == 1)):
-		var ev_pool := ["blackout", "blood_rain", "ambush", "low_grav", "storm", "phantoms", "gold_rush"]
-		wave_event = String(ev_pool[int((wnum / 3) - 1) % ev_pool.size()])
 	wave_banner_t = delay_sec + 1.4
 	if boss_rush:
 		wave_banner_txt = "БОСС-РАШ %d / %d" % [wnum, GunsawRiftExt.BOSS_RUSH_ORDER.size()]
@@ -2428,6 +2687,8 @@ func _process(delta: float) -> void:
 	_update_music_fx(raw_dt)
 	_update_vfx(dt)
 
+	if phase == "fight" and not paused:
+		run_elapsed += raw_dt
 	if phase == "setup":
 		queue_redraw()
 		return
@@ -2931,24 +3192,24 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	# Gradual ambush reinforcement spawns!
+	# Gradual ambush reinforcement spawns. Keep the browser cadence: one enemy
+	# every 1.65 seconds, rather than releasing a batch in a single frame.
 	if not ambush_queue.is_empty():
 		ambush_t -= dt
 		if ambush_t <= 0.0:
-			ambush_t = 1.35
-			var batch := mini(2, ambush_queue.size())
-			for bi in range(batch):
-				var ae: Dictionary = ambush_queue.pop_front()
-				enemies.append(ae)
-				_spawn_ring(Vector2(ae["x"], ae["y"]), ae["sp"]["color"], 36.0, 175.0, 2.5)
-				AudioManager.play_sfx("lightning", 1.1)
+			ambush_t = 1.65
+			var ae: Dictionary = ambush_queue.pop_front()
+			enemies.append(ae)
+			_spawn_ring(Vector2(ae["x"], ae["y"]), ae["sp"]["color"], 36.0, 175.0, 2.5)
+			AudioManager.play_sfx("lightning", 1.1)
 
 	var alive := 0
 	for e in enemies:
 		if not e["dead"]:
 			alive += 1
 	if wave_delay_t > 0.0:
-		wave_delay_t -= dt
+		if _intermission_mode() == "auto":
+			wave_delay_t -= dt
 		if wave_delay_t <= 0.0:
 			wave_delay_t = 0.0
 			_materialize_wave()
@@ -5343,7 +5604,7 @@ func _draw() -> void:
 			if phase == "sandbox":
 				_draw_sandbox_ui(font)
 			elif wave_delay_t > 0.0:
-				draw_string(font, Vector2(0, 62), "ВОЛНА %d ЧЕРЕЗ %.1fс" % [pending_wave, wave_delay_t], HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(1.0, 0.92, 0.48, 0.95))
+				_draw_intermission_preview(font)
 		# Achievement unlock toast banner (bottom right)
 		if not ach_toasts.is_empty():
 			var at_d: Dictionary = ach_toasts[0]
@@ -6014,9 +6275,58 @@ func _draw_achs_overlay(font: Font) -> void:
 	draw_string(font, Vector2(292, 274), "НАЗАД [ESC / J]", HORIZONTAL_ALIGNMENT_CENTER, 174, 8, Color.WHITE)
 
 
+func _draw_history_overlay(font: Font) -> void:
+	var panel := Rect2(30, 14, 516, 292)
+	draw_rect(panel, Color(0.05, 0.04, 0.10, 0.98))
+	draw_rect(panel, Color(0.55, 0.88, 1.0), false, 2.0)
+	var history: Array = ext_store.get("history", [])
+	draw_string(font, Vector2(30, 34), "ПОСЛЕДНИЕ ЗАБЕГИ • ЛОКАЛЬНАЯ ИСТОРИЯ %d/25" % history.size(), HORIZONTAL_ALIGNMENT_CENTER, 516, 10, Color(0.72, 0.94, 1.0))
+	if history.is_empty():
+		draw_string(font, Vector2(30, 130), "Забеги появятся здесь после первого завершённого разлома.", HORIZONTAL_ALIGNMENT_CENTER, 516, 9, Color(0.82, 0.86, 0.94))
+	else:
+		history_idx = clampi(history_idx, 0, history.size() - 1)
+		history_page = clampi(history_page, 0, int(ceil(float(history.size()) / 6.0)) - 1)
+		for i in range(6):
+			var idx := history_page * 6 + i
+			if idx >= history.size():
+				break
+			var entry: Dictionary = history[idx]
+			var rr := Rect2(42, 48 + i * 24, 492, 21)
+			draw_rect(rr, Color(0.18, 0.24, 0.34, 0.96) if idx == history_idx else Color(0.10, 0.09, 0.16, 0.92))
+			draw_rect(rr, Color(1.0, 0.84, 0.32) if idx == history_idx else Color(0.32, 0.38, 0.50), false, 1.2)
+			var result := "ПОБЕДА" if bool(entry.get("won", false)) else "ПОРАЖЕНИЕ"
+			draw_string(font, rr.position + Vector2(5, 9), "%02d %s  %s  %s/%s  %s" % [idx + 1, _history_time_label(int(entry.get("timestamp", 0))), String(entry.get("hero_skin", "?")), String(entry.get("mode", "?")), String(entry.get("cur_arena", "?")), result], HORIZONTAL_ALIGNMENT_LEFT, 480, 6, Color(0.90, 0.96, 1.0))
+			draw_string(font, rr.position + Vector2(5, 18), "Счёт %d • Волна %d • ×%d • %s • %s" % [int(entry.get("score", 0)), int(entry.get("wave", 0)), int(entry.get("combo", 0)), String(entry.get("rank", 0)), String(entry.get("seed", "")).substr(0, 18)], HORIZONTAL_ALIGNMENT_LEFT, 480, 5, Color(0.72, 0.82, 0.94))
+		var selected: Dictionary = history[history_idx]
+		var stats: Dictionary = selected.get("stats", {})
+		draw_rect(Rect2(42, 198, 492, 60), Color(0.08, 0.10, 0.17, 0.96))
+		draw_string(font, Vector2(48, 211), "ВЫБРАН: %s • %s • %s • %s" % [String(selected.get("hero_skin", "")), String(selected.get("mode", "")), String(selected.get("cur_arena", "")), "HARD" if bool(selected.get("hard_mode", false)) else "NORM"], HORIZONTAL_ALIGNMENT_LEFT, 480, 6, Color(1.0, 0.86, 0.42))
+		draw_string(font, Vector2(48, 224), "Убито %d • ОК %d • Парри %d • Бочки %d • Элиты %d • Сабли %d • Урон %d" % [int(stats.get("kills", 0)), int(stats.get("overkills", stats.get("overKills", 0))), int(stats.get("parries", 0)), int(stats.get("barrel_kills", stats.get("barrelKills", 0))), int(stats.get("elite_kills", stats.get("eliteKills", 0))), int(stats.get("saber_slices", stats.get("saberSlices", 0))), int(stats.get("dmg_taken", stats.get("dmgTaken", 0)))], HORIZONTAL_ALIGNMENT_LEFT, 480, 5, Color(0.82, 0.90, 1.0))
+		draw_string(font, Vector2(48, 237), "Сид: %s • Новое: %s • Длительность: %ds" % [String(selected.get("seed", "")), _new_record_label(selected.get("new_records", {})), int(selected.get("duration_sec", 0))], HORIZONTAL_ALIGNMENT_LEFT, 480, 5, Color(0.72, 0.86, 1.0))
+		draw_string(font, Vector2(48, 250), "Ключ категории: %s" % String(selected.get("record_key", "")).substr(0, 78), HORIZONTAL_ALIGNMENT_LEFT, 480, 4, Color(0.62, 0.72, 0.86))
+	var back := Rect2(42, 266, 110, 22)
+	draw_rect(back, Color(0.16, 0.24, 0.32, 0.96))
+	draw_rect(back, Color(0.55, 0.92, 1.0), false, 1.4)
+	draw_string(font, Vector2(42, 281), "НАЗАД [L/ESC]", HORIZONTAL_ALIGNMENT_CENTER, 110, 7, Color.WHITE)
+	draw_string(font, Vector2(160, 281), "↑/↓ забег • ←/→ страница", HORIZONTAL_ALIGNMENT_LEFT, 360, 6, Color(0.76, 0.82, 0.92))
+
+
 func _draw_setup_overlay(font: Font) -> void:
 	# Clean translucent pre-launch setup window before entering the Rift!
 	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.02, 0.06, 0.56))
+	if seed_editing:
+		draw_rect(Rect2(76, 82, 424, 154), Color(0.05, 0.04, 0.10, 0.98))
+		draw_rect(Rect2(76, 82, 424, 154), Color(0.55, 0.92, 1.0), false, 2.0)
+		var edit_title := "СОБСТВЕННЫЙ СИД" if seed_edit_mode == "seed" else "ИМПОРТ КОДА ЧЕЛЛЕНДЖА"
+		draw_string(font, Vector2(76, 108), edit_title, HORIZONTAL_ALIGNMENT_CENTER, 424, 12, Color(1.0, 0.88, 0.42))
+		draw_rect(Rect2(94, 124, 388, 30), Color(0.10, 0.12, 0.20, 0.98))
+		draw_string(font, Vector2(100, 145), seed_buffer + "_", HORIZONTAL_ALIGNMENT_LEFT, 376, 10, Color(0.82, 1.0, 1.0))
+		draw_string(font, Vector2(76, 184), "Enter — применить  •  Esc — отменить  •  Backspace — стереть", HORIZONTAL_ALIGNMENT_CENTER, 424, 7, Color(0.82, 0.86, 0.94))
+		draw_string(font, Vector2(76, 204), "До 32 символов; seed сохраняется для повторного запуска.", HORIZONTAL_ALIGNMENT_CENTER, 424, 7, Color(0.72, 0.78, 0.90))
+		return
+	if setup_sub == "history":
+		_draw_history_overlay(font)
+		return
 	if setup_sub == "mods":
 		_draw_mods_overlay(font)
 		return
@@ -6105,6 +6415,9 @@ func _draw_setup_overlay(font: Font) -> void:
 	draw_rect(SETUP_SAND_RECT, Color(0.48, 0.96, 0.62), false, 1.4)
 	draw_string(font, SETUP_SAND_RECT.position + Vector2(0, 14), "ПОЛИГ.[T]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SAND_RECT.size.x), 6, Color(0.82, 1.0, 0.86))
 
+	var seed_label := "СИД: " + run_seed + ("  •  ДНЕВНОЙ " + daily_date if daily_challenge else "  [K]") + "  •  I: КОД  •  D: ДЕНЬ  •  L: ИСТОРИЯ"
+	draw_string(font, Vector2(panel.position.x, 216), seed_label, HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 5, Color(0.68, 0.90, 1.0))
+
 	# Big Start CTA button
 	var pulse := 0.5 + 0.5 * sin(t * 5.0)
 	draw_rect(SETUP_START_RECT, Color(0.16 + pulse * 0.08, 0.46 + pulse * 0.10, 0.26, 0.98))
@@ -6114,7 +6427,8 @@ func _draw_setup_overlay(font: Font) -> void:
 	if not popups.is_empty():
 		var lp_p: Dictionary = popups[popups.size() - 1]
 		draw_string(font, Vector2(panel.position.x, panel.position.y - 8), String(lp_p["txt"]), HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 8, lp_p["col"])
-	draw_string(font, Vector2(panel.position.x, panel.end.y - 10), "H/N/B/M  •  C челлендж  •  X бестиарий  •  T песочница  •  ESC выход", HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 6, Color(0.74, 0.78, 0.88))
+	var footer := save_notice if save_notice != "" else "H/N/B/M  •  C челлендж  •  X бестиарий  •  T песочница  •  ESC выход"
+	draw_string(font, Vector2(panel.position.x, panel.end.y - 10), footer.substr(0, 100), HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 5, Color(0.74, 0.88, 0.98))
 
 
 func _draw_mods_overlay(font: Font) -> void:
@@ -6280,6 +6594,23 @@ func _draw_hero_portrait() -> void:
 		draw_texture_rect(_active_ftex()[fk_safe], Rect2(fr.position.x + 2.0 + jx, fr.position.y + 2.0 + jy, 32.0, 32.0), false, Color.WHITE)
 	draw_rect(fr, border_c, false, 1.8)
 	draw_rect(Rect2(fr.position.x + 2.0, fr.position.y + 2.0, fr.size.x - 4.0, 1.5), Color(1, 1, 1, 0.22))
+
+
+func _draw_intermission_preview(font: Font) -> void:
+	var panel := Rect2(174, 38, 372, 58)
+	draw_rect(panel, Color(0.04, 0.05, 0.11, 0.94))
+	draw_rect(panel, Color(0.55, 0.88, 1.0, 0.90), false, 1.2)
+	var ids: Array = []
+	for spawn_raw in pending_spawns:
+		var spawn_plan: Dictionary = spawn_raw
+		ids.append(String(spawn_plan.get("id", "?")))
+	var enemy_text := ", ".join(ids) if not ids.is_empty() else "—"
+	var event_text := String(GunsawRiftExt.EVENT_LABELS.get(wave_event, wave_event)) if wave_event != "" else "без события"
+	var mode_text := "АВТО" if _intermission_mode() == "auto" else "РУЧНО"
+	draw_string(font, Vector2(panel.position.x + 8, panel.position.y + 16), "ПРЕВЬЮ ВОЛНЫ %d  •  %s  •  %s" % [pending_wave, enemy_text, event_text], HORIZONTAL_ALIGNMENT_LEFT, int(panel.size.x) - 16, 7, Color(0.90, 0.97, 1.0))
+	draw_string(font, Vector2(panel.position.x + 8, panel.position.y + 32), "ИНТЕРМИССИЯ: %s  •  [V] сменить режим" % mode_text, HORIZONTAL_ALIGNMENT_LEFT, int(panel.size.x) - 16, 6, Color(1.0, 0.88, 0.46))
+	var timer_text := "SPACE — начать сейчас" if mode_text == "РУЧНО" else "следующая волна через %.1f с" % wave_delay_t
+	draw_string(font, Vector2(panel.position.x + 8, panel.position.y + 48), timer_text + "  •  [P] пауза/фото", HORIZONTAL_ALIGNMENT_LEFT, int(panel.size.x) - 16, 6, Color(0.72, 0.84, 1.0))
 
 
 func _draw_hud(font: Font) -> void:
@@ -7157,20 +7488,25 @@ func _draw_win(font: Font) -> void:
 
 func _draw_run_summary_card(font: Font, pos: Vector2) -> void:
 	var rr := Rect2(pos, Vector2(356, 114))
-	draw_rect(rr, Color(0.06, 0.05, 0.12, 0.90))
+	draw_rect(rr, Color(0.06, 0.05, 0.12, 0.92))
 	draw_rect(rr, Color(1.0, 0.82, 0.30) if last_rec_is_new else Color(0.45, 0.82, 1.0), false, 1.8)
-	var hdr := "ИТОГИ ЗАБЕГА • %s%s" % [hero_skin.to_upper(), " • HARD" if hard_mode else ""]
+	var hdr := "ЗАБЕГ • %s%s" % [hero_skin.to_upper(), " • HARD" if hard_mode else ""]
 	if last_rec_is_new:
-		hdr += "  ★ НОВЫЙ РЕКОРД!"
-	draw_string(font, pos + Vector2(10, 18), hdr, HORIZONTAL_ALIGNMENT_LEFT, 336, 9, Color(1.0, 0.90, 0.34) if last_rec_is_new else Color(0.75, 0.94, 1.0))
+		hdr = "★ ЗАБЕГ: НОВЫЕ РЕКОРДЫ ★"
+	draw_string(font, pos + Vector2(10, 14), hdr, HORIZONTAL_ALIGNMENT_LEFT, 336, 8, Color(1.0, 0.90, 0.34) if last_rec_is_new else Color(0.75, 0.94, 1.0))
 	var max_r_id: String = String(GunsawRiftExt.STYLE_RANKS[clampi(int(run_stats["max_rank"]), 0, 5)]["id"])
-	draw_string(font, pos + Vector2(12, 38), "Волна: %d   Счёт: %d   Макс. комбо: ×%d   Ранг: %s" % [wave_num, score, int(run_stats["max_combo"]), max_r_id], HORIZONTAL_ALIGNMENT_LEFT, 334, 8, Color.WHITE)
-	draw_string(font, pos + Vector2(12, 54), "Убито: %d   Оверкиллы: %d   Элиты: %d   Бочки: %d" % [int(run_stats["kills"]), int(run_stats["overkills"]), int(run_stats["elite_kills"]), int(run_stats["barrel_kills"])], HORIZONTAL_ALIGNMENT_LEFT, 334, 8, Color(0.88, 0.92, 0.98))
-	draw_string(font, pos + Vector2(12, 70), "Парирований: %d   Срезов саблей: %d   Урон: %d" % [int(run_stats["parries"]), int(run_stats["saber_slices"]), int(run_stats["dmg_taken"])], HORIZONTAL_ALIGNMENT_LEFT, 334, 8, Color(0.82, 0.88, 0.96))
+	draw_string(font, pos + Vector2(12, 28), "Волна %d • Счёт %d • ×%d • Ранг %s" % [wave_num, score, int(run_stats["max_combo"]), max_r_id], HORIZONTAL_ALIGNMENT_LEFT, 334, 7, Color.WHITE)
+	draw_string(font, pos + Vector2(12, 41), "Убито %d • ОК %d • Парри %d • Бочки %d • Элиты %d" % [int(run_stats["kills"]), int(run_stats["overkills"]), int(run_stats["parries"]), int(run_stats["barrel_kills"]), int(run_stats["elite_kills"])], HORIZONTAL_ALIGNMENT_LEFT, 334, 6, Color(0.88, 0.92, 0.98))
+	draw_string(font, pos + Vector2(12, 53), "Сабли %d • Урон %d • %s" % [int(run_stats["saber_slices"]), int(run_stats["dmg_taken"]), "ПОБЕДА" if phase == "win" else "ПОРАЖЕНИЕ"], HORIZONTAL_ALIGNMENT_LEFT, 334, 6, Color(0.82, 0.88, 0.96))
+	draw_string(font, pos + Vector2(12, 66), "НОВОЕ: " + _new_record_label(last_rec_flags), HORIZONTAL_ALIGNMENT_LEFT, 334, 6, Color(1.0, 0.88, 0.42))
 	var br_r: int = int(last_rec_snap.get("best_rank", 0))
 	var b_rid: String = String(GunsawRiftExt.STYLE_RANKS[clampi(br_r, 0, 5)]["id"])
-	draw_line(pos + Vector2(12, 82), pos + Vector2(344, 82), Color(0.32, 0.36, 0.48), 1.0)
-	draw_string(font, pos + Vector2(12, 100), "РЕКОРД: Волна %d • %d очков • ×%d • %s • Побед: %d/%d" % [int(last_rec_snap.get("best_wave", wave_num)), int(last_rec_snap.get("best_score", score)), int(last_rec_snap.get("best_combo", 0)), b_rid, int(last_rec_snap.get("wins", 0)), int(last_rec_snap.get("runs", 1))], HORIZONTAL_ALIGNMENT_LEFT, 334, 7, Color(1.0, 0.86, 0.42))
+	draw_line(pos + Vector2(12, 74), pos + Vector2(344, 74), Color(0.32, 0.36, 0.48), 1.0)
+	draw_string(font, pos + Vector2(12, 87), "ЛИЧНЫЙ РЕКОРД: В.%d • %d • ×%d • %s • %d/%d" % [int(last_rec_snap.get("best_wave", wave_num)), int(last_rec_snap.get("best_score", score)), int(last_rec_snap.get("best_combo", 0)), b_rid, int(last_rec_snap.get("wins", 0)), int(last_rec_snap.get("runs", 1))], HORIZONTAL_ALIGNMENT_LEFT, 334, 6, Color(1.0, 0.86, 0.42))
+	var previous_text := "ПРЕЖНИХ РЕКОРДОВ НЕ БЫЛО"
+	if not last_rec_prev.is_empty():
+		previous_text = "ПРЕЖНИЙ ЛУЧШИЙ: В.%d • %d • ×%d" % [int(last_rec_prev.get("best_wave", 0)), int(last_rec_prev.get("best_score", 0)), int(last_rec_prev.get("best_combo", 0))]
+	draw_string(font, pos + Vector2(12, 103), previous_text, HORIZONTAL_ALIGNMENT_LEFT, 334, 5, Color(0.76, 0.84, 0.96))
 
 
 func _draw_gameover(font: Font) -> void:
