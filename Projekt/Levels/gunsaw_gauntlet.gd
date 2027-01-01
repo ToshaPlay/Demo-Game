@@ -100,9 +100,9 @@ const SETUP_ACH_RECT := Rect2(286, 214, 76, 22)
 const SETUP_SAND_RECT := Rect2(366, 214, 76, 22)
 const SETUP_START_RECT := Rect2(134, 248, 308, 32)
 const TIME_MONEY_MUSIC := {
-	3: {"pitch": 1.0, "volume": 0.20, "cutoff": 20500.0},
-	2: {"pitch": 1.0, "volume": 0.23, "cutoff": 14000.0},
-	1: {"pitch": 1.0, "volume": 0.26, "cutoff": 9000.0},
+	3: {"volume": 0.20},
+	2: {"volume": 0.20},
+	1: {"volume": 0.20},
 }
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
@@ -532,11 +532,11 @@ func _save_time_money_music_position() -> void:
 
 
 func _guard_time_money_music() -> void:
-	if not time_money or AudioManager.bgm_player == null:
+	if not time_money:
 		return
-	# This is intentionally independent of phase and pause. No HP effect or
-	# asynchronous track transition may leave a non-unit pitch on the BGM.
-	AudioManager.bgm_player.pitch_scale = 1.0
+	# Guard every part, not only the audible one. No HP effect, pause, overlay,
+	# or asynchronous transition may leave a non-unit pitch on any player.
+	AudioManager.guard_time_money_music()
 
 
 func _apply_time_money_music() -> void:
@@ -549,24 +549,30 @@ func _apply_time_money_music() -> void:
 			living += 1
 	living += pending_spawns.size() + ambush_queue.size()
 	time_money_music_stage = GauntletRules.time_money_music_stage(living)
-	# Pause and overlay frames must not retain a stale pitch warp.
-	_guard_time_money_music()
 	if phase != "fight" or paused:
 		return
-	if AudioManager.current_bgm != "survival":
-		# Supplying the saved offset is essential after Last Stand or a cinematic.
-		AudioManager.play_bgm("survival", time_money_music_position)
 	var music_def: Dictionary = TIME_MONEY_MUSIC.get(time_money_music_stage, TIME_MONEY_MUSIC[1])
-	if AudioManager.bgm_player != null:
-		# Do not call play_bgm for the same track: that would restart the round.
-		# Time Money owns the stage volume; stop the generic fade before applying it.
-		if AudioManager.bgm_tween != null and AudioManager.bgm_tween.is_valid():
-			AudioManager.bgm_tween.kill()
-		# Stage changes may alter the mix, never the song's speed or pitch.
-		AudioManager.bgm_player.pitch_scale = 1.0
-		AudioManager.bgm_player.volume_db = linear_to_db(float(music_def["volume"]))
+	var volume := float(music_def["volume"])
+	# A generic Survival track is only a fallback for a missing layer asset.
+	# Do not mistake that fallback for an already-active three-part group: an
+	# ordinary Survival play() must be replaced when Time Money asks for layers.
+	if AudioManager.survival_layer_streams.size() < 3:
+		if AudioManager.current_bgm != "survival":
+			AudioManager.play_bgm("survival", time_money_music_position)
+		if AudioManager.bgm_player != null:
+			AudioManager.bgm_player.pitch_scale = 1.0
+			AudioManager.bgm_player.volume_db = linear_to_db(volume)
+	elif AudioManager.current_bgm != "survival" or not AudioManager.time_money_layers_active:
+		AudioManager.play_time_money_bgm(time_money_music_position, volume, time_money_music_stage)
+	else:
+		# Kill-driven stage changes only switch gains. Never call play() or seek.
+		AudioManager.set_time_money_music_stage(time_money_music_stage, volume)
+	if bgm_dist != null:
+		bgm_dist.drive = 0.0
+		bgm_dist.pre_gain = 0.0
+		bgm_dist.post_gain = 0.0
 	if bgm_lpf != null:
-		bgm_lpf.cutoff_hz = float(music_def["cutoff"])
+		bgm_lpf.cutoff_hz = 20500.0
 
 
 func _update_time_money_timer(delta: float, active: bool) -> bool:
@@ -2637,7 +2643,10 @@ func _start_fight() -> void:
 	gibs.clear()
 	yellow_stains.clear()
 	AudioManager.reset_bgm_fx()
-	AudioManager.play_bgm("survival" if time_money else ("gg_1x_main" if hero_skin == "1x" else ("gg_nut_main" if hero_skin == "nut" else "gunsaw_boss")))
+	if time_money:
+		AudioManager.play_time_money_bgm(0.0, float(TIME_MONEY_MUSIC[3]["volume"]), time_money_music_stage)
+	else:
+		AudioManager.play_bgm("gg_1x_main" if hero_skin == "1x" else ("gg_nut_main" if hero_skin == "nut" else "gunsaw_boss"))
 	flash_a = 0.85
 	flash_col = Color(1.0, 0.25, 0.35)
 	_spawn_rift_bolt()
@@ -5247,6 +5256,10 @@ func _hurt_enemy(e: Dictionary, dmg: int, is_wave: bool, raw_dmg: bool = false) 
 				capsules.append({"x": e["x"], "y": e["y"] - 10.0, "vy": -160.0, "life": 9.5})
 			elif hero_skin == "nut" and rng.randf() < 0.30:
 				nut_gifts.append({"x": e["x"], "y": e["y"] - 12.0, "vy": -185.0, "life": 11.0})
+		# Apply the new enemy count before the hit-stop early return, so the
+		# audible layer changes in the same frame as the kill.
+		if time_money and phase == "fight" and not paused:
+			_apply_time_money_music()
 	else:
 		if rng.randf() < 0.88:
 			_enemy_say(e, "hurt")

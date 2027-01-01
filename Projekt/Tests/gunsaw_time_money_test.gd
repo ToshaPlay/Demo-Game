@@ -47,6 +47,67 @@ func kill_enemy(scene, index: int) -> void:
 	scene.fin_slow_t = 0.0
 
 
+func make_silent_stream() -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 22050
+	stream.stereo = false
+	stream.data = PackedByteArray()
+	stream.data.resize(2048)
+	stream.data.fill(0)
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = 2048
+	return stream
+
+
+func ensure_test_audio_streams() -> void:
+	if audio_manager == null:
+		return
+	# Some headless test builds have no WAV import loaders. The actual WAV
+	# files are checked by the browser test; use silent streams only as a
+	# fixture when the engine could not import them.
+	for bname in audio_manager.BGM_NAMES:
+		if not audio_manager.bgm_streams.has(bname):
+			audio_manager.bgm_streams[bname] = make_silent_stream()
+	for stage in [3, 2, 1]:
+		if not audio_manager.survival_layer_streams.has(stage):
+			audio_manager.survival_layer_streams[stage] = make_silent_stream()
+
+
+func check_layer_assets() -> void:
+	if audio_manager == null:
+		return
+	for stage in [3, 2, 1]:
+		var layer_path: String = audio_manager.TIME_MONEY_LAYER_PATHS[stage]
+		var raw_exists := FileAccess.file_exists(layer_path)
+		var resource_exists := ResourceLoader.exists(layer_path)
+		check(raw_exists or resource_exists, "Godot layer asset exists: " + layer_path)
+		# Imported projects can validate the real resource too. The existence
+		# check above still runs in headless builds without an import cache.
+		if resource_exists:
+			var stream = load(layer_path)
+			if stream != null:
+				check(stream is AudioStreamWAV and stream.data.size() > 0, "Godot imports layer asset: " + layer_path)
+				if stream is AudioStreamWAV:
+					check(is_equal_approx(stream.get_length(), 98.0), "Godot layer has the expected duration: " + layer_path)
+
+
+func check_layer_volumes(stage: int, label: String) -> void:
+	if audio_manager == null:
+		check(false, label + ": audio manager is missing")
+		return
+	check(audio_manager.time_money_layers_active, label + ": three-part group is active")
+	check(audio_manager.survival_layer_players.size() == 3, label + ": exactly three players")
+	if audio_manager.survival_layer_players.size() != 3:
+		return
+	for index in range(3):
+		var player: AudioStreamPlayer = audio_manager.survival_layer_players[index]
+		var expected_db := linear_to_db(0.20) if index == 3 - stage else -80.0
+		check(is_equal_approx(player.volume_db, expected_db), "%s: part %d has the correct gain" % [label, index])
+		check(is_equal_approx(player.pitch_scale, 1.0), "%s: part %d keeps unit pitch" % [label, index])
+
+
 func check_wall_bounce_flight(scene, seed_text: String, left: bool, hero_x: float = 480.0) -> void:
 	prepare_fight(scene, seed_text)
 	scene.px = hero_x
@@ -132,17 +193,21 @@ func check_music_guards(scene) -> void:
 	if audio_manager == null or audio_manager.bgm_player == null:
 		check(false, "Godot music guard requires a BGM player")
 		return
-	audio_manager.bgm_player.pitch_scale = 1.5
+	for player in audio_manager.survival_layer_players:
+		player.pitch_scale = 1.5
 	scene.paused = true
 	scene._process(0.1)
-	check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "Godot pause resets a stale pitch")
+	for player in audio_manager.survival_layer_players:
+		check(is_equal_approx(player.pitch_scale, 1.0), "Godot pause resets every stale pitch")
 	scene.paused = false
-	audio_manager.bgm_player.pitch_scale = 1.5
+	for player in audio_manager.survival_layer_players:
+		player.pitch_scale = 1.5
 	scene.hp = 1
 	scene.hp_disp = 1.0
 	scene.trauma_a = 1.0
 	scene._process(0.1)
-	check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "Godot low HP never warps Time Money BGM")
+	for player in audio_manager.survival_layer_players:
+		check(is_equal_approx(player.pitch_scale, 1.0), "Godot low HP never warps Time Money BGM")
 	check(audio_manager.current_bgm == "survival", "Godot low HP keeps the Survival track")
 
 	prepare_fight(scene, "TIME-MUSIC-LAST-STAND")
@@ -160,9 +225,13 @@ func check_music_guards(scene) -> void:
 	check(scene.phase == "fight", "Godot returns from Last Stand to the fight")
 	check(audio_manager.current_bgm == "survival", "Godot return from Last Stand keeps Survival")
 	check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "Godot Last Stand return preserves unit pitch")
+	check_layer_volumes(scene.time_money_music_stage, "Godot Last Stand return")
 	audio_manager.bgm_player.pitch_scale = 1.5
 	audio_manager.play_bgm("survival")
 	check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "Godot cached Survival play resets pitch")
+	scene._apply_time_money_music()
+	check(audio_manager.time_money_layers_active, "Godot replaces a playing generic Survival track with Time Money layers")
+	check_layer_volumes(scene.time_money_music_stage, "Godot generic Survival recovery")
 	if audio_manager.bgm_streams.has("survival"):
 		audio_manager.bgm_player.pitch_scale = 1.5
 		audio_manager._start_bgm_with_fade("survival", 0.0)
@@ -180,13 +249,13 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	audio_manager = root.get_node_or_null("/root/AudioManager")
+	check_layer_assets()
+	ensure_test_audio_streams()
 	scene.set_process(false)
 
 	prepare_fight(scene, "TIME-SEED")
 	check(audio_manager != null and audio_manager.bgm_player != null, "Godot BGM player is available")
-	if audio_manager != null and audio_manager.bgm_player != null:
-		check(is_equal_approx(audio_manager.bgm_player.volume_db, linear_to_db(0.20)), "stage three applies its volume")
-		check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "stage three applies its pitch")
+	check_layer_volumes(3, "stage three")
 	check(scene.phase == "fight" and scene._current_mode() == "time_money", "Time Money starts directly in its own mode")
 	check(scene.enemies.size() == 3 and scene.pending_spawns.is_empty() and scene.ambush_queue.is_empty(), "exactly three enemies and no reinforcements")
 	var ids: Array = []
@@ -217,22 +286,21 @@ func _run() -> void:
 	check(scene.time_money_timer < before, "active timer ticks")
 	var after_tick: float = scene.time_money_timer
 	kill_enemy(scene, 0)
+	check(scene.time_money_music_stage == 2, "three-to-two enemies selects music stage two before hit-stop")
+	check_layer_volumes(2, "stage two immediate switch")
 	scene._process(0.1)
 	check(scene.time_money_timer < after_tick, "a kill never resets the continuous timer")
-	check(scene.time_money_music_stage == 2, "three-to-two enemies selects music stage two")
-	if audio_manager != null and audio_manager.bgm_player != null:
-		check(is_equal_approx(audio_manager.bgm_player.volume_db, linear_to_db(0.23)), "stage two applies its volume")
-		check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "stage two keeps its pitch unchanged")
 	kill_enemy(scene, 1)
+	check(scene.time_money_music_stage == 1, "two-to-one enemies selects music stage one before hit-stop")
+	check_layer_volumes(1, "stage one immediate switch")
 	scene._process(0.1)
-	check(scene.time_money_music_stage == 1, "two-to-one enemies selects music stage one")
-	if audio_manager != null and audio_manager.bgm_player != null:
-		check(is_equal_approx(audio_manager.bgm_player.volume_db, linear_to_db(0.26)), "stage one applies its volume")
-		check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "stage one keeps its pitch unchanged")
-		audio_manager.bgm_player.pitch_scale = 1.5
+	if audio_manager != null:
+		for player in audio_manager.survival_layer_players:
+			player.pitch_scale = 1.5
 		scene.paused = true
 		scene._process(0.1)
-		check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "pause never preserves a stale pitch")
+		for player in audio_manager.survival_layer_players:
+			check(is_equal_approx(player.pitch_scale, 1.0), "pause never preserves a stale pitch")
 		scene.paused = false
 
 	scene.paused = true

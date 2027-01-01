@@ -179,6 +179,19 @@
   let muted = false;
   let bgmEl = null;
   let currentBgm = "";
+  // Time Money uses three sample-aligned Survival parts. They all play from
+  // the same round position; only one element is audible at a time. Keeping
+  // the elements alive (rather than calling play() on a stage change) is what
+  // prevents a restart or a gap when an enemy dies.
+  const TIME_MONEY_LAYER_URLS = {
+    3: "./projekt/Assets/Audio/bgm_survival_3.wav",
+    2: "./projekt/Assets/Audio/bgm_survival_2.wav",
+    1: "./projekt/Assets/Audio/bgm_survival_1.wav",
+  };
+  let timeMoneyLayerEls = [];
+  let timeMoneyLayerActive = false;
+  let timeMoneyLayerStage = 3;
+  let timeMoneyLayerToken = 0;
 
   function unlockAudio() {
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
@@ -202,8 +215,9 @@
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
-    if (currentBgm && !muted && (!bgmEl || bgmEl.paused)) {
-      playBgm(currentBgm);
+    if (currentBgm && !muted) {
+      if (currentBgm === "survival" && timeMoneyLayersPlaying()) resumeTimeMoneyLayers();
+      else if (!bgmEl || bgmEl.paused) playBgm(currentBgm);
     }
     preloadExeBgms();
   }
@@ -311,8 +325,143 @@
     }
   }
 
+  function timeMoneyLayersPlaying() {
+    return timeMoneyLayerActive && timeMoneyLayerEls.length === 3;
+  }
+
+  function setTimeMoneyLayerVolumes(stage, volume) {
+    timeMoneyLayerStage = stage;
+    const audibleIndex = 3 - stage; // stage 3/2/1 -> elements 0/1/2
+    timeMoneyLayerEls.forEach((a, index) => {
+      try {
+        a.volume = index === audibleIndex ? Math.max(0, Math.min(1, volume)) : 0;
+        a.playbackRate = 1.0;
+        if ("preservesPitch" in a) a.preservesPitch = true;
+      } catch (_) {}
+    });
+  }
+
+  function syncTimeMoneyLayerClocks(elements) {
+    if (!elements || elements.length !== 3 || elements !== timeMoneyLayerEls) return;
+    // Media elements can start a few frames apart while their WAVs load. Align
+    // once after playback begins; stage changes must never seek these clocks.
+    // Keep the audible element's clock untouched and move only the other parts.
+    const reference = elements[3 - timeMoneyLayerStage] || elements[0];
+    const position = Number(reference.currentTime) || 0;
+    for (const a of elements) {
+      if (a === reference || a.paused || Math.abs((Number(a.currentTime) || 0) - position) <= 0.005) continue;
+      try { a.currentTime = position; } catch (_) {}
+    }
+  }
+
+  function resumeTimeMoneyLayers() {
+    if (!timeMoneyLayersPlaying() || muted) return;
+    const elements = timeMoneyLayerEls;
+    const stage = timeMoneyLayerStage;
+    const pending = [];
+    for (const a of elements) {
+      if (!a.paused) continue;
+      try {
+        const promise = a.play();
+        if (promise && promise.then) pending.push(Promise.resolve(promise).catch(() => {}));
+      } catch (_) {}
+    }
+    if (pending.length) {
+      Promise.all(pending).then(() => {
+        if (!muted && elements === timeMoneyLayerEls && stage === timeMoneyLayerStage) syncTimeMoneyLayerClocks(elements);
+      });
+    }
+  }
+
+  function stopTimeMoneyLayers() {
+    timeMoneyLayerToken += 1;
+    const old = timeMoneyLayerEls.slice();
+    timeMoneyLayerEls = [];
+    timeMoneyLayerActive = false;
+    for (const a of old) {
+      try {
+        a.pause();
+        a.playbackRate = 1.0;
+        a.volume = 0;
+      } catch (_) {}
+      try {
+        a.removeAttribute("src");
+        a.load();
+      } catch (_) {}
+    }
+    if (bgmEl && old.includes(bgmEl)) bgmEl = null;
+  }
+
+  function playTimeMoneyBgm(position = 0, stage = 3) {
+    ggForceTimeMoneyMusicRate();
+    currentBgm = "survival";
+    destroyBgmEl();
+    if (muted) return;
+    const token = ++timeMoneyLayerToken;
+    const startPosition = Math.max(0, Number(position) || 0);
+    const els = [3, 2, 1].map((stage) => {
+      const a = new Audio(TIME_MONEY_LAYER_URLS[stage]);
+      a.preload = "auto";
+      a.loop = true;
+      a.volume = 0;
+      a.playbackRate = 1.0;
+      if ("preservesPitch" in a) a.preservesPitch = true;
+      return a;
+    });
+    timeMoneyLayerEls = els;
+    timeMoneyLayerActive = true;
+    timeMoneyLayerStage = stage;
+    bgmEl = els[0];
+    const begin = () => {
+      if (token !== timeMoneyLayerToken || !timeMoneyLayersPlaying() || muted) return;
+      setTimeMoneyLayerVolumes(timeMoneyLayerStage, ggTimeMoneyMusicVolume(timeMoneyLayerStage));
+      const stage = timeMoneyLayerStage;
+      // All three play() calls are made together. The WAV parts have identical
+      // frame counts and loop points; align any loader-induced offset once.
+      const pending = [];
+      for (const a of els) {
+        try {
+          const promise = a.play();
+          if (promise && promise.then) pending.push(Promise.resolve(promise).catch(() => {}));
+        } catch (_) {}
+      }
+      if (pending.length) {
+        Promise.all(pending).then(() => {
+          if (token === timeMoneyLayerToken && els === timeMoneyLayerEls && !muted && stage === timeMoneyLayerStage) {
+            syncTimeMoneyLayerClocks(els);
+          }
+        });
+      }
+    };
+    if (startPosition <= 0) {
+      begin();
+    } else {
+      // This path is only for restoring a round after another BGM was active.
+      // Wait for metadata before starting, then seek every part to the same
+      // position; ordinary stage changes never enter this path.
+      let remaining = els.length;
+      const ready = () => {
+        remaining -= 1;
+        if (remaining === 0) begin();
+      };
+      for (const a of els) {
+        const onReady = () => {
+          if (token !== timeMoneyLayerToken) return;
+          try { a.currentTime = startPosition; } catch (_) {}
+          ready();
+        };
+        if (a.readyState >= 1) onReady();
+        else {
+          a.addEventListener("loadedmetadata", onReady, { once: true });
+          a.addEventListener("error", ready, { once: true });
+        }
+      }
+    }
+  }
+
   function destroyBgmEl() {
     clearBgmFade();
+    stopTimeMoneyLayers();
     if (bgmEl) {
       const old = bgmEl;
       const cached = Object.values(bgmCache).includes(old);
@@ -334,7 +483,8 @@
   function playBgm(kind, fade = true, volumeOverride = null) {
     // Guard before the early return as well as before every asynchronous play.
     ggForceTimeMoneyMusicRate();
-    if (currentBgm === kind && bgmEl && !bgmEl.paused && !muted) return;
+    const layersActive = kind === "survival" && timeMoneyLayersPlaying();
+    if (currentBgm === kind && bgmEl && !bgmEl.paused && !muted && !layersActive) return;
     currentBgm = kind;
     destroyBgmEl();
     if (muted || !kind) return;
@@ -440,8 +590,17 @@
     muted = !muted;
     btnHudMute.textContent = muted ? "🔇" : "🔊";
     $("btnMenuSound").textContent = muted ? "Звук: ВЫКЛ" : "Звук: ВКЛ";
-    if (muted && bgmEl) bgmEl.pause();
-    else if (!muted && currentBgm) playBgm(currentBgm);
+    if (muted) {
+      if (timeMoneyLayersPlaying()) {
+        for (const a of timeMoneyLayerEls) { try { a.pause(); } catch (_) {} }
+      } else if (bgmEl) bgmEl.pause();
+    } else if (currentBgm === "survival" && timeMoneyLayersPlaying()) {
+      resumeTimeMoneyLayers();
+    } else if (currentBgm === "survival" && gg && gg.timeMoney) {
+      // Starting a round while muted must still restore the three-part group,
+      // rather than briefly falling back to the old single Survival track.
+      playTimeMoneyBgm(gg.timeMoneyMusicPosition || 0, gg.timeMoneyMusicStage || 3);
+    } else if (!muted && currentBgm) playBgm(currentBgm);
     if (wellDoneVideo) wellDoneVideo.muted = muted;
   }
 
@@ -7728,9 +7887,9 @@
   const GG_TIME_MONEY_WALL_BOUNCE_COOLDOWN = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_COOLDOWN : 1.2;
   const GG_TIME_MONEY_WALL_BOUNCE_GRAVITY = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_GRAVITY : GG_GRAV;
   const GG_TIME_MONEY_MUSIC = {
-    3: { rate: 1.0, volume: 0.20, cutoff: 20500 },
-    2: { rate: 1.0, volume: 0.23, cutoff: 14000 },
-    1: { rate: 1.0, volume: 0.26, cutoff: 9000 },
+    3: { rate: 1.0, volume: 0.20 },
+    2: { rate: 1.0, volume: 0.20 },
+    1: { rate: 1.0, volume: 0.20 },
   };
   const GG_PLATS = [
     { x: 48, y: 218, w: 96, h: 10 },
@@ -7812,7 +7971,7 @@
     if (!gg || !gg.timeMoney) return;
     // This guard is deliberately independent of phase/pause: a stale low-HP
     // warp must never survive a pause, overlay, or asynchronous play().
-    for (const a of [bgmEl, ...Object.values(bgmCache)]) {
+    for (const a of [bgmEl, ...Object.values(bgmCache), ...timeMoneyLayerEls]) {
       if (!a) continue;
       try {
         if ("preservesPitch" in a) a.preservesPitch = true;
@@ -7825,7 +7984,7 @@
     if (window.GG_EXT && window.GG_EXT.setHeartbeat) window.GG_EXT.setHeartbeat(0, true);
     if (ggDistNode) { try { ggDistNode.curve = null; } catch (_) {} }
     if (ggLpfNode && audioCtx) { try { ggLpfNode.frequency.setTargetAtTime(20500, audioCtx.currentTime, 0.04); } catch (_) { ggLpfNode.frequency.value = 20500; } }
-    for (const a of [bgmEl, ...Object.values(bgmCache)]) {
+    for (const a of [bgmEl, ...Object.values(bgmCache), ...timeMoneyLayerEls]) {
       if (!a) continue;
       try {
         if (gg && gg.timeMoney && "preservesPitch" in a) a.preservesPitch = true;
@@ -7834,7 +7993,8 @@
     }
   }
   function ensureGGAnalyser() {
-    if (!audioCtx || audioCtx.state !== "running" || !bgmEl || bgmEl.paused || muted) return null;
+    const elements = timeMoneyLayersPlaying() ? timeMoneyLayerEls : (bgmEl ? [bgmEl] : []);
+    if (!audioCtx || audioCtx.state !== "running" || !elements.length || muted || elements.every((a) => a.paused)) return null;
     try {
       if (!ggAnalyser) {
         ggAnalyser = audioCtx.createAnalyser();
@@ -7853,10 +8013,14 @@
         ggDistNode.connect(ggLpfNode);
         ggLpfNode.connect(audioCtx.destination);
       }
-      if (!ggMediaSrcs.has(bgmEl)) {
-        const src = audioCtx.createMediaElementSource(bgmEl);
-        src.connect(ggAnalyser);
-        ggMediaSrcs.set(bgmEl, src);
+      // Connect every Survival part to the same analyser. Their element volumes
+      // determine what is heard, while the visualizer still follows BGM only.
+      for (const a of elements) {
+        if (!ggMediaSrcs.has(a)) {
+          const src = audioCtx.createMediaElementSource(a);
+          src.connect(ggAnalyser);
+          ggMediaSrcs.set(a, src);
+        }
       }
       return ggAnalyser;
     } catch (_) { return null; }
@@ -8264,21 +8428,30 @@
     count += (gg.ambushQueue || []).length;
     return count;
   }
+  function ggTimeMoneyMusicElements() {
+    if (timeMoneyLayersPlaying()) return timeMoneyLayerEls;
+    return bgmEl ? [bgmEl] : [];
+  }
   function ggSaveTimeMoneyMusicPosition() {
-    if (!gg || !gg.timeMoney || currentBgm !== "survival" || !bgmEl) return;
-    try { gg.timeMoneyMusicPosition = Math.max(0, bgmEl.currentTime || 0); } catch (_) {}
+    if (!gg || !gg.timeMoney || currentBgm !== "survival") return;
+    const elements = ggTimeMoneyMusicElements();
+    if (!elements.length) return;
+    try { gg.timeMoneyMusicPosition = Math.max(0, elements[0].currentTime || 0); } catch (_) {}
   }
   function ggSeekTimeMoneyMusic(position) {
-    if (!bgmEl || currentBgm !== "survival") return;
-    const seek = () => {
-      if (!bgmEl || currentBgm !== "survival") return;
-      try { bgmEl.currentTime = Math.max(0, position || 0); } catch (_) {}
-    };
-    if (bgmEl.readyState >= 1) seek();
-    else bgmEl.addEventListener("loadedmetadata", seek, { once: true });
+    const elements = ggTimeMoneyMusicElements();
+    if (!elements.length || currentBgm !== "survival") return;
+    for (const a of elements) {
+      const seek = () => {
+        if (currentBgm !== "survival" || !elements.includes(a)) return;
+        try { a.currentTime = Math.max(0, position || 0); } catch (_) {}
+      };
+      if (a.readyState >= 1) seek();
+      else a.addEventListener("loadedmetadata", seek, { once: true });
+    }
   }
-  function ggTimeMoneyMusicVolume() {
-    const def = GG_TIME_MONEY_MUSIC[(gg && gg.timeMoneyMusicStage) || 1] || GG_TIME_MONEY_MUSIC[1];
+  function ggTimeMoneyMusicVolume(stage = (gg && gg.timeMoneyMusicStage) || 1) {
+    const def = GG_TIME_MONEY_MUSIC[stage] || GG_TIME_MONEY_MUSIC[1];
     return def.volume;
   }
   function ggApplyTimeMoneyMusic(force = false) {
@@ -8287,33 +8460,23 @@
     if (currentBgm === "survival") ggSaveTimeMoneyMusicPosition();
     const count = ggTimeMoneyRemaining();
     const stage = window.GG_RULES ? window.GG_RULES.timeMoneyMusicStage(count) : (count >= 3 ? 3 : count === 2 ? 2 : 1);
-    const trackChanged = currentBgm !== "survival";
     gg.timeMoneyMusicStage = stage;
-    // Pause and overlay frames are not allowed to preserve a stale warp either.
-    if (bgmEl && currentBgm === "survival") {
+    if (gg.phase !== "fight" || gg.paused) return;
+    const trackChanged = currentBgm !== "survival" || !timeMoneyLayersPlaying();
+    if (trackChanged) playTimeMoneyBgm(gg.timeMoneyMusicPosition || 0, stage);
+    else clearBgmFade();
+    // Never restart or seek on a kill. Only the audible part's gain changes;
+    // all three clocks continue running at playbackRate 1.0.
+    setTimeMoneyLayerVolumes(stage, ggTimeMoneyMusicVolume(stage));
+    for (const a of timeMoneyLayerEls) {
       try {
-        bgmEl.playbackRate = 1.0;
-        if ("preservesPitch" in bgmEl) bgmEl.preservesPitch = true;
+        a.playbackRate = 1.0;
+        if ("preservesPitch" in a) a.preservesPitch = true;
       } catch (_) {}
     }
-    if (gg.phase === "fight" && !gg.paused) {
-      const def = GG_TIME_MONEY_MUSIC[stage] || GG_TIME_MONEY_MUSIC[1];
-      if (trackChanged) playBgm("survival", false, ggTimeMoneyMusicVolume);
-      if (trackChanged || force) ggSeekTimeMoneyMusic(gg.timeMoneyMusicPosition || 0);
-      if (bgmEl && currentBgm === "survival") {
-        try {
-          // Time Money owns this track's volume. Cancel a generic fade before
-          // applying the current stage so async playback cannot restore it.
-          clearBgmFade();
-          // Time Money never changes playback speed, including stage changes.
-          bgmEl.playbackRate = 1.0;
-          if ("preservesPitch" in bgmEl) bgmEl.preservesPitch = true;
-          bgmEl.volume = def.volume;
-        } catch (_) {}
-      }
-      if (ggLpfNode && audioCtx) {
-        try { ggLpfNode.frequency.setTargetAtTime(def.cutoff, audioCtx.currentTime, 0.05); } catch (_) { ggLpfNode.frequency.value = def.cutoff; }
-      }
+    if (ggDistNode) { try { ggDistNode.curve = null; } catch (_) {} }
+    if (ggLpfNode && audioCtx) {
+      try { ggLpfNode.frequency.setTargetAtTime(20500, audioCtx.currentTime, 0.04); } catch (_) { ggLpfNode.frequency.value = 20500; }
     }
   }
   function ggUpdateTimeMoneyTimer(delta, active) {
@@ -8917,7 +9080,8 @@
     gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = []; gg.delayedSays = [];
     gg.gibs = []; gg.yellowStains = [];
     resetGGMusicFx();
-    playBgm(gg.timeMoney ? "survival" : (gg.heroSkin === "1x" ? "gg_1x_main" : gg.heroSkin === "nut" ? "gg_nut_main" : "gunsaw_boss"), !gg.timeMoney, gg.timeMoney ? ggTimeMoneyMusicVolume : null);
+    if (gg.timeMoney) playTimeMoneyBgm(0, 3);
+    else playBgm(gg.heroSkin === "1x" ? "gg_1x_main" : gg.heroSkin === "nut" ? "gg_nut_main" : "gunsaw_boss");
     gg.flashA = 0.85; gg.flashCol = "#ff4059";
     ggSpawnBolt();
     queueGGWave(1, 1.4);
@@ -9382,6 +9546,9 @@
           gg.nutGifts.push({ x: e.x, y: e.y - 12, vy: -185, life: 11.0 });
         }
       }
+      // The enemy count has changed now. Switch the audible layer immediately,
+      // without waiting for the hit-stop early return in update().
+      if (gg.timeMoney && gg.phase === "fight" && !gg.paused) ggApplyTimeMoneyMusic();
     } else {
       if (Math.random() < 0.88) ggEnemySay(e, "hurt");
       ggSpawnParticles(e.x, e.y, 7, e.sp.color, 45, 160, 190, 0.36, 2.4);
@@ -12546,8 +12713,7 @@
     }
   }
   function resetBgmForMenu() {
-    if (bgmEl) { try { bgmEl.pause(); } catch (_) {} bgmEl = null; }
-    currentBgm = "";
+    stopBgm();
   }
   function renderSurvival() {
     if (!sv) return;

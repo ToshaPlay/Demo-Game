@@ -21,6 +21,14 @@ const rightEdgeBounce = rules.timeMoneyWallBouncePlan(936, 24);
 assert(leftEdgeBounce.edgeCrossing && leftEdgeBounce.retreatDir === -1, "left-wall edge crossing retreats toward open arena");
 assert(rightEdgeBounce.edgeCrossing && rightEdgeBounce.retreatDir === 1, "right-wall edge crossing retreats toward open arena");
 assert.strictEqual(rules.buildWave("TEST-SEED", 1, "time_money", "rift").ids.join(","), "dune,shelly,voyager");
+for (const stage of [3, 2, 1]) {
+  const wav = fs.readFileSync(path.join(root, `Projekt/Assets/Audio/bgm_survival_${stage}.wav`));
+  assert.strictEqual(wav.toString("ascii", 0, 4), "RIFF");
+  assert.strictEqual(wav.readUInt16LE(20), 1, "Survival parts are PCM");
+  assert.strictEqual(wav.readUInt16LE(22), 1, "Survival parts are mono");
+  assert.strictEqual(wav.readUInt32LE(24), 22050);
+  assert.strictEqual(wav.readUInt32LE(40), 98 * 22050 * 2, `part ${stage} has identical frame count`);
+}
 
 const storage = new Map();
 const localStorage = {
@@ -77,11 +85,12 @@ let survivalPlayGate = null;
 class AudioFake {
   constructor(src = "") {
     this.src = src; this.volume = 1; this.paused = true; this.currentTime = 0;
-    this.playbackRate = 1; this.readyState = 1; this.loop = false;
+    this.playbackRate = 1; this.readyState = 1; this.loop = false; this.playCount = 0;
   }
   addEventListener() {}
   removeAttribute(name) { if (name === "src") this._src = ""; }
   play() {
+    this.playCount += 1;
     this.paused = false;
     if (survivalPlayGate && String(this.src).includes("bgm_survival")) {
       const gate = survivalPlayGate;
@@ -126,9 +135,14 @@ source = source.slice(0, end) + `
     enter: enterGunsawGauntlet, start: startGGFight, update: updateGunsawGauntlet,
     materialize: materializeGGWave, hurt: hurtGGEnemy, damage: damageGGHero,
     key: handleGunsawGauntletKey, toggleGlory: toggleGGGloryKills,
-    config: ggMakeRunConfig, music: () => ({ kind: currentBgm, rate: bgmEl ? bgmEl.playbackRate : 0, volume: bgmEl ? bgmEl.volume : 0 }),
+    config: ggMakeRunConfig,
+    music: () => {
+      const active = timeMoneyLayersPlaying() ? timeMoneyLayerEls[3 - ((gg && gg.timeMoneyMusicStage) || 3)] : bgmEl;
+      return { kind: currentBgm, rate: active ? active.playbackRate : 0, volume: active ? active.volume : 0, paused: active ? active.paused : true };
+    },
+    layers: () => timeMoneyLayersPlaying() ? timeMoneyLayerEls.map((a) => ({ src: a.src, volume: a.volume, rate: a.playbackRate, paused: a.paused, loop: a.loop, currentTime: a.currentTime, playCount: a.playCount, element: a })) : [],
     audio: () => bgmEl, playBgm: (...args) => playBgm(...args), applyMusic: (force = false) => ggApplyTimeMoneyMusic(force),
-    musicVolume: ggTimeMoneyMusicVolume,
+    mute: toggleMute, musicVolume: ggTimeMoneyMusicVolume,
     say: (enemy, kind, force = true) => ggEnemySay(enemy, kind, force),
     sayAt: (x, y, sid, col, kind) => ggSpawnBubbleAt(x, y, sid, col, kind),
     triggerWall: (enemy) => ggTriggerTimeMoneyWallBounce(enemy),
@@ -211,13 +225,17 @@ const initialTimer = g.timeMoneyTimer;
 api.update(0.25);
 assert(g.timeMoneyTimer < initialTimer, "active timer must tick");
 const afterTick = g.timeMoneyTimer;
-api.hurt(g.enemies[0], 9999, false, true); g.hitStop = 0; g.finSlowT = 0;
+api.hurt(g.enemies[0], 9999, false, true);
+assert.strictEqual(g.timeMoneyMusicStage, 2, "kill switches music before hit-stop");
+assert.strictEqual(api.layers().map((layer) => layer.volume).join(","), "0,0.2,0");
+g.hitStop = 0; g.finSlowT = 0;
 api.update(0.1);
 assert(g.timeMoneyTimer < afterTick, "kill must not reset timer");
-assert.strictEqual(g.timeMoneyMusicStage, 2);
-api.hurt(g.enemies[1], 9999, false, true); g.hitStop = 0; g.finSlowT = 0;
+api.hurt(g.enemies[1], 9999, false, true);
+assert.strictEqual(g.timeMoneyMusicStage, 1, "second kill switches music before hit-stop");
+assert.strictEqual(api.layers().map((layer) => layer.volume).join(","), "0,0,0.2");
+g.hitStop = 0; g.finSlowT = 0;
 api.update(0.1);
-assert.strictEqual(g.timeMoneyMusicStage, 1);
 
 g.paused = true;
 const pausedTimer = g.timeMoneyTimer;
@@ -392,7 +410,33 @@ function deferredPlay() {
 }
 
 async function audioRegression() {
-  // A stale Survival play() promise must not change a track that replaced it.
+  api.playBgm("gunsaw_boss", false);
+  await flushAudio();
+  g = startTimeMoney("TIME-AUDIO-LAYERS");
+  let layers = api.layers();
+  assert.strictEqual(layers.length, 3, "Time Money starts three simultaneous parts");
+  assert.strictEqual(layers.map((layer) => layer.volume).join(","), "0.2,0,0");
+  assert(layers.every((layer) => String(layer.src).includes("bgm_survival_") && layer.loop && !layer.paused && layer.rate === 1.0));
+  const elements = layers.map((layer) => layer.element);
+  const playCounts = layers.map((layer) => layer.playCount);
+  for (const element of elements) element.currentTime = 12.5;
+
+  g.enemies[0].dead = true;
+  api.applyMusic();
+  layers = api.layers();
+  assert.strictEqual(g.timeMoneyMusicStage, 2);
+  assert.strictEqual(layers.map((layer) => layer.volume).join(","), "0,0.2,0");
+  assert(layers.every((layer, index) => layer.element === elements[index] && layer.playCount === playCounts[index] && layer.currentTime === 12.5 && layer.rate === 1.0), "3→2 only changes gain, never playback");
+
+  g.enemies[1].dead = true;
+  api.applyMusic();
+  layers = api.layers();
+  assert.strictEqual(g.timeMoneyMusicStage, 1);
+  assert.strictEqual(layers.map((layer) => layer.volume).join(","), "0,0,0.2");
+  assert(layers.every((layer, index) => layer.element === elements[index] && layer.playCount === playCounts[index] && layer.currentTime === 12.5 && layer.rate === 1.0), "2→1 only changes gain, never playback");
+
+  // A stale play() promise from an old round cannot restore audio after the
+  // group has been replaced by another BGM.
   api.playBgm("gunsaw_boss", false);
   await flushAudio();
   const firstGate = deferredPlay();
@@ -402,56 +446,42 @@ async function audioRegression() {
   assert(staleAudio && String(staleAudio.src).includes("bgm_survival"));
   staleAudio.volume = 0.07;
   api.playBgm("gunsaw_boss", false);
-  await flushAudio();
   firstGate.resolve();
   await flushAudio();
-  assert.strictEqual(staleAudio.volume, 0.07, "stale async play must not restore volume");
+  assert.strictEqual(staleAudio.volume, 0, "stale async play must not restore volume");
+  assert.strictEqual(staleAudio.paused, true);
 
-  // Resolve a Survival play after the stage changed: the dynamic override must
-  // use the new stage rather than the volume captured by the old request.
-  api.playBgm("gunsaw_boss", false);
+  // Ordinary Survival still uses its original single-track asset. Applying
+  // Time Money afterwards acquires the three-part group without a fade.
+  api.playBgm("survival", false);
   await flushAudio();
-  g.timeMoneyMusicStage = 3;
-  const secondGate = deferredPlay();
-  survivalPlayGate = secondGate;
-  api.playBgm("survival", false, api.musicVolume);
-  const pendingAudio = api.audio();
-  assert(pendingAudio && String(pendingAudio.src).includes("bgm_survival"));
-  g.timeMoneyMusicStage = 2;
-  pendingAudio.playbackRate = 1.5;
-  secondGate.resolve();
-  await flushAudio();
-  assert.strictEqual(pendingAudio.volume, 0.23, "async play must use current stage volume");
-  assert.strictEqual(pendingAudio.playbackRate, 1.0, "async play must not restore a stale rate");
-  pendingAudio.playbackRate = 1.5;
-  api.playBgm("survival", false, api.musicVolume);
-  assert.strictEqual(pendingAudio.playbackRate, 1.0, "cached play early return must guard the rate");
-
+  assert.strictEqual(api.layers().length, 0);
+  assert(String(api.audio().src).includes("bgm_survival.mp3"));
   g.enemies[0].dead = true;
+  g.timeMoneyMusicStage = 2;
   api.applyMusic();
-  assert.strictEqual(api.music().volume, 0.23);
-  assert.strictEqual(api.music().rate, 1.0);
-  g.enemies[1].dead = true;
-  api.applyMusic();
-  assert.strictEqual(api.music().volume, 0.26);
-  assert.strictEqual(api.music().rate, 1.0);
-  pendingAudio.playbackRate = 1.5;
+  await flushAudio();
+  assert.strictEqual(api.layers().length, 3);
+  assert.strictEqual(api.layers().map((layer) => layer.volume).join(","), "0,0.2,0");
+
+  for (const layer of api.layers()) layer.element.playbackRate = 1.5;
   g.paused = true;
   api.applyMusic();
-  assert.strictEqual(api.music().rate, 1.0, "pause never preserves a stale playback rate");
+  assert(api.layers().every((layer) => layer.rate === 1.0), "pause guards every part's playback rate");
   g.paused = false;
 
-  // A generic fade is cancelled when Time Money applies its stage volume.
+  // A round started while muted keeps Time Money selected and acquires the
+  // layered group on unmute instead of starting the legacy single track.
   api.playBgm("gunsaw_boss", false);
   await flushAudio();
-  g.timeMoneyMusicStage = 2;
-  api.playBgm("survival", true, api.musicVolume);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  g.timeMoneyMusicStage = 1;
-  api.applyMusic();
-  assert.strictEqual(api.music().volume, 0.26, "stage volume must be authoritative");
-  await new Promise((resolve) => setTimeout(resolve, 800));
-  assert.strictEqual(api.music().volume, 0.26, "old fade must not overwrite stage volume");
+  api.mute();
+  g = startTimeMoney("TIME-AUDIO-MUTED-START");
+  assert.strictEqual(api.music().kind, "survival");
+  assert.strictEqual(api.layers().length, 0, "muted start does not play audio elements");
+  api.mute();
+  await flushAudio();
+  assert.strictEqual(api.layers().length, 3, "unmute restores all three Time Money parts");
+  assert(api.layers().every((layer) => !layer.paused && layer.rate === 1.0));
 }
 
 audioRegression().then(() => {
