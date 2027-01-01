@@ -332,6 +332,8 @@
   }
 
   function playBgm(kind, fade = true, volumeOverride = null) {
+    // Guard before the early return as well as before every asynchronous play.
+    ggForceTimeMoneyMusicRate();
     if (currentBgm === kind && bgmEl && !bgmEl.paused && !muted) return;
     currentBgm = kind;
     destroyBgmEl();
@@ -345,6 +347,7 @@
     const isLastLife = kind === "exe_last_life";
     const fadeMs = isLastLife ? 160 : 720;
     const applyBgmVolume = (a, target, duration) => {
+      ggForceTimeMoneyMusicRate();
       const resolvedTarget = typeof target === "function" ? target() : target;
       if (!fade) { clearBgmFade(); a.volume = resolvedTarget; return; }
       startBgmFade(a, resolvedTarget, duration);
@@ -354,6 +357,7 @@
       const a = bgmCache[kind];
       a.volume = 0;
       bgmEl = a;
+      ggForceTimeMoneyMusicRate();
       if (startOff > 0) {
         if (a.readyState >= 1) {
           try { if (Math.abs(a.currentTime - startOff) > 1.5) a.currentTime = startOff; } catch (_) {}
@@ -381,6 +385,7 @@
     const a = new Audio(`./projekt/Assets/Audio/bgm_${kind}.${ext}`);
     a.volume = 0;
     bgmEl = a;
+    ggForceTimeMoneyMusicRate();
     if (startOff > 0) {
       a.loop = false;
       const seekAndPlay = () => {
@@ -7712,10 +7717,20 @@
   const GG_TIME_MONEY_DURATION = 97; // 1:37 — one continuous round timer.
   const GG_TIME_MONEY_SPEED = 1.35;
   const GG_TIME_MONEY_JUMP = 1.25;
+  const GG_TIME_MONEY_WALL_MIN = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_MIN : 24;
+  const GG_TIME_MONEY_WALL_MAX = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_MAX : GG_ARENA_W - 24;
+  const GG_TIME_MONEY_WALL_BOUNCE_VY = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_VY : -390;
+  const GG_TIME_MONEY_WALL_BOUNCE_SPEED = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_SPEED : 300;
+  const GG_TIME_MONEY_WALL_BOUNCE_MAX_SPEED = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_MAX_SPEED : 720;
+  const GG_TIME_MONEY_WALL_BOUNCE_CLEARANCE = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_CLEARANCE : 42;
+  const GG_TIME_MONEY_WALL_BOUNCE_DURATION = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_DURATION : 0.85;
+  const GG_TIME_MONEY_WALL_BOUNCE_RETREAT = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_RETREAT : 0.35;
+  const GG_TIME_MONEY_WALL_BOUNCE_COOLDOWN = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_COOLDOWN : 1.2;
+  const GG_TIME_MONEY_WALL_BOUNCE_GRAVITY = window.GG_RULES ? window.GG_RULES.TIME_MONEY_WALL_BOUNCE_GRAVITY : GG_GRAV;
   const GG_TIME_MONEY_MUSIC = {
     3: { rate: 1.0, volume: 0.20, cutoff: 20500 },
-    2: { rate: 1.06, volume: 0.23, cutoff: 14000 },
-    1: { rate: 1.12, volume: 0.26, cutoff: 9000 },
+    2: { rate: 1.0, volume: 0.23, cutoff: 14000 },
+    1: { rate: 1.0, volume: 0.26, cutoff: 9000 },
   };
   const GG_PLATS = [
     { x: 48, y: 218, w: 96, h: 10 },
@@ -7779,6 +7794,7 @@
   const svKeys = new Set();
 
   const GG_BATTLE_LINES = window.GG_BATTLE_LINES || {};
+  const GG_TIME_MONEY_LINES = window.GG_TIME_MONEY_LINES || {};
   // Web Audio analyser (BGM ONLY, high sensitivity) + HP distortion / low-pass / pitch warp!
   const ggMediaSrcs = new WeakMap();
   let ggAnalyser = null, ggFreqBuf = null, ggDistNode = null, ggLpfNode = null, ggLastDrive = -1;
@@ -7792,13 +7808,30 @@
     }
     return curve;
   }
+  function ggForceTimeMoneyMusicRate() {
+    if (!gg || !gg.timeMoney) return;
+    // This guard is deliberately independent of phase/pause: a stale low-HP
+    // warp must never survive a pause, overlay, or asynchronous play().
+    for (const a of [bgmEl, ...Object.values(bgmCache)]) {
+      if (!a) continue;
+      try {
+        if ("preservesPitch" in a) a.preservesPitch = true;
+        a.playbackRate = 1.0;
+      } catch (_) {}
+    }
+  }
   function resetGGMusicFx() {
     ggLastDrive = 0;
     if (window.GG_EXT && window.GG_EXT.setHeartbeat) window.GG_EXT.setHeartbeat(0, true);
     if (ggDistNode) { try { ggDistNode.curve = null; } catch (_) {} }
     if (ggLpfNode && audioCtx) { try { ggLpfNode.frequency.setTargetAtTime(20500, audioCtx.currentTime, 0.04); } catch (_) { ggLpfNode.frequency.value = 20500; } }
-    if (bgmEl) { try { bgmEl.playbackRate = 1.0; } catch (_) {} }
-    for (const k in bgmCache) { try { bgmCache[k].playbackRate = 1.0; } catch (_) {} }
+    for (const a of [bgmEl, ...Object.values(bgmCache)]) {
+      if (!a) continue;
+      try {
+        if (gg && gg.timeMoney && "preservesPitch" in a) a.preservesPitch = true;
+        a.playbackRate = 1.0;
+      } catch (_) {}
+    }
   }
   function ensureGGAnalyser() {
     if (!audioCtx || audioCtx.state !== "running" || !bgmEl || bgmEl.paused || muted) return null;
@@ -7830,6 +7863,7 @@
   }
   function updateGGMusicFx(dt) {
     if (!gg) return;
+    ggForceTimeMoneyMusicRate();
     let rawB = 0, rawM = 0, rawH = 0, gotReal = false;
     const an = ensureGGAnalyser();
     if (an && ggFreqBuf) {
@@ -7915,7 +7949,7 @@
           const cut = Math.max(760, Math.min(tCut, 20500 - dMus * 15900 - (isCrit ? hb * 260 : 0)));
           try { ggLpfNode.frequency.setTargetAtTime(cut, audioCtx.currentTime, 0.05); } catch (_) { ggLpfNode.frequency.value = cut; }
         }
-        if (bgmEl) {
+        if (bgmEl && !gg.timeMoney) {
           const wob = Math.sin(gg.t * (2.4 + dMus * 3.0)) * dMus * 0.009;
           const rate = Math.max(0.92, Math.min(1.02, 1.0 - dMus * 0.055 + wob));
           try {
@@ -7930,13 +7964,58 @@
       resetGGMusicFx();
     }
   }
+  function ggTimeMoneyWallBouncePlan(x, playerX) {
+    if (window.GG_RULES) return window.GG_RULES.timeMoneyWallBouncePlan(x, playerX, GG_TIME_MONEY_WALL_MIN, GG_TIME_MONEY_WALL_MAX);
+    const dir = x <= GG_TIME_MONEY_WALL_MIN + 48 ? 1 : x >= GG_TIME_MONEY_WALL_MAX - 48 ? -1 : (playerX >= x ? 1 : -1);
+    const heroX = Math.min(GG_TIME_MONEY_WALL_MAX, Math.max(GG_TIME_MONEY_WALL_MIN, playerX));
+    const desiredTarget = heroX + dir * GG_TIME_MONEY_WALL_BOUNCE_CLEARANCE;
+    const targetX = Math.min(GG_TIME_MONEY_WALL_MAX, Math.max(GG_TIME_MONEY_WALL_MIN, desiredTarget));
+    const edgeCrossing = Math.abs(desiredTarget - targetX) > 0.001;
+    const distance = Math.abs(targetX - x);
+    const speed = Math.min(GG_TIME_MONEY_WALL_BOUNCE_MAX_SPEED, Math.max(GG_TIME_MONEY_WALL_BOUNCE_SPEED, distance / 0.72));
+    const flightTime = Math.max(GG_TIME_MONEY_WALL_BOUNCE_DURATION, distance / speed + 0.20);
+    const retreatDir = edgeCrossing ? (targetX >= (GG_TIME_MONEY_WALL_MIN + GG_TIME_MONEY_WALL_MAX) * 0.5 ? -1 : 1) : dir;
+    return { dir, targetX, retreatDir, edgeCrossing, speed, flightTime, vy: -Math.max(-GG_TIME_MONEY_WALL_BOUNCE_VY, GG_TIME_MONEY_WALL_BOUNCE_GRAVITY * flightTime * 0.5) };
+  }
+  function ggTriggerTimeMoneyWallBounce(e) {
+    if (!gg || !gg.timeMoney || gg.phase !== "fight" || e.dead) return;
+    const plan = ggTimeMoneyWallBouncePlan(e.x, gg.px);
+    e.wallBounceDir = plan.dir;
+    e.wallBounceTargetX = plan.targetX;
+    e.wallBounceRetreatDir = plan.retreatDir || plan.dir;
+    e.wallBounceEdge = !!plan.edgeCrossing;
+    e.wallBounceSpeed = plan.speed;
+    e.wallBounceCrossed = false;
+    e.wallBounceT = plan.flightTime + GG_TIME_MONEY_WALL_BOUNCE_RETREAT;
+    e.wallBounceCd = GG_TIME_MONEY_WALL_BOUNCE_COOLDOWN;
+    e.vx = plan.dir * plan.speed;
+    e.vy = plan.vy;
+    e.dropT = 0;
+    e.grounded = false;
+    e.state = "move"; e.stT = 0;
+    ggSpawnParticles(e.x, e.y + 12, 8, e.sp.color, 30, 120, 170, 0.28, 2.2);
+    ggSpawnRing(e.x, e.y, e.sp.color, 38, 210, 2.8);
+    ggEnemySay(e, "wall_bounce", true);
+  }
+  function ggEnemyLineArray(sid, kind) {
+    const lineKind = String(kind || "").startsWith("event_") ? String(kind).slice(6) : String(kind || "");
+    const pack = gg && gg.timeMoney ? GG_TIME_MONEY_LINES[sid] : GG_BATTLE_LINES[sid];
+    const arr = pack?.[lineKind];
+    if (arr && arr.length) return arr;
+    // Never fall back to an ordinary combat line in Time Money. The event
+    // pool is a mode-only fallback for future dialogue categories as well.
+    // Keep any fallback inside the same species' Time Money pack. Never use
+    // another species' pool or the ordinary battle dialogue as a substitute.
+    if (gg && gg.timeMoney) return GG_TIME_MONEY_LINES[sid]?.event || null;
+    return null;
+  }
   function ggEnemySay(e, kind, force = false) {
     if (!gg) return;
     const isHurt = kind === "hurt";
     if (isHurt) {
       if (!force && (e.hurtSayCd || 0) > 0) return;
     } else if (!force && ((e.sayCd || 0) > 0 || gg.speechBubbles.length >= 4)) return;
-    const arr = GG_BATTLE_LINES[e.id]?.[kind];
+    const arr = ggEnemyLineArray(e.id, kind);
     if (!arr || !arr.length) return;
     let txt = arr[Math.floor(Math.random() * arr.length)];
     if (arr.length > 1 && txt === e.lastTxt) {
@@ -7952,7 +8031,7 @@
   }
   function ggSpawnBubbleAt(x, y, sid, col, kind) {
     if (!gg) return;
-    const arr = GG_BATTLE_LINES[sid]?.[kind];
+    const arr = ggEnemyLineArray(sid, kind);
     if (!arr || !arr.length) return;
     const txt = arr[Math.floor(Math.random() * arr.length)];
     if (gg.speechBubbles.length >= 3) gg.speechBubbles.shift();
@@ -8204,11 +8283,19 @@
   }
   function ggApplyTimeMoneyMusic(force = false) {
     if (!gg || !gg.timeMoney) return;
+    ggForceTimeMoneyMusicRate();
     if (currentBgm === "survival") ggSaveTimeMoneyMusicPosition();
     const count = ggTimeMoneyRemaining();
     const stage = window.GG_RULES ? window.GG_RULES.timeMoneyMusicStage(count) : (count >= 3 ? 3 : count === 2 ? 2 : 1);
     const trackChanged = currentBgm !== "survival";
     gg.timeMoneyMusicStage = stage;
+    // Pause and overlay frames are not allowed to preserve a stale warp either.
+    if (bgmEl && currentBgm === "survival") {
+      try {
+        bgmEl.playbackRate = 1.0;
+        if ("preservesPitch" in bgmEl) bgmEl.preservesPitch = true;
+      } catch (_) {}
+    }
     if (gg.phase === "fight" && !gg.paused) {
       const def = GG_TIME_MONEY_MUSIC[stage] || GG_TIME_MONEY_MUSIC[1];
       if (trackChanged) playBgm("survival", false, ggTimeMoneyMusicVolume);
@@ -8218,7 +8305,9 @@
           // Time Money owns this track's volume. Cancel a generic fade before
           // applying the current stage so async playback cannot restore it.
           clearBgmFade();
-          bgmEl.playbackRate = def.rate;
+          // Time Money never changes playback speed, including stage changes.
+          bgmEl.playbackRate = 1.0;
+          if ("preservesPitch" in bgmEl) bgmEl.preservesPitch = true;
           bgmEl.volume = def.volume;
         } catch (_) {}
       }
@@ -8711,6 +8800,7 @@
       jumpCd: 0.6 + Math.random() * 1.2, dodgeCd: 0.8 + Math.random() * 1.4, dropT: 0, sayCd: 1.2 + Math.random() * 1.8,
       aliveT: 0, longAliveSaid: false, lastOneSaid: false, waveMulti, panicT: 0, hurtT: 0, grounded: false,
       elite: !!isElite, eliteCd: 2.2 + Math.random() * 1.2, laserT: 0, laserAng: 0, shieldT: 0, bandaged: false, bandageT: 0, isPanicking: false,
+      wallBounceT: 0, wallBounceDir: 1, wallBounceRetreatDir: 1, wallBounceTargetX: 0, wallBounceEdge: false, wallBounceSpeed: GG_TIME_MONEY_WALL_BOUNCE_SPEED, wallBounceCrossed: false, wallBounceCd: 0,
     };
   }
   function enterGGSandbox() {
@@ -8932,6 +9022,10 @@
         ggSpawnParticles(en.x, en.y, en.elite ? 14 : 10, en.sp.color, 35, 130, 110, 0.42, 2.4);
       });
     }
+    if (gg.timeMoney && gg.waveEvent && built.length) {
+      // Each Time Money event gets its own survival reaction, never a battle line.
+      ggEnemySay(built[0], gg.waveEvent, true);
+    }
     gg.pendingSpawns = [];
     gg.waveBannerT = Math.max(gg.waveBannerT, 1.8);
     if (wnum > 1 && (isBoss || wnum > GG_TOTAL_WAVES) && !(gg.mods && gg.mods.no_heal) && Math.random() < 0.20) {
@@ -9041,8 +9135,13 @@
     gg.camZoom = 1.0; gg.camX = Math.max(CAM_W / 2, Math.min(GG_ARENA_W - CAM_W / 2, gg.px));
     gg.camFocusX = gg.camX; gg.camFocusY = CAM_H / 2;
     gg.phase = "fight";
-    resetGGMusicFx();
-    playBgm("gg_last_stand");
+    if (gg.timeMoney) {
+      // Do not restart or replace Survival; restore only the current layer.
+      ggApplyTimeMoneyMusic();
+    } else {
+      resetGGMusicFx();
+      playBgm("gg_last_stand");
+    }
     ggPopup(gg.px, gg.py - 28, "ПОСЛЕДНИЙ СТЕНД!  HP МАКС.", "#ffeb57");
   }
 
@@ -9820,6 +9919,8 @@
 
   function updateGunsawGauntlet(rawDt) {
     if (!gg) return;
+    // Run before the pause/overlay early returns so no stale warp can survive.
+    ggForceTimeMoneyMusicRate();
     ggExtEnsure();
     if (gg.photoMsgT > 0) gg.photoMsgT = Math.max(0, gg.photoMsgT - rawDt);
     if (gg.paused && (gg.phase === "fight" || gg.phase === "sandbox")) {
@@ -9980,7 +10081,10 @@
         gg.flashA = 0.95; gg.flashCol = isCrowLS ? "#f51a38" : "#fff5b8"; gg.shake = 6;
         gg.hp = ggMaxHp(); gg.energy = 100; gg.frostT = 0; gg.webT = 0; gg.webBreak = 0; gg.projs = [];
         playSfx("powerup", 1.15); playSfx("lightning", 1.35);
-        resetGGMusicFx(); playBgm("gg_last_stand");
+        // Time Money keeps the Survival track and only changes its 2v3/2v2/2v1
+        // mix. Other modes retain the original Last Stand soundtrack switch.
+        if (!gg.timeMoney) { resetGGMusicFx(); playBgm("gg_last_stand"); }
+        else ggForceTimeMoneyMusicRate();
         ggSpawnRing(gg.px, gg.py, isCrowLS ? "#f51a38" : "#ffe647", 115, 320, 5);
         ggSpawnRing(gg.px, gg.py, isCrowLS ? "#ffa6b5" : "#ffffe0", 78, 240, 3.5);
         ggSpawnParticles(gg.px, gg.py, 44, isCrowLS ? "#f21f3d" : "#ffdb42", 60, 280, 110, 0.95, 3.0);
@@ -10572,6 +10676,14 @@
       e.jumpCd = Math.max(0, (e.jumpCd || 0) - dt);
       e.dodgeCd = Math.max(0, (e.dodgeCd || 0) - dt);
       e.dropT = Math.max(0, (e.dropT || 0) - dt);
+      // Do not let a long approach expire before the hero is crossed. Once the
+      // crossing is complete, the short retreat timer runs normally.
+      if ((e.wallBounceT || 0) > 0 && !e.wallBounceCrossed && e.wallBounceTargetX !== undefined) {
+        e.wallBounceT = Math.max(0.001, e.wallBounceT - dt);
+      } else {
+        e.wallBounceT = Math.max(0, (e.wallBounceT || 0) - dt);
+      }
+      e.wallBounceCd = Math.max(0, (e.wallBounceCd || 0) - dt);
       e.sayCd = Math.max(0, (e.sayCd || 0) - dt);
       e.hurtSayCd = Math.max(0, (e.hurtSayCd || 0) - dt);
       e.glitchT = Math.max(0, (e.glitchT || 0) - dt);
@@ -10587,28 +10699,79 @@
       }
       const predPx = Math.min(GG_ARENA_W - 24, Math.max(24, gg.px + gg.vx * 0.24));
       const pdx = predPx - e.x, distH = Math.abs(gg.px - e.x);
-      if ((e.glitchT || 0) <= 0 && e.atkCd <= 0) ggEnemyAttack(e);
-      else if (e.stT <= 0) {
+      const tmMovement = gg.timeMoney && gg.phase === "fight";
+      let wallBouncing = tmMovement && (e.wallBounceT || 0) > 0;
+      // Contact is handled before attack selection: an attack cooldown must
+      // not postpone the wall impact by an attack animation.
+      if (tmMovement && !wallBouncing && (e.wallBounceCd || 0) <= 0 && (e.x <= GG_TIME_MONEY_WALL_MIN + 0.01 || e.x >= GG_TIME_MONEY_WALL_MAX - 0.01)) {
+        e.x = e.x <= GG_TIME_MONEY_WALL_MIN + 0.01 ? GG_TIME_MONEY_WALL_MIN : GG_TIME_MONEY_WALL_MAX;
+        ggTriggerTimeMoneyWallBounce(e);
+        wallBouncing = true;
+      }
+      // Mark the crossing as soon as the enemy reaches the point beyond the
+      // hero. The following short phase is a real retreat, not another clamp.
+      if (tmMovement && (e.wallBounceT || 0) > 0 && !e.wallBounceCrossed && e.wallBounceTargetX !== undefined) {
+        const targetX = e.wallBounceTargetX;
+        if ((e.wallBounceDir >= 0 && e.x >= targetX) || (e.wallBounceDir < 0 && e.x <= targetX)) {
+          e.wallBounceCrossed = true;
+          e.wallBounceT = Math.min(e.wallBounceT, GG_TIME_MONEY_WALL_BOUNCE_RETREAT);
+        }
+      }
+      const attackReady = (e.glitchT || 0) <= 0 && e.atkCd <= 0;
+      const bounceMotion = wallBouncing ? { x: e.x, vx: e.vx, vy: e.vy } : null;
+      if (attackReady) {
+        ggEnemyAttack(e);
+        // Attacks still fire, but their movement side effects cannot cancel the
+        // wall jump or teleport the enemy away from its planned arc.
+        if (bounceMotion) { e.x = bounceMotion.x; e.vx = bounceMotion.vx; e.vy = bounceMotion.vy; }
+      }
+      // A bounce may move and attack in the same frame; outside a bounce the
+      // original attack-versus-movement behavior is unchanged.
+      if (wallBouncing || (!attackReady && e.stT <= 0)) {
         e.state = "move";
-        const timeMoneyAI = gg.timeMoney && gg.phase === "fight";
+        const timeMoneyAI = tmMovement;
         const moveS = e.sp.chase * (e.rage ? 1.35 : 0.78) * (e.spdMult || 1.0) * (timeMoneyAI ? GG_TIME_MONEY_SPEED : 1.0);
         const pref = ["orange", "albino", "baron", "shelly", "velvet", "roza"].includes(e.id) ? 175 : 82;
         let tvx;
-        if (timeMoneyAI) {
+        if (wallBouncing) {
+          // Approach at the planned speed, then retreat away from the hero at
+          // the normal evasive speed after the crossing has been completed.
+          const bounceSpeed = e.wallBounceCrossed ? Math.max(180, moveS * 1.05) : Math.max(e.wallBounceSpeed || GG_TIME_MONEY_WALL_BOUNCE_SPEED, GG_TIME_MONEY_WALL_BOUNCE_SPEED);
+          const bounceDir = e.wallBounceCrossed ? (e.wallBounceRetreatDir || -e.wallBounceDir || 1) : (e.wallBounceDir || 1);
+          tvx = bounceDir * bounceSpeed;
+          e.vx = tvx;
+        } else if (timeMoneyAI) {
           const flee = window.GG_RULES ? window.GG_RULES.timeMoneyEvasiveDirection(e.x, gg.px, 24, GG_ARENA_W - 24) : (e.x >= gg.px ? 1 : -1);
           tvx = flee * moveS * 1.05;
         } else {
           tvx = Math.abs(pdx) > pref + 22 ? (pdx >= 0 ? 1 : -1) * moveS : Math.abs(pdx) < pref - 24 ? (pdx >= 0 ? -1 : 1) * moveS * 0.72 : Math.sin(gg.t * 2.2 + e.x * 0.03) * moveS * 0.45;
         }
-        e.vx += (tvx - e.vx) * Math.min(1, dt * 8.5);
-        e.x = Math.min(GG_ARENA_W - 26, Math.max(24, e.x + e.vx * dt));
+        if (!wallBouncing) e.vx += (tvx - e.vx) * Math.min(1, dt * 8.5);
+        const nextX = e.x + e.vx * dt;
+        const hitLeft = tmMovement && (nextX < GG_TIME_MONEY_WALL_MIN || e.x <= GG_TIME_MONEY_WALL_MIN + 0.01);
+        const hitRight = tmMovement && (nextX > GG_TIME_MONEY_WALL_MAX || e.x >= GG_TIME_MONEY_WALL_MAX - 0.01);
+        if ((hitLeft || hitRight) && (e.wallBounceCd || 0) <= 0 && !wallBouncing) {
+          e.x = hitLeft ? GG_TIME_MONEY_WALL_MIN : GG_TIME_MONEY_WALL_MAX;
+          ggTriggerTimeMoneyWallBounce(e);
+        } else {
+          e.x = tmMovement
+            ? Math.min(GG_TIME_MONEY_WALL_MAX, Math.max(GG_TIME_MONEY_WALL_MIN, nextX))
+            : Math.min(GG_ARENA_W - 26, Math.max(24, nextX));
+        }
+        if (wallBouncing && !e.wallBounceCrossed && e.wallBounceTargetX !== undefined) {
+          const targetX = e.wallBounceTargetX;
+          if ((e.wallBounceDir >= 0 && e.x >= targetX) || (e.wallBounceDir < 0 && e.x <= targetX)) {
+            e.wallBounceCrossed = true;
+            e.wallBounceT = Math.min(e.wallBounceT, GG_TIME_MONEY_WALL_BOUNCE_RETREAT);
+          }
+        }
       }
       const gm = e.sp.trait === "glide" && e.vy > 0 ? 0.48 : 1.0;
       const prevEy = e.y;
       e.vy += GG_GRAV * gm * dt;
       e.y += e.vy * dt;
       let eGround = false;
-      if (e.vy >= 0 && e.dropT <= 0) {
+      if (e.vy >= 0 && e.dropT <= 0 && !(wallBouncing && !e.wallBounceCrossed)) {
         for (const pl of GG_PLATS) {
           if (e.x >= pl.x - 4 && e.x <= pl.x + pl.w + 4 && prevEy + 14 <= pl.y + 8 && e.y + 14 >= pl.y) {
             e.y = pl.y - 14; e.vy = 0; eGround = true; break;
@@ -10617,7 +10780,7 @@
       }
       if (e.y >= GG_FLOOR_Y - 14) { e.y = GG_FLOOR_Y - 14; e.vy = 0; eGround = true; }
       e.grounded = eGround;
-      if (eGround) {
+      if (eGround && (e.wallBounceT || 0) <= 0) {
         let threat = false;
         if ((gg.kickT > 0 || gg.dashT > 0) && distH < 86 && Math.abs(gg.py - e.y) < 46) {
           if ((e.x - gg.px) * (gg.kickT > 0 ? gg.kickDir : gg.dashDir) > 0) threat = true;
@@ -10706,7 +10869,7 @@
             ggSpawnParticles(mx, my, 12, "#b8faff", 55, 175, 90, 0.28, 2.2);
             ggPopup(gg.px, gg.py - 24, "ОТТОЛКНУЛ!", "#8cfaff");
             playSfx("parry", 1.22);
-          } else if ((e.glitchT || 0) <= 0) {
+          } else if ((e.glitchT || 0) <= 0 && !(tmMovement && (e.wallBounceT || 0) > 0 && !e.wallBounceCrossed)) {
             damageGGHero(e.id, 2, e.x);
           }
         }

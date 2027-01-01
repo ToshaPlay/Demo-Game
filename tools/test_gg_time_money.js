@@ -14,6 +14,12 @@ assert.strictEqual(rules.TIME_MONEY_HP_BONUS, 30);
 assert.strictEqual(rules.timeMoneyTimerTick(97, 0.25, true), 96.75);
 assert.strictEqual(rules.timeMoneyTimerTick(42, 10, false), 42);
 assert.deepStrictEqual([3, 2, 1].map((n) => rules.timeMoneyMusicStage(n)), [3, 2, 1]);
+const centerBounce = rules.timeMoneyWallBouncePlan(24, 480);
+assert(centerBounce.targetX > 480 && centerBounce.speed > 300 && centerBounce.vy < -390, "wall plan reaches beyond a center hero with an airborne arc");
+const leftEdgeBounce = rules.timeMoneyWallBouncePlan(24, 936);
+const rightEdgeBounce = rules.timeMoneyWallBouncePlan(936, 24);
+assert(leftEdgeBounce.edgeCrossing && leftEdgeBounce.retreatDir === -1, "left-wall edge crossing retreats toward open arena");
+assert(rightEdgeBounce.edgeCrossing && rightEdgeBounce.retreatDir === 1, "right-wall edge crossing retreats toward open arena");
 assert.strictEqual(rules.buildWave("TEST-SEED", 1, "time_money", "rift").ids.join(","), "dune,shelly,voyager");
 
 const storage = new Map();
@@ -107,7 +113,7 @@ windowObject.localStorage = localStorage;
 windowObject.navigator = sandbox.navigator;
 windowObject.requestAnimationFrame = sandbox.requestAnimationFrame;
 vm.createContext(sandbox);
-for (const file of ["web/gg_rules.js", "web/gg_ext.js"]) {
+for (const file of ["web/gg_time_money_lines.js", "web/gg_lines.js", "web/gg_rules.js", "web/gg_ext.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), sandbox, { filename: file });
 }
 windowObject.GG_RULES = sandbox.GG_RULES;
@@ -123,6 +129,11 @@ source = source.slice(0, end) + `
     config: ggMakeRunConfig, music: () => ({ kind: currentBgm, rate: bgmEl ? bgmEl.playbackRate : 0, volume: bgmEl ? bgmEl.volume : 0 }),
     audio: () => bgmEl, playBgm: (...args) => playBgm(...args), applyMusic: (force = false) => ggApplyTimeMoneyMusic(force),
     musicVolume: ggTimeMoneyMusicVolume,
+    say: (enemy, kind, force = true) => ggEnemySay(enemy, kind, force),
+    sayAt: (x, y, sid, col, kind) => ggSpawnBubbleAt(x, y, sid, col, kind),
+    triggerWall: (enemy) => ggTriggerTimeMoneyWallBounce(enemy),
+    lastStand: () => triggerGGLastStand(), finishLastStand: () => finishGGLastStand(),
+    timeMoneyLines: () => GG_TIME_MONEY_LINES, battleLines: () => GG_BATTLE_LINES,
     clearKeys: () => ggKeys.clear(), freshStore: () => { gg.extStore = window.GG_RULES.emptyStore(); },
   };
 ` + source.slice(end);
@@ -167,6 +178,29 @@ for (const enemy of g.enemies) {
   assert.strictEqual(enemy.hp, expectedHp, "Time Money HP includes the species base HP");
   assert.strictEqual(enemy.maxHp, expectedHp, "Time Money max HP uses the same formula");
 }
+
+const modeLines = api.timeMoneyLines();
+const battleLines = api.battleLines();
+const ordinaryTexts = new Set();
+for (const pack of Object.values(battleLines)) {
+  for (const lines of Object.values(pack)) for (const line of lines) ordinaryTexts.add(line);
+}
+assert.strictEqual(Object.keys(modeLines).length, 15, "all species have a Time Money-only pool");
+for (const [sid, pack] of Object.entries(modeLines)) {
+  for (const kind of ["spawn", "attack", "dodge", "hurt", "death", "wall_bounce", "blackout", "blood_rain", "low_grav", "storm", "gold_rush"]) {
+    assert(pack[kind] && pack[kind].length > 0, `${sid} has a mode-only ${kind} line`);
+    for (const line of pack[kind]) assert(!ordinaryTexts.has(line), `${sid}/${kind} never reuses an ordinary battle line`);
+  }
+}
+const eventSpeaker = g.enemies[0];
+const eventLines = modeLines[eventSpeaker.id][g.waveEvent];
+assert(g.speechBubbles.some((bubble) => eventLines.includes(bubble.txt)), "spawning reacts to the active Time Money event");
+g.speechBubbles.length = 0;
+api.say(eventSpeaker, "attack", true);
+assert(modeLines[eventSpeaker.id].attack.includes(g.speechBubbles.at(-1).txt), "attack dialogue uses the Time Money pool");
+api.sayAt(100, 100, eventSpeaker.id, eventSpeaker.sp.color, "overkill");
+assert(modeLines[eventSpeaker.id].overkill.includes(g.speechBubbles.at(-1).txt), "delayed dialogue uses the Time Money pool");
+
 g.waveDelayT = 5;
 const intermissionTimer = g.timeMoneyTimer;
 api.update(0.1);
@@ -252,6 +286,102 @@ api.key("KeyR");
 assert.strictEqual(g.phase, "fight");
 assert.strictEqual(g.timeMoneyTimer, 97, "only an explicit restart resets the timer");
 
+g = startTimeMoney("TIME-WALL");
+const wallEnemy = g.enemies[0];
+g.px = 100; g.py = 258; g.vx = 0; g.vy = 0;
+wallEnemy.x = 24; wallEnemy.y = 260; wallEnemy.vx = -200; wallEnemy.vy = 0;
+wallEnemy.stT = 0; wallEnemy.atkCd = 999; wallEnemy.state = "move"; wallEnemy.grounded = true;
+wallEnemy.wallBounceT = 0; wallEnemy.wallBounceCd = 0;
+g.speechBubbles.length = 0;
+api.update(0.016);
+assert(wallEnemy.wallBounceT > 0, "crossing the left wall starts a wall bounce");
+assert(wallEnemy.vy < 0, "wall bounce starts an immediate upward jump");
+assert(wallEnemy.vx > 0, "left-wall bounce moves inward over the hero");
+assert(g.speechBubbles.some((bubble) => modeLines[wallEnemy.id].wall_bounce.includes(bubble.txt)), "wall bounce uses its exclusive reaction");
+
+function exerciseWallBounce(seed, side, heroX = 480) {
+  const round = startTimeMoney(seed);
+  round.px = heroX; round.py = 258; round.vx = 0; round.vy = 0;
+  round.invuln = 999; round.hp = 20; round.projs = [];
+  for (const enemy of round.enemies) {
+    enemy.atkCd = 999; enemy.stT = 999; enemy.jumpCd = 999; enemy.dodgeCd = 999;
+  }
+  for (let i = 1; i < round.enemies.length; i++) {
+    const other = round.enemies[i];
+    other.freezeT = 999; other.x = side === "left" ? 850 + i * 20 : 100 - i * 20;
+    other.vx = 0; other.vy = 0;
+  }
+  const enemy = round.enemies[0];
+  const left = side === "left";
+  enemy.x = left ? 23.9 : 936.1; enemy.y = 260;
+  enemy.vx = left ? -200 : 200; enemy.vy = 0;
+  enemy.state = "move"; enemy.stT = 0; enemy.grounded = true;
+  enemy.wallBounceT = 0; enemy.wallBounceCd = 0; enemy.wallBounceCrossed = false;
+  let crossed = null;
+  let retreated = false;
+  for (let frame = 0; frame < 260; frame++) {
+    round.hitStop = 0; round.finSlowT = 0; round.paused = false;
+    api.update(1 / 60);
+    if (enemy.wallBounceCrossed && !crossed) {
+      crossed = { x: enemy.x, y: enemy.y, vx: enemy.vx, vy: enemy.vy };
+    }
+    if (crossed && enemy.wallBounceT > 0 && Math.sign(enemy.vx) === enemy.wallBounceRetreatDir) retreated = true;
+    if (crossed && enemy.wallBounceT <= 0) break;
+  }
+  assert(crossed, `${side} wall bounce crosses the hero`);
+  assert(crossed.y < 220, `${side} wall bounce is airborne over the hero`);
+  assert(retreated, `${side} wall bounce enters a retreat phase after crossing`);
+}
+
+for (const heroX of [18, 24, 100, 480, 900, 936, 942]) {
+  exerciseWallBounce(`TIME-WALL-LEFT-${heroX}`, "left", heroX);
+  exerciseWallBounce(`TIME-WALL-RIGHT-${heroX}`, "right", heroX);
+}
+
+// An attack may fire on the impact frame, but it must not cancel the jump.
+g = startTimeMoney("TIME-WALL-ATTACK");
+const attackingWallEnemy = g.enemies[0];
+g.px = 480; g.py = 258; g.vx = 0; g.vy = 0; g.invuln = 999;
+attackingWallEnemy.x = 24; attackingWallEnemy.y = 260;
+attackingWallEnemy.vx = -100; attackingWallEnemy.vy = 0;
+attackingWallEnemy.state = "move"; attackingWallEnemy.stT = 0;
+attackingWallEnemy.atkCd = 0; attackingWallEnemy.glitchT = 0;
+attackingWallEnemy.wallBounceT = 0; attackingWallEnemy.wallBounceCd = 0;
+api.update(1 / 60);
+assert(attackingWallEnemy.atkCd > 0, "wall impact does not disable enemy attacks");
+assert(attackingWallEnemy.wallBounceT > 0 && attackingWallEnemy.vy < 0, "attack does not cancel the wall jump");
+
+// Pause and low-HP frames must reset a stale rate even when their early-return
+// paths do not call the normal stage mixer.
+g = startTimeMoney("TIME-MUSIC-GUARDS");
+const guardAudio = api.audio();
+guardAudio.playbackRate = 1.5;
+g.paused = true;
+api.update(0.1);
+assert.strictEqual(api.music().rate, 1.0, "pause resets a stale playback rate");
+g.paused = false;
+guardAudio.playbackRate = 1.5;
+g.hp = 1; g.hpDisp = 1; g.traumaA = 1;
+api.update(0.1);
+assert.strictEqual(api.music().rate, 1.0, "low HP never warps Time Money BGM");
+assert.strictEqual(api.music().kind, "survival");
+
+// Last Stand keeps the same Survival track in Time Money; ordinary modes keep
+// their original Last Stand track switch.
+g = startTimeMoney("TIME-MUSIC-LAST-STAND");
+g.heroSkin = "crow"; g.lastStandUsed = false; g.hp = 1; g.invuln = 0;
+api.damage("baron", 5, 100);
+assert.strictEqual(g.phase, "last_stand");
+assert.strictEqual(api.music().kind, "survival", "Last Stand does not replace Time Money music");
+g.lastStandT = 0.81;
+api.update(0.02);
+assert.strictEqual(g.phase, "last_stand");
+assert.strictEqual(api.music().kind, "survival", "Last Stand transition keeps Survival");
+api.finishLastStand();
+assert.strictEqual(g.phase, "fight");
+assert.strictEqual(api.music().kind, "survival", "return from Last Stand keeps Survival");
+assert.strictEqual(api.music().rate, 1.0);
+
 const flushAudio = async () => {
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
 };
@@ -288,18 +418,28 @@ async function audioRegression() {
   const pendingAudio = api.audio();
   assert(pendingAudio && String(pendingAudio.src).includes("bgm_survival"));
   g.timeMoneyMusicStage = 2;
+  pendingAudio.playbackRate = 1.5;
   secondGate.resolve();
   await flushAudio();
   assert.strictEqual(pendingAudio.volume, 0.23, "async play must use current stage volume");
+  assert.strictEqual(pendingAudio.playbackRate, 1.0, "async play must not restore a stale rate");
+  pendingAudio.playbackRate = 1.5;
+  api.playBgm("survival", false, api.musicVolume);
+  assert.strictEqual(pendingAudio.playbackRate, 1.0, "cached play early return must guard the rate");
 
   g.enemies[0].dead = true;
   api.applyMusic();
   assert.strictEqual(api.music().volume, 0.23);
-  assert.strictEqual(api.music().rate, 1.06);
+  assert.strictEqual(api.music().rate, 1.0);
   g.enemies[1].dead = true;
   api.applyMusic();
   assert.strictEqual(api.music().volume, 0.26);
-  assert.strictEqual(api.music().rate, 1.12);
+  assert.strictEqual(api.music().rate, 1.0);
+  pendingAudio.playbackRate = 1.5;
+  g.paused = true;
+  api.applyMusic();
+  assert.strictEqual(api.music().rate, 1.0, "pause never preserves a stale playback rate");
+  g.paused = false;
 
   // A generic fade is cancelled when Time Money applies its stage volume.
   api.playBgm("gunsaw_boss", false);

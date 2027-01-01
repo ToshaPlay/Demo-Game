@@ -28,6 +28,16 @@
   const TIME_MONEY_HP_BONUS = 30; // Added to each enemy's base species HP.
   const TIME_MONEY_SPEED_SCALE = 1.35;
   const TIME_MONEY_JUMP_SCALE = 1.25;
+  const TIME_MONEY_WALL_MIN = 24;
+  const TIME_MONEY_WALL_MAX = 936;
+  const TIME_MONEY_WALL_BOUNCE_VY = -390;
+  const TIME_MONEY_WALL_BOUNCE_SPEED = 300;
+  const TIME_MONEY_WALL_BOUNCE_MAX_SPEED = 720;
+  const TIME_MONEY_WALL_BOUNCE_CLEARANCE = 42;
+  const TIME_MONEY_WALL_BOUNCE_DURATION = 0.85;
+  const TIME_MONEY_WALL_BOUNCE_RETREAT = 0.35;
+  const TIME_MONEY_WALL_BOUNCE_COOLDOWN = 1.2;
+  const TIME_MONEY_WALL_BOUNCE_GRAVITY = 860;
   const BARREL_TYPES = ["fire", "ice", "shock", "toxic"];
   const SPAWN_POINTS = [[76,260],[180,260],[310,260],[480,260],[650,260],[780,260],[884,260],[260,160],[480,172],[700,160]];
   const BARREL_SPOTS = [150, 320, 480, 640, 810];
@@ -353,10 +363,38 @@
     if (x >= maxX - 48) return -1;
     return x >= playerX ? 1 : -1;
   }
+  function timeMoneyWallBounceDirection(x, playerX, minX = TIME_MONEY_WALL_MIN, maxX = TIME_MONEY_WALL_MAX) {
+    // Always leave the impacted wall toward the arena interior. The target is
+    // beyond the hero, so this is a jump over the hero, not a wall clamp.
+    if (x <= minX + 48) return 1;
+    if (x >= maxX - 48) return -1;
+    return playerX >= x ? 1 : -1;
+  }
+  function timeMoneyWallBouncePlan(x, playerX, minX = TIME_MONEY_WALL_MIN, maxX = TIME_MONEY_WALL_MAX) {
+    const dir = timeMoneyWallBounceDirection(x, playerX, minX, maxX);
+    // The hero can stand at the outer edge of the arena while the enemy's
+    // center is constrained a little further inside. Use the same playable
+    // interval for both when calculating the crossing target.
+    const heroX = Math.min(maxX, Math.max(minX, playerX));
+    const desiredTarget = heroX + dir * TIME_MONEY_WALL_BOUNCE_CLEARANCE;
+    const targetX = Math.min(maxX, Math.max(minX, desiredTarget));
+    const edgeCrossing = Math.abs(desiredTarget - targetX) > 0.001;
+    const distance = Math.abs(targetX - x);
+    // Cross the hero while airborne, even when the hero is near the opposite
+    // side of the arena. The extra flight margin also covers discrete frames.
+    const speed = Math.min(TIME_MONEY_WALL_BOUNCE_MAX_SPEED, Math.max(TIME_MONEY_WALL_BOUNCE_SPEED, distance / 0.72));
+    const flightTime = Math.max(TIME_MONEY_WALL_BOUNCE_DURATION, distance / speed + 0.20);
+    const vy = -Math.max(-TIME_MONEY_WALL_BOUNCE_VY, TIME_MONEY_WALL_BOUNCE_GRAVITY * flightTime * 0.5);
+    // Usually retreat continues past the hero. At an outer-edge hero there is
+    // no room beyond that hero, so retreat toward the arena center instead of
+    // getting stuck against the opposite wall.
+    const retreatDir = edgeCrossing ? (targetX >= (minX + maxX) * 0.5 ? -1 : 1) : dir;
+    return { dir, targetX, retreatDir, edgeCrossing, speed, flightTime, vy };
+  }
   function localDate(date = new Date()) {
     const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
 
-  return { SAVE_VERSION, HISTORY_LIMIT, TOTAL_WAVES, ARENA_THEMES, ARENA_MODES, HERO_SKINS, MOD_ORDER, BOSS_RUSH_ORDER, POOL_EARLY, POOL_MID, POOL_ALL, POOL_ELITES, EVENTS, TIME_MONEY_EVENTS, TIME_MONEY_DURATION, TIME_MONEY_HP_BONUS, TIME_MONEY_SPEED_SCALE, TIME_MONEY_JUMP_SCALE, BARREL_TYPES, SPAWN_POINTS, BARREL_SPOTS, Rng, hash32, rngFor, normalizeSeed, seedToken, modsToken, modeFor, identity, recordKey, blankRecord, emptyStore, sanitizeRecord, sanitizeHistoryEntry, sanitizeStore, statValue, newRecordFlags, applyRun, historyForKey, dailySeed, validDate, shareCode, parseShareCode, eventForWave, buildWave, timeMoneyTimerTick, timeMoneyMusicStage, timeMoneyEvasiveDirection, localDate };
+  return { SAVE_VERSION, HISTORY_LIMIT, TOTAL_WAVES, ARENA_THEMES, ARENA_MODES, HERO_SKINS, MOD_ORDER, BOSS_RUSH_ORDER, POOL_EARLY, POOL_MID, POOL_ALL, POOL_ELITES, EVENTS, TIME_MONEY_EVENTS, TIME_MONEY_DURATION, TIME_MONEY_HP_BONUS, TIME_MONEY_SPEED_SCALE, TIME_MONEY_JUMP_SCALE, TIME_MONEY_WALL_MIN, TIME_MONEY_WALL_MAX, TIME_MONEY_WALL_BOUNCE_VY, TIME_MONEY_WALL_BOUNCE_SPEED, TIME_MONEY_WALL_BOUNCE_MAX_SPEED, TIME_MONEY_WALL_BOUNCE_CLEARANCE, TIME_MONEY_WALL_BOUNCE_DURATION, TIME_MONEY_WALL_BOUNCE_RETREAT, TIME_MONEY_WALL_BOUNCE_COOLDOWN, TIME_MONEY_WALL_BOUNCE_GRAVITY, BARREL_TYPES, SPAWN_POINTS, BARREL_SPOTS, Rng, hash32, rngFor, normalizeSeed, seedToken, modsToken, modeFor, identity, recordKey, blankRecord, emptyStore, sanitizeRecord, sanitizeHistoryEntry, sanitizeStore, statValue, newRecordFlags, applyRun, historyForKey, dailySeed, validDate, shareCode, parseShareCode, eventForWave, buildWave, timeMoneyTimerTick, timeMoneyMusicStage, timeMoneyEvasiveDirection, timeMoneyWallBounceDirection, timeMoneyWallBouncePlan, localDate };
 });

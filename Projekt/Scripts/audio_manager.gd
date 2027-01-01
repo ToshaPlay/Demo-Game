@@ -168,6 +168,10 @@ func stop_all_sfx() -> void:
 func _start_bgm_with_fade(bgm_name: String, offset: float) -> void:
 	if bgm_tween and bgm_tween.is_valid():
 		bgm_tween.kill()
+	# Survival is the Time Money soundtrack. Apply the invariant here too, so
+	# a delayed/fade restart cannot inherit a pitch warp from another mode.
+	if bgm_name == "survival" and bgm_player != null:
+		bgm_player.pitch_scale = 1.0
 	var target_db := float(BGM_VOLUME_DB.get(bgm_name, DEFAULT_BGM_DB))
 	var fade_dur := 0.16 if bgm_name == "exe_last_life" else 0.72
 	bgm_player.stream = bgm_streams[bgm_name]
@@ -178,6 +182,9 @@ func _start_bgm_with_fade(bgm_name: String, offset: float) -> void:
 
 
 func play_bgm(bgm_name: String, start_offset: float = -1.0) -> void:
+	# Also cover the cached-player early return and mute/unmute restarts.
+	if bgm_name == "survival" and bgm_player != null:
+		bgm_player.pitch_scale = 1.0
 	if current_bgm == bgm_name and bgm_player.playing:
 		return
 	current_bgm = bgm_name

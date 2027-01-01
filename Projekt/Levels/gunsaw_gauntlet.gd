@@ -101,11 +101,12 @@ const SETUP_SAND_RECT := Rect2(366, 214, 76, 22)
 const SETUP_START_RECT := Rect2(134, 248, 308, 32)
 const TIME_MONEY_MUSIC := {
 	3: {"pitch": 1.0, "volume": 0.20, "cutoff": 20500.0},
-	2: {"pitch": 1.06, "volume": 0.23, "cutoff": 14000.0},
-	1: {"pitch": 1.12, "volume": 0.26, "cutoff": 9000.0},
+	2: {"pitch": 1.0, "volume": 0.23, "cutoff": 14000.0},
+	1: {"pitch": 1.0, "volume": 0.26, "cutoff": 9000.0},
 }
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
+const GunsawTimeMoneyLines = preload("res://Scripts/gunsaw_time_money_lines.gd")
 const GunsawRiftExt = preload("res://Scripts/gunsaw_rift_ext.gd")
 const GunsawData = preload("res://Scripts/gunsaw_data.gd")
 const GauntletRules = preload("res://Scripts/gunsaw_gauntlet_rules.gd")
@@ -530,15 +531,26 @@ func _save_time_money_music_position() -> void:
 	time_money_music_position = maxf(0.0, AudioManager.bgm_player.get_playback_position())
 
 
+func _guard_time_money_music() -> void:
+	if not time_money or AudioManager.bgm_player == null:
+		return
+	# This is intentionally independent of phase and pause. No HP effect or
+	# asynchronous track transition may leave a non-unit pitch on the BGM.
+	AudioManager.bgm_player.pitch_scale = 1.0
+
+
 func _apply_time_money_music() -> void:
 	if not time_money:
 		return
+	_guard_time_money_music()
 	var living := 0
 	for enemy in enemies:
 		if not bool(enemy.get("dead", false)):
 			living += 1
 	living += pending_spawns.size() + ambush_queue.size()
 	time_money_music_stage = GauntletRules.time_money_music_stage(living)
+	# Pause and overlay frames must not retain a stale pitch warp.
+	_guard_time_money_music()
 	if phase != "fight" or paused:
 		return
 	if AudioManager.current_bgm != "survival":
@@ -550,7 +562,8 @@ func _apply_time_money_music() -> void:
 		# Time Money owns the stage volume; stop the generic fade before applying it.
 		if AudioManager.bgm_tween != null and AudioManager.bgm_tween.is_valid():
 			AudioManager.bgm_tween.kill()
-		AudioManager.bgm_player.pitch_scale = float(music_def["pitch"])
+		# Stage changes may alter the mix, never the song's speed or pitch.
+		AudioManager.bgm_player.pitch_scale = 1.0
 		AudioManager.bgm_player.volume_db = linear_to_db(float(music_def["volume"]))
 	if bgm_lpf != null:
 		bgm_lpf.cutoff_hz = float(music_def["cutoff"])
@@ -1668,6 +1681,14 @@ func _make_enemy_dict(sid: String, sp: Dictionary, sx: float, sy: float, bhp: in
 		"bandaged": false,
 		"bandage_t": 0.0,
 		"is_panicking": false,
+		"wall_bounce_t": 0.0,
+		"wall_bounce_dir": 1.0,
+		"wall_bounce_retreat_dir": 1.0,
+		"wall_bounce_target_x": 0.0,
+		"wall_bounce_edge": false,
+		"wall_bounce_speed": GauntletRules.TIME_MONEY_WALL_BOUNCE_SPEED,
+		"wall_bounce_crossed": false,
+		"wall_bounce_cd": 0.0,
 	}
 
 
@@ -2773,6 +2794,9 @@ func _materialize_wave() -> void:
 				_enemy_say(built[i], "spawn", true)
 			_spawn_ring(Vector2(built[i]["x"], built[i]["y"]), Color(1.0, 0.82, 0.24) if bool(built[i]["elite"]) else built[i]["sp"]["color"], 48.0 if bool(built[i]["elite"]) else 36.0, 175.0, 3.2 if bool(built[i]["elite"]) else 2.5)
 			_spawn_particles(Vector2(built[i]["x"], built[i]["y"]), 14 if bool(built[i]["elite"]) else 10, built[i]["sp"]["color"], 35.0, 130.0, 110.0, 0.42, 2.4)
+	if time_money and wave_event != "" and not built.is_empty():
+		# Each Time Money event gets its own survival reaction, never a battle line.
+		_enemy_say(built[0], wave_event, true)
 	pending_spawns.clear()
 	wave_banner_t = maxf(wave_banner_t, 1.8)
 	if wnum > 1 and (is_boss or wnum > TOTAL_WAVES) and not bool(mods.get("no_heal", false)) and rng.randf() < 0.20:
@@ -2827,12 +2851,18 @@ func _finish_last_stand() -> void:
 	cam_x = clampf(px, W * 0.5, ARENA_W - W * 0.5)
 	cam_focus = Vector2(cam_x, H * 0.5)
 	phase = "fight"
-	AudioManager.reset_bgm_fx()
-	AudioManager.play_bgm("gg_last_stand")
+	if time_money:
+		# Keep Survival playing; only the current 2v3/2v2/2v1 layer is restored.
+		_apply_time_money_music()
+	else:
+		AudioManager.reset_bgm_fx()
+		AudioManager.play_bgm("gg_last_stand")
 	_popup(Vector2(px, py - 28.0), "ПОСЛЕДНИЙ СТЕНД!  HP МАКС.", Color(1.0, 0.92, 0.34))
 
 
 func _process(delta: float) -> void:
+	# Guard before every early return, including photo/pause and overlays.
+	_guard_time_money_music()
 	var raw_dt := minf(delta, 0.05)
 	var time_m := 1.0
 	if phase == "fight" and bool(mods.get("turbo", false)):
@@ -2941,8 +2971,11 @@ func _process(delta: float) -> void:
 			projs.clear()
 			AudioManager.play_sfx("powerup", 1.15)
 			AudioManager.play_sfx("lightning", 1.35)
-			AudioManager.reset_bgm_fx()
-			AudioManager.play_bgm("gg_last_stand")
+			if not time_money:
+				AudioManager.reset_bgm_fx()
+				AudioManager.play_bgm("gg_last_stand")
+			else:
+				_guard_time_money_music()
 			_spawn_ring(Vector2(px, py), Color(0.96, 0.10, 0.22) if hero_skin == "crow" else Color(1.0, 0.90, 0.28), 115.0, 320.0, 5.0)
 			_spawn_ring(Vector2(px, py), Color(1.0, 0.65, 0.72) if hero_skin == "crow" else Color(1.0, 1.0, 0.88), 78.0, 240.0, 3.5)
 			_spawn_particles(Vector2(px, py), 44, Color(0.95, 0.12, 0.24) if hero_skin == "crow" else Color(1.0, 0.86, 0.26), 60.0, 280.0, 110.0, 0.95, 3.0)
@@ -3297,7 +3330,7 @@ func _process(delta: float) -> void:
 	if phase == "fight" and hp > 0 and hp_rat <= 0.34:
 		want_tr = clampf((0.36 - hp_rat) / 0.30, 0.18, 1.0)
 	trauma_a = lerpf(trauma_a, want_tr, minf(1.0, delta * 5.0))
-	if bgm_lpf != null and not last_stand_active and phase == "fight":
+	if bgm_lpf != null and not last_stand_active and phase == "fight" and not time_money:
 		bgm_lpf.cutoff_hz = lerpf(20500.0, 880.0, trauma_a)
 	if hb_player != null and hb_player.stream != null:
 		if trauma_a > 0.08 and phase == "fight" and hp > 0 and not paused:
@@ -3554,7 +3587,7 @@ func _update_music_fx(dt: float) -> void:
 				if trauma_a > 0.02:
 					target_cut = minf(target_cut, lerpf(20500.0, 880.0, trauma_a))
 				bgm_lpf.cutoff_hz = maxf(760.0, target_cut)
-			if AudioManager.bgm_player != null:
+			if AudioManager.bgm_player != null and not time_money:
 				var wobble: float = sin(t * (2.4 + d_mus * 3.0)) * d_mus * 0.009
 				AudioManager.bgm_player.pitch_scale = clampf(1.0 - d_mus * 0.055 + wobble, 0.92, 1.02)
 		else:
@@ -3969,6 +4002,18 @@ func _update_hero(dt: float) -> void:
 			jumps_left = 1
 
 
+func _enemy_line_array(sid: String, kind: String) -> Array:
+	var line_kind := kind
+	if line_kind.begins_with("event_"):
+		line_kind = line_kind.substr(6)
+	var pack: Dictionary = GunsawTimeMoneyLines.LINES.get(sid, {}) if time_money else GunsawRiftLines.LINES.get(sid, {})
+	var arr: Array = pack.get(line_kind, [])
+	if arr.is_empty() and time_money:
+		# Future categories still cannot leak ordinary combat dialogue into TM.
+		arr = GunsawTimeMoneyLines.LINES.get(sid, {}).get("event", [])
+	return arr
+
+
 func _enemy_say(e: Dictionary, kind: String, force: bool = false) -> void:
 	var is_hurt := (kind == "hurt")
 	if is_hurt:
@@ -3977,8 +4022,7 @@ func _enemy_say(e: Dictionary, kind: String, force: bool = false) -> void:
 	elif not force and (float(e.get("say_cd", 0.0)) > 0.0 or speech_bubbles.size() >= 4):
 		return
 	var sid: String = e["id"]
-	var pack: Dictionary = GunsawRiftLines.LINES.get(sid, {})
-	var arr: Array = pack.get(kind, [])
+	var arr: Array = _enemy_line_array(sid, kind)
 	if arr.is_empty():
 		return
 	var prev_txt: String = String(e.get("last_txt", ""))
@@ -4005,8 +4049,7 @@ func _enemy_say(e: Dictionary, kind: String, force: bool = false) -> void:
 
 
 func _spawn_bubble_at(x: float, y: float, sid: String, col: Color, kind: String) -> void:
-	var pack: Dictionary = GunsawRiftLines.LINES.get(sid, {})
-	var arr: Array = pack.get(kind, [])
+	var arr: Array = _enemy_line_array(sid, kind)
 	if arr.is_empty():
 		return
 	var txt: String = String(arr[rng.randi() % arr.size()])
@@ -4056,6 +4099,29 @@ func _lead_target(e: Dictionary, proj_spd: float) -> Vector2:
 	return d
 
 
+func _trigger_time_money_wall_bounce(e: Dictionary) -> void:
+	if not time_money or phase != "fight" or bool(e.get("dead", false)):
+		return
+	var plan := GauntletRules.time_money_wall_bounce_plan(float(e["x"]), px, GauntletRules.TIME_MONEY_WALL_MIN, GauntletRules.TIME_MONEY_WALL_MAX)
+	e["wall_bounce_dir"] = float(plan["dir"])
+	e["wall_bounce_target_x"] = float(plan["target_x"])
+	e["wall_bounce_retreat_dir"] = float(plan.get("retreat_dir", plan["dir"]))
+	e["wall_bounce_edge"] = bool(plan.get("edge_crossing", false))
+	e["wall_bounce_speed"] = float(plan["speed"])
+	e["wall_bounce_crossed"] = false
+	e["wall_bounce_t"] = float(plan["flight_time"]) + GauntletRules.TIME_MONEY_WALL_BOUNCE_RETREAT
+	e["wall_bounce_cd"] = GauntletRules.TIME_MONEY_WALL_BOUNCE_COOLDOWN
+	e["vx"] = float(plan["dir"]) * float(plan["speed"])
+	e["vy"] = float(plan["vy"])
+	e["drop_t"] = 0.0
+	e["grounded"] = false
+	e["state"] = "move"
+	e["st_t"] = 0.0
+	_spawn_particles(Vector2(float(e["x"]), float(e["y"]) + 12.0), 8, e["sp"]["color"], 30.0, 120.0, 170.0, 0.28, 2.2)
+	_spawn_ring(Vector2(float(e["x"]), float(e["y"])), e["sp"]["color"], 38.0, 210.0, 2.8)
+	_enemy_say(e, "wall_bounce", true)
+
+
 func _update_enemies(dt: float) -> void:
 	var living_count := 0
 	for le in enemies:
@@ -4067,6 +4133,13 @@ func _update_enemies(dt: float) -> void:
 		e["jump_cd"] = maxf(0.0, float(e.get("jump_cd", 0.0)) - dt)
 		e["dodge_cd"] = maxf(0.0, float(e.get("dodge_cd", 0.0)) - dt)
 		e["drop_t"] = maxf(0.0, float(e.get("drop_t", 0.0)) - dt)
+		# Keep the approach alive until the hero is crossed; only the short
+		# retreat phase is allowed to expire normally.
+		if float(e.get("wall_bounce_t", 0.0)) > 0.0 and not bool(e.get("wall_bounce_crossed", false)) and e.has("wall_bounce_target_x"):
+			e["wall_bounce_t"] = maxf(0.001, float(e["wall_bounce_t"]) - dt)
+		else:
+			e["wall_bounce_t"] = maxf(0.0, float(e.get("wall_bounce_t", 0.0)) - dt)
+		e["wall_bounce_cd"] = maxf(0.0, float(e.get("wall_bounce_cd", 0.0)) - dt)
 		e["say_cd"] = maxf(0.0, float(e.get("say_cd", 0.0)) - dt)
 		e["hurt_say_cd"] = maxf(0.0, float(e.get("hurt_say_cd", 0.0)) - dt)
 		e["glitch_t"] = maxf(0.0, float(e.get("glitch_t", 0.0)) - dt)
@@ -4192,7 +4265,26 @@ func _update_enemies(dt: float) -> void:
 			if e["st_t"] <= 0.0:
 				e["state"] = "move"
 
-		var move_s: float = float(sp["speed"]) * sm * (1.35 if e["rage"] else 1.0) * (GauntletRules.TIME_MONEY_SPEED_SCALE if time_money and phase == "fight" else 1.0)
+		# Mark the crossing as soon as the enemy reaches the point beyond the
+		# hero. The following short phase is a real retreat, not another clamp.
+		if time_money and phase == "fight" and float(e.get("wall_bounce_t", 0.0)) > 0.0 and not bool(e.get("wall_bounce_crossed", false)) and e.has("wall_bounce_target_x"):
+			var target_x := float(e["wall_bounce_target_x"])
+			if (float(e["wall_bounce_dir"]) >= 0.0 and float(e["x"]) >= target_x) or (float(e["wall_bounce_dir"]) < 0.0 and float(e["x"]) <= target_x):
+				e["wall_bounce_crossed"] = true
+				e["wall_bounce_t"] = minf(float(e["wall_bounce_t"]), GauntletRules.TIME_MONEY_WALL_BOUNCE_RETREAT)
+		var wall_bouncing := time_money and phase == "fight" and float(e.get("wall_bounce_t", 0.0)) > 0.0
+		# Handle contact before movement/attack selection so an attack animation
+		# cannot postpone the wall impact.
+		if time_money and phase == "fight" and not wall_bouncing and float(e.get("wall_bounce_cd", 0.0)) <= 0.0 and (ex <= GauntletRules.TIME_MONEY_WALL_MIN + 0.01 or ex >= GauntletRules.TIME_MONEY_WALL_MAX - 0.01):
+			e["x"] = GauntletRules.TIME_MONEY_WALL_MIN if ex <= GauntletRules.TIME_MONEY_WALL_MIN + 0.01 else GauntletRules.TIME_MONEY_WALL_MAX
+			_trigger_time_money_wall_bounce(e)
+			ex = float(e["x"])
+			wall_bouncing = true
+		var move_s: float = float(sp["speed"]) * sm * (1.35 if e["rage"] else 1.0)
+		if time_money and phase == "fight":
+			# Match the browser's Time Money movement model exactly. Ordinary
+			# modes keep their original speed curve.
+			move_s = float(sp["chase"]) * sm * (1.35 if e["rage"] else 0.78) * GauntletRules.TIME_MONEY_SPEED_SCALE
 		var pref: float = 175.0 if sid in ["orange", "albino", "baron", "shelly", "velvet", "roza"] else 82.0
 		var e_on_ice := false
 		if bool(e.get("grounded", false)):
@@ -4200,10 +4292,22 @@ func _update_enemies(dt: float) -> void:
 				if absf(ex - float(ip["x"])) <= float(ip["w"]) * 0.5:
 					e_on_ice = true
 					break
-		if e["state"] == "move":
+		if e["state"] == "move" or wall_bouncing:
 			var target_vx := 0.0
-			if time_money and phase == "fight":
-				var evasive_dir := GauntletRules.time_money_evasive_direction(ex, px, 24.0, ARENA_W - 24.0)
+			if wall_bouncing:
+				# Approach at the planned speed, then retreat away from the hero at
+				# the normal evasive speed after the crossing has been completed.
+				var bounce_speed := float(e.get("wall_bounce_speed", GauntletRules.TIME_MONEY_WALL_BOUNCE_SPEED))
+				var bounce_dir := float(e.get("wall_bounce_dir", 1.0))
+				if bool(e.get("wall_bounce_crossed", false)):
+					bounce_speed = maxf(180.0, move_s * 1.05)
+					bounce_dir = float(e.get("wall_bounce_retreat_dir", -bounce_dir))
+				else:
+					bounce_speed = maxf(bounce_speed, GauntletRules.TIME_MONEY_WALL_BOUNCE_SPEED)
+				target_vx = bounce_dir * bounce_speed
+				e["vx"] = target_vx
+			elif time_money and phase == "fight":
+				var evasive_dir := GauntletRules.time_money_evasive_direction(ex, px, GauntletRules.TIME_MONEY_WALL_MIN, GauntletRules.TIME_MONEY_WALL_MAX)
 				target_vx = evasive_dir * move_s * 1.05
 			elif bool(e["is_panicking"]):
 				var flee_dir: float = 1.0 if ex >= px else -1.0
@@ -4217,15 +4321,30 @@ func _update_enemies(dt: float) -> void:
 			else:
 				# Gentle flanking strafe so fights feel alive!
 				target_vx = sin(t * 2.2 + ex * 0.03) * move_s * 0.45
-			e["vx"] = lerpf(float(e["vx"]), target_vx, minf(1.0, dt * (2.0 if e_on_ice else 8.5)))
-			e["x"] = clampf(ex + float(e["vx"]) * dt, 24.0, ARENA_W - 24.0)
+			if not wall_bouncing:
+				e["vx"] = lerpf(float(e["vx"]), target_vx, minf(1.0, dt * (2.0 if e_on_ice else 8.5)))
+			var next_x := ex + float(e["vx"]) * dt
+			var hit_left := time_money and phase == "fight" and (next_x < GauntletRules.TIME_MONEY_WALL_MIN or ex <= GauntletRules.TIME_MONEY_WALL_MIN + 0.01)
+			var hit_right := time_money and phase == "fight" and (next_x > GauntletRules.TIME_MONEY_WALL_MAX or ex >= GauntletRules.TIME_MONEY_WALL_MAX - 0.01)
+			if (hit_left or hit_right) and float(e.get("wall_bounce_cd", 0.0)) <= 0.0 and not wall_bouncing:
+				e["x"] = GauntletRules.TIME_MONEY_WALL_MIN if hit_left else GauntletRules.TIME_MONEY_WALL_MAX
+				_trigger_time_money_wall_bounce(e)
+			elif time_money and phase == "fight":
+				e["x"] = clampf(next_x, GauntletRules.TIME_MONEY_WALL_MIN, GauntletRules.TIME_MONEY_WALL_MAX)
+			else:
+				e["x"] = clampf(next_x, 24.0, ARENA_W - 24.0)
+			if wall_bouncing and not bool(e.get("wall_bounce_crossed", false)) and e.has("wall_bounce_target_x"):
+				var target_x := float(e["wall_bounce_target_x"])
+				if (float(e["wall_bounce_dir"]) >= 0.0 and float(e["x"]) >= target_x) or (float(e["wall_bounce_dir"]) < 0.0 and float(e["x"]) <= target_x):
+					e["wall_bounce_crossed"] = true
+					e["wall_bounce_t"] = minf(float(e["wall_bounce_t"]), GauntletRules.TIME_MONEY_WALL_BOUNCE_RETREAT)
 
 		var gm: float = 0.48 if (sp["trait"] == "glide" and float(e["vy"]) > 0.0) else 1.0
 		e["vy"] = float(e["vy"]) + GRAVITY * gm * dt
 		var prev_ey: float = ey
 		e["y"] = ey + float(e["vy"]) * dt
 		var grounded := false
-		if float(e["vy"]) >= 0.0 and float(e["drop_t"]) <= 0.0:
+		if float(e["vy"]) >= 0.0 and float(e["drop_t"]) <= 0.0 and not (wall_bouncing and not bool(e.get("wall_bounce_crossed", false))):
 			for pl in PLATS:
 				if float(e["x"]) >= pl.position.x - 4.0 and float(e["x"]) <= pl.end.x + 4.0 and prev_ey + 14.0 <= pl.position.y + 8.0 and float(e["y"]) + 14.0 >= pl.position.y:
 					e["y"] = pl.position.y - 14.0
@@ -4239,7 +4358,7 @@ func _update_enemies(dt: float) -> void:
 		e["grounded"] = grounded
 
 		# Bonus physical AI: tactical jump onto platforms, drop down, & dodge hero dropkick/parry!
-		if grounded:
+		if grounded and float(e.get("wall_bounce_t", 0.0)) <= 0.0:
 			var tm_ai := time_money and phase == "fight"
 			# 1. Dodge incoming hero dropkick/dash or nearby parried projectile!
 			var threat := false
@@ -4304,6 +4423,13 @@ func _update_enemies(dt: float) -> void:
 				e["tongue_len"] = 0.0
 		else:
 			e["tongue_len"] = 0.0
+
+		# Preserve the wall-bounce arc across attack movement side effects. The
+		# attack itself still runs and can fire projectiles or damage the hero.
+		var bounce_attack_active := time_money and phase == "fight" and float(e.get("wall_bounce_t", 0.0)) > 0.0
+		var bounce_attack_x := float(e["x"])
+		var bounce_attack_vx := float(e["vx"])
+		var bounce_attack_vy := float(e["vy"])
 
 		# HARD MODE 2 Bonus Attacks (ONLY active when hard_mode == true!)
 		if hard_mode and not e["dead"] and phase == "fight":
@@ -4556,6 +4682,11 @@ func _update_enemies(dt: float) -> void:
 							for a in [-0.25, 0.0, 0.25]:
 								projs.append({"x": mpos_m.x, "y": mpos_m.y, "vx": d_m.rotated(a).x * 175.0 * pmult_m, "vy": d_m.rotated(a).y * 175.0 * pmult_m, "col": sp["color"], "r": 4.6, "src": sid, "fx": "none", "life": 2.3, "parried": false})
 
+		if bounce_attack_active and phase == "fight" and float(e.get("wall_bounce_t", 0.0)) > 0.0:
+			e["x"] = bounce_attack_x
+			e["vx"] = bounce_attack_vx
+			e["vy"] = bounce_attack_vy
+
 		if Vector2(px - float(e["x"]), py - float(e["y"])).length() < 20.0 and dash_t <= 0.0 and kick_t <= 0.0 and vy <= 40.0:
 			if blocking:
 				var away_b: float = 1.0 if px >= float(e["x"]) else -1.0
@@ -4575,7 +4706,7 @@ func _update_enemies(dt: float) -> void:
 				_spawn_particles(mid_b, 12, Color(0.72, 0.98, 1.0), 55.0, 175.0, 90.0, 0.28, 2.2)
 				_popup(Vector2(px, py - 24.0), "ОТТОЛКНУЛ!", Color(0.55, 0.98, 1.0))
 				AudioManager.play_sfx("parry", 1.22)
-			elif float(e.get("glitch_t", 0.0)) <= 0.0:
+			elif float(e.get("glitch_t", 0.0)) <= 0.0 and not (time_money and phase == "fight" and float(e.get("wall_bounce_t", 0.0)) > 0.0 and not bool(e.get("wall_bounce_crossed", false))):
 				_damage_hero(sid, 2 if sp["trait"] == "rage" else 1, e["x"])
 
 		alive_list.append(e)

@@ -30,6 +30,16 @@ const TIME_MONEY_DURATION := 97.0 # 1:37, shared by browser and Godot runtimes.
 const TIME_MONEY_HP_BONUS := 30 # Added to each enemy's base species HP.
 const TIME_MONEY_SPEED_SCALE := 1.35
 const TIME_MONEY_JUMP_SCALE := 1.25
+const TIME_MONEY_WALL_MIN := 24.0
+const TIME_MONEY_WALL_MAX := 936.0
+const TIME_MONEY_WALL_BOUNCE_VY := -390.0
+const TIME_MONEY_WALL_BOUNCE_SPEED := 300.0
+const TIME_MONEY_WALL_BOUNCE_MAX_SPEED := 720.0
+const TIME_MONEY_WALL_BOUNCE_CLEARANCE := 42.0
+const TIME_MONEY_WALL_BOUNCE_DURATION := 0.85
+const TIME_MONEY_WALL_BOUNCE_RETREAT := 0.35
+const TIME_MONEY_WALL_BOUNCE_COOLDOWN := 1.2
+const TIME_MONEY_WALL_BOUNCE_GRAVITY := 860.0
 const BARREL_TYPES := ["fire", "ice", "shock", "toxic"]
 const SPAWN_POINTS := [
 	[76.0, 260.0], [180.0, 260.0], [310.0, 260.0], [480.0, 260.0],
@@ -737,3 +747,35 @@ static func time_money_evasive_direction(x: float, player_x: float, min_x: float
 	if x >= max_x - 48.0:
 		return -1.0
 	return 1.0 if x >= player_x else -1.0
+
+
+static func time_money_wall_bounce_direction(x: float, player_x: float, min_x: float = TIME_MONEY_WALL_MIN, max_x: float = TIME_MONEY_WALL_MAX) -> float:
+	# Always leave the impacted wall toward the arena interior. The target is
+	# beyond the hero, so this is a jump over the hero, not a wall clamp.
+	if x <= min_x + 48.0:
+		return 1.0
+	if x >= max_x - 48.0:
+		return -1.0
+	return 1.0 if player_x >= x else -1.0
+
+
+static func time_money_wall_bounce_plan(x: float, player_x: float, min_x: float = TIME_MONEY_WALL_MIN, max_x: float = TIME_MONEY_WALL_MAX) -> Dictionary:
+	var dir := time_money_wall_bounce_direction(x, player_x, min_x, max_x)
+	# The hero can stand at the outer edge of the arena while the enemy's
+	# center is constrained a little further inside. Use the same playable
+	# interval for both when calculating the crossing target.
+	var hero_x := clampf(player_x, min_x, max_x)
+	var desired_target := hero_x + dir * TIME_MONEY_WALL_BOUNCE_CLEARANCE
+	var target_x := clampf(desired_target, min_x, max_x)
+	var edge_crossing := absf(desired_target - target_x) > 0.001
+	var distance := absf(target_x - x)
+	# Cross the hero while airborne, even when the hero is near the opposite
+	# side of the arena. The extra flight margin covers discrete frames.
+	var speed := clampf(maxf(TIME_MONEY_WALL_BOUNCE_SPEED, distance / 0.72), TIME_MONEY_WALL_BOUNCE_SPEED, TIME_MONEY_WALL_BOUNCE_MAX_SPEED)
+	var flight_time := maxf(TIME_MONEY_WALL_BOUNCE_DURATION, distance / speed + 0.20)
+	var vy := -maxf(-TIME_MONEY_WALL_BOUNCE_VY, TIME_MONEY_WALL_BOUNCE_GRAVITY * flight_time * 0.5)
+	# Usually retreat continues past the hero. At an outer-edge hero there is
+	# no room beyond that hero, so retreat toward the arena center instead of
+	# getting stuck against the opposite wall.
+	var retreat_dir := (-1.0 if target_x >= (min_x + max_x) * 0.5 else 1.0) if edge_crossing else dir
+	return {"dir": dir, "target_x": target_x, "retreat_dir": retreat_dir, "edge_crossing": edge_crossing, "speed": speed, "flight_time": flight_time, "vy": vy}
