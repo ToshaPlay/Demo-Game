@@ -1,0 +1,170 @@
+extends SceneTree
+
+## Focused real-scene regression for the single-round Time Money mode.
+## Run with an isolated HOME/XDG_DATA_HOME so result finalization cannot touch
+## the player's save or settings.
+
+const Rules = preload("res://Scripts/gunsaw_gauntlet_rules.gd")
+
+var failures: Array = []
+var audio_manager: Node = null
+
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)
+		printerr("FAIL: " + message)
+
+
+func prepare_fight(scene, seed_text: String) -> void:
+	scene.ext_store = Rules.empty_store()
+	scene.time_money = true
+	scene.endless_mode = false
+	scene.boss_rush = false
+	scene.daily_challenge = false
+	scene.hero_skin = "1x"
+	scene.arena_mode = "rift"
+	scene.cur_arena = "rift"
+	scene.run_seed = seed_text
+	scene.hard_mode = false
+	scene.mods = {"melee_only": false, "one_shot": false, "turbo": false, "no_heal": true}
+	scene._start_fight()
+	scene.wave_delay_t = 0.0
+	scene._materialize_wave()
+	scene.invuln = 999.0
+	scene.last_stand_used = true
+	scene.hit_stop = 0.0
+	scene.fin_slow_t = 0.0
+	for enemy in scene.enemies:
+		enemy["atk_cd"] = 999.0
+		enemy["st_t"] = 999.0
+
+
+func kill_enemy(scene, index: int) -> void:
+	scene._hurt_enemy(scene.enemies[index], 9999, false, true)
+	scene.hit_stop = 0.0
+	scene.fin_slow_t = 0.0
+
+
+func _run() -> void:
+	var packed = load("res://Levels/gunsaw_gauntlet.tscn")
+	if packed == null:
+		printerr("GODOT_TIME_MONEY_LOAD_FAILED")
+		quit(1)
+		return
+	var scene = packed.instantiate()
+	root.add_child(scene)
+	await process_frame
+	await process_frame
+	audio_manager = root.get_node_or_null("/root/AudioManager")
+	scene.set_process(false)
+
+	prepare_fight(scene, "TIME-SEED")
+	check(audio_manager != null and audio_manager.bgm_player != null, "Godot BGM player is available")
+	if audio_manager != null and audio_manager.bgm_player != null:
+		check(is_equal_approx(audio_manager.bgm_player.volume_db, linear_to_db(0.20)), "stage three applies its volume")
+		check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.0), "stage three applies its pitch")
+	check(scene.phase == "fight" and scene._current_mode() == "time_money", "Time Money starts directly in its own mode")
+	check(scene.enemies.size() == 3 and scene.pending_spawns.is_empty() and scene.ambush_queue.is_empty(), "exactly three enemies and no reinforcements")
+	var ids: Array = []
+	for enemy in scene.enemies:
+		ids.append(String(enemy["id"]))
+	check(ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2] and ids[0] != ids[2], "three random enemies are distinct")
+
+	scene.wave_delay_t = 5.0
+	var intermission_before: float = scene.time_money_timer
+	scene._process(0.1)
+	check(scene.time_money_timer == intermission_before, "spawn/intermission overlay preserves the exact timer")
+	scene.wave_delay_t = 0.0
+
+	var before: float = scene.time_money_timer
+	scene._process(0.25)
+	check(scene.time_money_timer < before, "active timer ticks")
+	var after_tick: float = scene.time_money_timer
+	kill_enemy(scene, 0)
+	scene._process(0.1)
+	check(scene.time_money_timer < after_tick, "a kill never resets the continuous timer")
+	check(scene.time_money_music_stage == 2, "three-to-two enemies selects music stage two")
+	if audio_manager != null and audio_manager.bgm_player != null:
+		check(is_equal_approx(audio_manager.bgm_player.volume_db, linear_to_db(0.23)), "stage two applies its volume")
+		check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.06), "stage two applies its pitch")
+	kill_enemy(scene, 1)
+	scene._process(0.1)
+	check(scene.time_money_music_stage == 1, "two-to-one enemies selects music stage one")
+	if audio_manager != null and audio_manager.bgm_player != null:
+		check(is_equal_approx(audio_manager.bgm_player.volume_db, linear_to_db(0.26)), "stage one applies its volume")
+		check(is_equal_approx(audio_manager.bgm_player.pitch_scale, 1.12), "stage one applies its pitch")
+
+	scene.paused = true
+	var paused_before: float = scene.time_money_timer
+	scene._process(1.0)
+	check(scene.time_money_timer == paused_before, "pause preserves the exact remaining value")
+	scene.paused = false
+	scene.hit_stop = 0.5
+	var hit_before: float = scene.time_money_timer
+	scene._process(0.1)
+	check(scene.time_money_timer == hit_before, "hit-stop preserves the exact remaining value")
+	scene.hit_stop = 0.0
+	scene.fin_slow_t = 0.5
+	var slow_before: float = scene.time_money_timer
+	scene._process(0.1)
+	check(scene.time_money_timer == slow_before, "slow-motion animation preserves the exact remaining value")
+
+	scene.fin_slow_t = 0.0
+	kill_enemy(scene, 2)
+	scene._process(0.02)
+	check(scene.phase == "time_money_result" and scene.time_money_outcome == "clear", "last enemy completes the round")
+	check(scene.run_finalized and scene.ext_store["history"].size() == 1, "completion finalizes exactly one record")
+
+	# Exercise the real final-kill path: _hurt_enemy starts fin_slow_t, and the
+	# next process frame must not consume the round timer during that animation.
+	prepare_fight(scene, "TIME-FINAL-SLOW")
+	scene.enemies[0]["dead"] = true
+	scene.enemies[1]["dead"] = true
+	scene._hurt_enemy(scene.enemies[2], 9999, false, true)
+	scene.hit_stop = 0.0
+	check(scene.fin_slow_t > 0.0, "final kill starts slow-motion")
+	var final_slow_before: float = scene.time_money_timer
+	scene._process(0.1)
+	check(scene.time_money_timer == final_slow_before, "final-kill slow-motion freezes the timer")
+	check(scene.fin_slow_t < 0.34, "slow-motion animation still advances")
+	check(scene.phase == "time_money_result" and scene.time_money_outcome == "clear", "final slow-motion still completes the round")
+
+	prepare_fight(scene, "TIME-TIMEOUT")
+	scene.time_money_timer = 0.05
+	scene._process(0.1)
+	check(scene.phase == "time_money_result" and scene.time_money_outcome == "timeout", "zero timer has a dedicated failure result")
+
+	prepare_fight(scene, "TIME-DEATH")
+	scene.ext_store["settings"]["glory_kills"] = false
+	scene.hero_skin = "1x"
+	scene.last_stand_used = true
+	scene.hp = 1
+	scene.invuln = 0.0
+	scene._damage_hero("baron", 5, 100.0)
+	check(scene.phase == "time_money_result" and scene.time_money_outcome == "death", "disabled glory-kill death finishes the round")
+
+	prepare_fight(scene, "TIME-GK")
+	scene.ext_store["settings"]["glory_kills"] = true
+	scene.hero_skin = "1x"
+	scene.last_stand_used = true
+	scene.hp = 1
+	scene.invuln = 0.0
+	scene._damage_hero("baron", 5, 100.0)
+	check(scene.phase == "glory_kill" and scene.gk_time_money_run, "enabled glory-kill keeps its cinematic")
+	var glory_before: float = scene.time_money_timer
+	scene._process(0.2)
+	check(scene.time_money_timer == glory_before, "glory-kill overlay preserves the timer")
+	scene._finish_glory_kill()
+	check(scene.phase == "time_money_result" and scene.time_money_outcome == "death", "glory-kill death uses the Time Money result")
+
+	if failures.is_empty():
+		print("GODOT_TIME_MONEY_TESTS=PASS")
+		quit(0)
+	else:
+		printerr("GODOT_TIME_MONEY_TESTS=FAIL count=%d" % failures.size())
+		quit(1)
+
+
+func _initialize() -> void:
+	call_deferred("_run")

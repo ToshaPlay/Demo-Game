@@ -21,6 +21,12 @@
   const POOL_ALL = ["experiment", "albino", "leapy", "orange", "milky", "roza", "chompy", "voyager", "chik", "crystal", "icke", "velvet", "shelly", "dune", "baron"];
   const POOL_ELITES = ["baron", "velvet", "shelly", "dune"];
   const EVENTS = ["blackout", "blood_rain", "ambush", "low_grav", "storm", "phantoms", "gold_rush"];
+  // Time Money never adds phantoms or ambush reinforcements: its round always
+  // contains exactly the three enemies selected by buildWave().
+  const TIME_MONEY_EVENTS = ["blackout", "blood_rain", "low_grav", "storm", "gold_rush"];
+  const TIME_MONEY_DURATION = 97; // 1:37, shared by the browser and Godot runtimes.
+  const TIME_MONEY_SPEED_SCALE = 1.35;
+  const TIME_MONEY_JUMP_SCALE = 1.25;
   const BARREL_TYPES = ["fire", "ice", "shock", "toxic"];
   const SPAWN_POINTS = [[76,260],[180,260],[310,260],[480,260],[650,260],[780,260],[884,260],[260,160],[480,172],[700,160]];
   const BARREL_SPOTS = [150, 320, 480, 640, 810];
@@ -89,8 +95,9 @@
     parts.push(...extra);
     return parts.length ? parts.join("-") : "none";
   }
-  function modeFor(endlessMode, bossRush, dailyDate = "") {
+  function modeFor(endlessMode, bossRush, dailyDate = "", timeMoney = false) {
     if (dailyDate) return "daily";
+    if (timeMoney) return "time_money";
     if (bossRush) return "boss_rush";
     if (endlessMode) return "endless";
     return "standard";
@@ -129,7 +136,7 @@
   function emptyStore() {
     return {
       version: SAVE_VERSION, records: {}, legacy_records: {}, history: [], bestiary: {}, achs: {}, fx_skin: "default",
-      settings: { reduced_effects: false, screen_shake: true, music_volume: 1, sfx_volume: 1, high_contrast: false, auto_continue: true, intermission: true, intermission_mode: "auto" },
+      settings: { reduced_effects: false, screen_shake: true, music_volume: 1, sfx_volume: 1, high_contrast: false, auto_continue: true, intermission: true, intermission_mode: "auto", glory_kills: true },
     };
   }
   function nonnegativeInt(value, fallback = 0) {
@@ -277,15 +284,26 @@
     }
     return { hero_skin: hero, arena_mode: arena, cur_arena: arena, mode: "daily", hard_mode: parts[4] === "1", mods, seed: dailySeed(date), daily_date: date };
   }
-  function eventForWave(wnum, mode) {
-    if (mode === "boss_rush" || wnum < 3) return "";
-    if (wnum <= TOTAL_WAVES) return wnum % 3 === 0 ? EVENTS[(Math.floor(wnum / 3) - 1) % EVENTS.length] : "";
-    return wnum % 2 === 1 ? EVENTS[Math.floor((wnum - TOTAL_WAVES - 1) / 2) % EVENTS.length] : "";
+  function eventForWave(wnum, mode, seedText = "", theme = "") {
+    if (mode === "boss_rush") return "";
+    // Events are selected by the run seed, not by a fixed EVENTS cycle.  The
+    // optional arguments keep the old two-argument API useful for tools.
+    const eventRng = rngFor(seedText || "rift-events", `event|${wnum}|${mode}|${theme || "rift"}`);
+    if (mode === "time_money") return TIME_MONEY_EVENTS[eventRng.index(TIME_MONEY_EVENTS.length)];
+    if (wnum < 3) return "";
+    const hasEvent = wnum <= TOTAL_WAVES ? wnum % 3 === 0 : wnum % 2 === 1;
+    if (!hasEvent) return "";
+    return EVENTS[eventRng.index(EVENTS.length)];
   }
   function buildWave(seedText, wnum, mode, theme) {
     const r = rngFor(seedText, `wave|${wnum}|${mode}|${theme}`);
     const row = [];
-    if (mode === "boss_rush") row.push(BOSS_RUSH_ORDER[Math.max(0, Math.min(BOSS_RUSH_ORDER.length - 1, wnum - 1))]);
+    if (mode === "time_money") {
+      // A single round: three distinct random enemies from the complete pool.
+      const timeMoneyPool = POOL_ALL.slice();
+      r.shuffle(timeMoneyPool);
+      row.push(...timeMoneyPool.slice(0, 3));
+    } else if (mode === "boss_rush") row.push(BOSS_RUSH_ORDER[Math.max(0, Math.min(BOSS_RUSH_ORDER.length - 1, wnum - 1))]);
     else {
       let count = 3, pool = POOL_EARLY;
       if (wnum <= 2) { count = 2; pool = POOL_EARLY; }
@@ -296,7 +314,7 @@
       else if (wnum === 20) { row.push("baron"); count = 4; pool = POOL_ALL; }
       else { count = Math.min(6, 4 + Math.floor((wnum - 18) / 3)); pool = POOL_ALL; if (wnum % 5 === 0) { row.push("baron"); count -= 1; } }
       let elite = "";
-      if (wnum < TOTAL_WAVES && wnum % 5 === 0) elite = POOL_ELITES[r.index(POOL_ELITES.length)];
+      if (mode !== "time_money" && wnum < TOTAL_WAVES && wnum % 5 === 0) elite = POOL_ELITES[r.index(POOL_ELITES.length)];
       for (let i = 0; i < count; i++) {
         let choices = pool.slice();
         if (wnum === TOTAL_WAVES) choices = choices.filter((id) => id !== "baron");
@@ -313,12 +331,31 @@
     const barrelTypes = BARREL_TYPES.slice(); r.shuffle(barrelTypes);
     const barrelCount = mode === "boss_rush" || wnum === TOTAL_WAVES || wnum % 5 === 0 ? 3 : 2;
     const barrels = barrelOrder.slice(0, Math.min(barrelCount, barrelOrder.length)).map((spot, i) => ({ spot, offset: Math.round((r.float() * 52 - 26) * 1e6) / 1e6, kind: barrelTypes[i % barrelTypes.length] }));
-    return { wave: wnum, mode, theme, ids: row, event: eventForWave(wnum, mode), spawns, barrels };
+    return { wave: wnum, mode, theme, ids: row, event: eventForWave(wnum, mode, seedText, theme), spawns, barrels };
+  }
+  function timeMoneyTimerTick(remaining, delta, active = true) {
+    const current = Number.isFinite(remaining) ? Math.max(0, remaining) : TIME_MONEY_DURATION;
+    // Inactive frames (pause, glory-kill and other overlays) preserve the exact
+    // remaining value.  Kills never call this function with a reset value.
+    if (!active) return current;
+    return Math.max(0, current - Math.max(0, Number.isFinite(delta) ? delta : 0));
+  }
+  function timeMoneyMusicStage(livingCount) {
+    if (livingCount >= 3) return 3;
+    if (livingCount === 2) return 2;
+    return 1;
+  }
+  function timeMoneyEvasiveDirection(x, playerX, minX = 24, maxX = 936) {
+    // Move away from the player, but turn toward the arena center near a wall
+    // instead of running into it.  This also creates a dodge lane past the hero.
+    if (x <= minX + 48) return 1;
+    if (x >= maxX - 48) return -1;
+    return x >= playerX ? 1 : -1;
   }
   function localDate(date = new Date()) {
     const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
 
-  return { SAVE_VERSION, HISTORY_LIMIT, TOTAL_WAVES, ARENA_THEMES, ARENA_MODES, HERO_SKINS, MOD_ORDER, BOSS_RUSH_ORDER, POOL_EARLY, POOL_MID, POOL_ALL, POOL_ELITES, EVENTS, BARREL_TYPES, SPAWN_POINTS, BARREL_SPOTS, Rng, hash32, rngFor, normalizeSeed, seedToken, modsToken, modeFor, identity, recordKey, blankRecord, emptyStore, sanitizeRecord, sanitizeHistoryEntry, sanitizeStore, statValue, newRecordFlags, applyRun, historyForKey, dailySeed, validDate, shareCode, parseShareCode, eventForWave, buildWave, localDate };
+  return { SAVE_VERSION, HISTORY_LIMIT, TOTAL_WAVES, ARENA_THEMES, ARENA_MODES, HERO_SKINS, MOD_ORDER, BOSS_RUSH_ORDER, POOL_EARLY, POOL_MID, POOL_ALL, POOL_ELITES, EVENTS, TIME_MONEY_EVENTS, TIME_MONEY_DURATION, TIME_MONEY_SPEED_SCALE, TIME_MONEY_JUMP_SCALE, BARREL_TYPES, SPAWN_POINTS, BARREL_SPOTS, Rng, hash32, rngFor, normalizeSeed, seedToken, modsToken, modeFor, identity, recordKey, blankRecord, emptyStore, sanitizeRecord, sanitizeHistoryEntry, sanitizeStore, statValue, newRecordFlags, applyRun, historyForKey, dailySeed, validDate, shareCode, parseShareCode, eventForWave, buildWave, timeMoneyTimerTick, timeMoneyMusicStage, timeMoneyEvasiveDirection, localDate };
 });

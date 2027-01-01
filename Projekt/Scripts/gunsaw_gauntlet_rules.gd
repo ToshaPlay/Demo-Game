@@ -23,6 +23,12 @@ const POOL_MID := ["experiment", "albino", "leapy", "orange", "milky", "roza", "
 const POOL_ALL := ["experiment", "albino", "leapy", "orange", "milky", "roza", "chompy", "voyager", "chik", "crystal", "icke", "velvet", "shelly", "dune", "baron"]
 const POOL_ELITES := ["baron", "velvet", "shelly", "dune"]
 const EVENTS := ["blackout", "blood_rain", "ambush", "low_grav", "storm", "phantoms", "gold_rush"]
+# Time Money never adds phantoms or ambush reinforcements: its round always
+# contains exactly the three enemies selected by build_wave().
+const TIME_MONEY_EVENTS := ["blackout", "blood_rain", "low_grav", "storm", "gold_rush"]
+const TIME_MONEY_DURATION := 97.0 # 1:37, shared by browser and Godot runtimes.
+const TIME_MONEY_SPEED_SCALE := 1.35
+const TIME_MONEY_JUMP_SCALE := 1.25
 const BARREL_TYPES := ["fire", "ice", "shock", "toxic"]
 const SPAWN_POINTS := [
 	[76.0, 260.0], [180.0, 260.0], [310.0, 260.0], [480.0, 260.0],
@@ -181,9 +187,11 @@ static func mods_token(mods: Variant) -> String:
 	return "-".join(parts) if not parts.is_empty() else "none"
 
 
-static func mode_for(endless_mode: bool, boss_rush: bool, daily_date: String = "") -> String:
+static func mode_for(endless_mode: bool, boss_rush: bool, daily_date: String = "", time_money: bool = false) -> String:
 	if daily_date != "":
 		return "daily"
+	if time_money:
+		return "time_money"
 	if boss_rush:
 		return "boss_rush"
 	if endless_mode:
@@ -265,6 +273,7 @@ static func empty_store() -> Dictionary:
 			"auto_continue": true,
 			"intermission": true,
 			"intermission_mode": "auto",
+			"glory_kills": true,
 		},
 	}
 
@@ -581,22 +590,32 @@ static func parse_share_code(code: String) -> Dictionary:
 	}
 
 
-static func event_for_wave(wnum: int, mode: String) -> String:
-	if mode == "boss_rush" or wnum < 3:
+static func event_for_wave(wnum: int, mode: String, seed_text: String = "", theme: String = "") -> String:
+	if mode == "boss_rush":
 		return ""
-	if wnum <= TOTAL_WAVES:
-		if wnum % 3 != 0:
-			return ""
-		return String(EVENTS[(int(wnum / 3) - 1) % EVENTS.size()])
-	if wnum % 2 == 1:
-		return String(EVENTS[(int((wnum - TOTAL_WAVES - 1) / 2)) % EVENTS.size()])
-	return ""
+	# Events are selected by the run seed, not by a fixed EVENTS cycle.  The
+	# optional arguments keep the old two-argument API useful for tools.
+	var event_rng := rng_for(seed_text if seed_text != "" else "rift-events", "event|%d|%s|%s" % [wnum, mode, theme if theme != "" else "rift"])
+	if mode == "time_money":
+		return String(TIME_MONEY_EVENTS[event_rng.index(TIME_MONEY_EVENTS.size())])
+	if wnum < 3:
+		return ""
+	var has_event: bool = wnum % 3 == 0 if wnum <= TOTAL_WAVES else wnum % 2 == 1
+	if not has_event:
+		return ""
+	return String(EVENTS[event_rng.index(EVENTS.size())])
 
 
 static func build_wave(seed_text: String, wnum: int, mode: String, theme: String) -> Dictionary:
 	var r := rng_for(seed_text, "wave|%d|%s|%s" % [wnum, mode, theme])
 	var row: Array = []
-	if mode == "boss_rush":
+	if mode == "time_money":
+		# A single round: three distinct random enemies from the complete pool.
+		var time_money_pool: Array = POOL_ALL.duplicate()
+		r.shuffle(time_money_pool)
+		for i in range(mini(3, time_money_pool.size())):
+			row.append(String(time_money_pool[i]))
+	elif mode == "boss_rush":
 		row.append(String(BOSS_RUSH_ORDER[clampi(wnum - 1, 0, BOSS_RUSH_ORDER.size() - 1)]))
 	else:
 		var count := 3
@@ -627,7 +646,7 @@ static func build_wave(seed_text: String, wnum: int, mode: String, theme: String
 				row.append("baron")
 				count -= 1
 		var elite := ""
-		if wnum < TOTAL_WAVES and wnum % 5 == 0:
+		if mode != "time_money" and wnum < TOTAL_WAVES and wnum % 5 == 0:
 			elite = String(POOL_ELITES[r.index(POOL_ELITES.size())])
 		for i in range(count):
 			var choices: Array = pool.duplicate()
@@ -686,7 +705,34 @@ static func build_wave(seed_text: String, wnum: int, mode: String, theme: String
 		"mode": mode,
 		"theme": theme,
 		"ids": row,
-		"event": event_for_wave(wnum, mode),
+		"event": event_for_wave(wnum, mode, seed_text, theme),
 		"spawns": spawns,
 		"barrels": barrels,
 	}
+
+
+static func time_money_timer_tick(remaining: float, delta: float, active: bool = true) -> float:
+	var current := maxf(0.0, remaining) if remaining == remaining and remaining != INF and remaining != -INF else TIME_MONEY_DURATION
+	# Inactive frames (pause, glory-kill and other overlays) preserve the exact
+	# remaining value. Kills never call this function with a reset value.
+	if not active:
+		return current
+	return maxf(0.0, current - maxf(0.0, delta if delta == delta and delta != INF and delta != -INF else 0.0))
+
+
+static func time_money_music_stage(living_count: int) -> int:
+	if living_count >= 3:
+		return 3
+	if living_count == 2:
+		return 2
+	return 1
+
+
+static func time_money_evasive_direction(x: float, player_x: float, min_x: float = 24.0, max_x: float = 936.0) -> float:
+	# Move away from the player, but turn toward the arena center near a wall
+	# instead of running into it. This also creates a dodge lane past the hero.
+	if x <= min_x + 48.0:
+		return 1.0
+	if x >= max_x - 48.0:
+		return -1.0
+	return 1.0 if x >= player_x else -1.0

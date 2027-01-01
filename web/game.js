@@ -331,7 +331,7 @@
     }
   }
 
-  function playBgm(kind) {
+  function playBgm(kind, fade = true, volumeOverride = null) {
     if (currentBgm === kind && bgmEl && !bgmEl.paused && !muted) return;
     currentBgm = kind;
     destroyBgmEl();
@@ -339,9 +339,16 @@
     const ext = MP3_BGMS.has(kind) ? "mp3" : "wav";
     const startOff = BGM_OFFSETS[kind] || 0;
     const loopPt = BGM_LOOP_POINTS[kind] || 0;
-    const targetVol = BGM_VOLUMES[kind] !== undefined ? BGM_VOLUMES[kind] : 0.20;
+    // A function override is resolved when playback actually starts. This keeps
+    // a delayed play() promise from restoring an old Time Money music stage.
+    const targetVol = volumeOverride !== null ? volumeOverride : (BGM_VOLUMES[kind] !== undefined ? BGM_VOLUMES[kind] : 0.20);
     const isLastLife = kind === "exe_last_life";
     const fadeMs = isLastLife ? 160 : 720;
+    const applyBgmVolume = (a, target, duration) => {
+      const resolvedTarget = typeof target === "function" ? target() : target;
+      if (!fade) { clearBgmFade(); a.volume = resolvedTarget; return; }
+      startBgmFade(a, resolvedTarget, duration);
+    };
 
     if (bgmCache[kind]) {
       const a = bgmCache[kind];
@@ -351,21 +358,21 @@
         if (a.readyState >= 1) {
           try { if (Math.abs(a.currentTime - startOff) > 1.5) a.currentTime = startOff; } catch (_) {}
           a.play().then(() => {
-            if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
+            if (bgmEl === a && !muted) applyBgmVolume(a, targetVol, fadeMs);
           }).catch(() => {});
         } else {
           a.addEventListener("loadedmetadata", () => {
             if (bgmEl !== a || currentBgm !== kind || muted) return;
             try { a.currentTime = startOff; } catch (_) {}
             a.play().then(() => {
-              if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
+              if (bgmEl === a && !muted) applyBgmVolume(a, targetVol, fadeMs);
             }).catch(() => {});
           }, { once: true });
         }
       } else {
         try { a.currentTime = 0; } catch (_) {}
         a.play().then(() => {
-          if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
+          if (bgmEl === a && !muted) applyBgmVolume(a, targetVol, fadeMs);
         }).catch(() => {});
       }
       return;
@@ -380,7 +387,7 @@
         if (bgmEl !== a || currentBgm !== kind || muted) return;
         try { a.currentTime = startOff; } catch (_) {}
         a.play().then(() => {
-          if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
+          if (bgmEl === a && !muted) applyBgmVolume(a, targetVol, fadeMs);
         }).catch(() => {});
       };
       if (a.readyState >= 1) seekAndPlay();
@@ -389,7 +396,7 @@
         if (bgmEl !== a || currentBgm !== kind || muted) return;
         try { a.currentTime = startOff; } catch (_) {}
         a.play().then(() => {
-          if (bgmEl === a && !muted) startBgmFade(a, targetVol, 220);
+          if (bgmEl === a && !muted) applyBgmVolume(a, targetVol, 220);
         }).catch(() => {});
       });
       a.load();
@@ -401,12 +408,12 @@
         a.play().catch(() => {});
       });
       a.play().then(() => {
-        if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
+        if (bgmEl === a && !muted) applyBgmVolume(a, targetVol, fadeMs);
       }).catch(() => {});
     } else {
       a.loop = !NON_LOOP_BGMS.has(kind);
       a.play().then(() => {
-        if (bgmEl === a && !muted) startBgmFade(a, targetVol, fadeMs);
+        if (bgmEl === a && !muted) applyBgmVolume(a, targetVol, fadeMs);
       }).catch(() => {});
     }
   }
@@ -6729,14 +6736,19 @@
         if (mx >= 202 && mx <= 442 && my >= 134 && my <= 156) { toggleGGEndless(); return; }
         if (mx >= 202 && mx <= 320 && my >= 160 && my <= 182) { toggleGGHardMode(); return; }
         if (mx >= 324 && mx <= 442 && my >= 160 && my <= 182) { toggleGGBossRush(); return; }
-        if (mx >= 126 && mx <= 202 && my >= 188 && my <= 210) { gg.setupSub = "mods"; playSfx("click", 1.05); return; }
-        if (mx >= 206 && mx <= 282 && my >= 188 && my <= 210) { gg.setupSub = "bestiary"; playSfx("click", 1.05); return; }
-        if (mx >= 286 && mx <= 362 && my >= 188 && my <= 210) { gg.setupSub = "achs"; playSfx("click", 1.05); return; }
-        if (mx >= 366 && mx <= 442 && my >= 188 && my <= 210) { enterGGSandbox(); return; }
-        if (mx >= 126 && mx <= 442 && my >= 211 && my <= 220) { ggBeginSeedEdit("seed"); return; }
-        if (mx >= 134 && mx <= 442 && my >= 222 && my <= 256) {
-          gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return;
-        }
+        if (mx >= 126 && mx <= 306 && my >= 188 && my <= 210) { toggleGGTimeMoney(); return; }
+        if (mx >= 314 && mx <= 442 && my >= 188 && my <= 210) { toggleGGGloryKills(); return; }
+        if (mx >= 126 && mx <= 202 && my >= 214 && my <= 236) { gg.setupSub = "mods"; playSfx("click", 1.05); return; }
+        if (mx >= 206 && mx <= 282 && my >= 214 && my <= 236) { gg.setupSub = "bestiary"; playSfx("click", 1.05); return; }
+        if (mx >= 286 && mx <= 362 && my >= 214 && my <= 236) { gg.setupSub = "achs"; playSfx("click", 1.05); return; }
+        if (mx >= 366 && mx <= 442 && my >= 214 && my <= 236) { enterGGSandbox(); return; }
+        if (mx >= 126 && mx <= 442 && my >= 237 && my <= 245) { ggBeginSeedEdit("seed"); return; }
+        if (mx >= 134 && mx <= 442 && my >= 248 && my <= 280) { startGGFromSetup(); return; }
+        return;
+      }
+      if (gg.phase === "time_money_result") {
+        if (mx >= 134 && mx <= 286 && my >= 218 && my <= 248) { restartGGTimeMoney(); return; }
+        if (mx >= 298 && mx <= 442 && my >= 218 && my <= 248) { gg.phase = "setup"; gg.setupSub = ""; resetGGMusicFx(); return; }
         return;
       }
       if (gg.phase === "sandbox") {
@@ -6745,8 +6757,7 @@
       if (gg.phase === "cutscene" || gg.phase === "win_cutscene") {
         handleGunsawGauntletKey("Space");
       } else if (gg.phase === "glory_kill" && gg.gkT >= 0.45) {
-        if (gg.gkFromMenu) gg.phase = "gk_menu";
-        else enterGGGameover();
+        finishGGGloryKill();
       } else if (gg.phase === "gk_menu") {
         for (let i = 0; i < GUNSAW_ORDER.length; i++) {
           const ci = i % 5, ri = Math.floor(i / 5);
@@ -7698,6 +7709,14 @@
   const GG_MAX_HP = 20;
   const GG_GRAV = 860;
   const GG_TOTAL_WAVES = 20;
+  const GG_TIME_MONEY_DURATION = 97; // 1:37 — one continuous round timer.
+  const GG_TIME_MONEY_SPEED = 1.35;
+  const GG_TIME_MONEY_JUMP = 1.25;
+  const GG_TIME_MONEY_MUSIC = {
+    3: { rate: 1.0, volume: 0.20, cutoff: 20500 },
+    2: { rate: 1.06, volume: 0.23, cutoff: 14000 },
+    1: { rate: 1.12, volume: 0.26, cutoff: 9000 },
+  };
   const GG_PLATS = [
     { x: 48, y: 218, w: 96, h: 10 },
     { x: 204, y: 174, w: 112, h: 10 },
@@ -7853,6 +7872,9 @@
       gg.beatPulse = Math.max(0, gg.beatPulse - dt * 3.6);
     }
 
+    // Time Money owns the Survival track: kill-driven stages must not be
+    // overridden by the hero's HP-based soundtrack logic.
+    if (gg.timeMoney) return;
     // Soundtrack switch: Nutcracker <50% HP -> Undead Bells (else One more time); others Tough It Out / Make It Count!
     if (gg.phase === "fight") {
       if (gg.heroSkin === "nut") {
@@ -8137,11 +8159,118 @@
       ph: Math.random() * Math.PI * 2, blinkCd: 2.2 + Math.random() * 4.3, blinkT: 0,
     }));
   }
+  function toggleGGTimeMoney() {
+    if (!gg) return;
+    gg.timeMoney = !gg.timeMoney;
+    if (gg.timeMoney) {
+      gg.endless = false; gg.bossRush = false; gg.dailyChallenge = false;
+      gg.runSeed = ggMakeAutoSeed(); gg.seedSource = "auto";
+      gg.timeMoneyTimer = GG_TIME_MONEY_DURATION;
+      gg.timeMoneyMusicStage = 3; gg.timeMoneyMusicPosition = 0;
+    }
+    playSfx("click", gg.timeMoney ? 1.25 : 0.85);
+    ggPopup(CAM_W / 2, 42, gg.timeMoney ? "ВРЕМЯ ДЕНЬГИ: 3 ВРАГА • 1:37 • ОДИН РАУНД" : "ВРЕМЯ ДЕНЬГИ: ВЫКЛ", gg.timeMoney ? "#ffd147" : "#bfd1eb");
+  }
   function toggleGGEndless() {
     if (!gg) return;
     gg.endless = !gg.endless;
+    if (gg.endless) gg.timeMoney = false;
     playSfx("click", gg.endless ? 1.25 : 0.85);
     ggPopup(CAM_W / 2, 42, `БЕСКОНЕЧНЫЙ РЕЖИМ: ${gg.endless ? "ВКЛ" : "ВЫКЛ"}`, gg.endless ? "#73f5ff" : "#ffb86b");
+  }
+  function ggTimeMoneyRemaining() {
+    if (!gg) return 0;
+    let count = (gg.enemies || []).reduce((sum, enemy) => sum + (enemy.dead ? 0 : 1), 0);
+    count += (gg.pendingSpawns || []).length;
+    count += (gg.ambushQueue || []).length;
+    return count;
+  }
+  function ggSaveTimeMoneyMusicPosition() {
+    if (!gg || !gg.timeMoney || currentBgm !== "survival" || !bgmEl) return;
+    try { gg.timeMoneyMusicPosition = Math.max(0, bgmEl.currentTime || 0); } catch (_) {}
+  }
+  function ggSeekTimeMoneyMusic(position) {
+    if (!bgmEl || currentBgm !== "survival") return;
+    const seek = () => {
+      if (!bgmEl || currentBgm !== "survival") return;
+      try { bgmEl.currentTime = Math.max(0, position || 0); } catch (_) {}
+    };
+    if (bgmEl.readyState >= 1) seek();
+    else bgmEl.addEventListener("loadedmetadata", seek, { once: true });
+  }
+  function ggTimeMoneyMusicVolume() {
+    const def = GG_TIME_MONEY_MUSIC[(gg && gg.timeMoneyMusicStage) || 1] || GG_TIME_MONEY_MUSIC[1];
+    return def.volume;
+  }
+  function ggApplyTimeMoneyMusic(force = false) {
+    if (!gg || !gg.timeMoney) return;
+    if (currentBgm === "survival") ggSaveTimeMoneyMusicPosition();
+    const count = ggTimeMoneyRemaining();
+    const stage = window.GG_RULES ? window.GG_RULES.timeMoneyMusicStage(count) : (count >= 3 ? 3 : count === 2 ? 2 : 1);
+    const trackChanged = currentBgm !== "survival";
+    gg.timeMoneyMusicStage = stage;
+    if (gg.phase === "fight" && !gg.paused) {
+      const def = GG_TIME_MONEY_MUSIC[stage] || GG_TIME_MONEY_MUSIC[1];
+      if (trackChanged) playBgm("survival", false, ggTimeMoneyMusicVolume);
+      if (trackChanged || force) ggSeekTimeMoneyMusic(gg.timeMoneyMusicPosition || 0);
+      if (bgmEl && currentBgm === "survival") {
+        try {
+          // Time Money owns this track's volume. Cancel a generic fade before
+          // applying the current stage so async playback cannot restore it.
+          clearBgmFade();
+          bgmEl.playbackRate = def.rate;
+          bgmEl.volume = def.volume;
+        } catch (_) {}
+      }
+      if (ggLpfNode && audioCtx) {
+        try { ggLpfNode.frequency.setTargetAtTime(def.cutoff, audioCtx.currentTime, 0.05); } catch (_) { ggLpfNode.frequency.value = def.cutoff; }
+      }
+    }
+  }
+  function ggUpdateTimeMoneyTimer(delta, active) {
+    if (!gg || !gg.timeMoney) return false;
+    const before = Number.isFinite(gg.timeMoneyTimer) ? gg.timeMoneyTimer : GG_TIME_MONEY_DURATION;
+    gg.timeMoneyTimer = window.GG_RULES
+      ? window.GG_RULES.timeMoneyTimerTick(before, delta, active)
+      : (active ? Math.max(0, before - Math.max(0, delta)) : before);
+    return active && gg.timeMoneyTimer <= 0;
+  }
+  function ggGloryKillsEnabled() {
+    return !(gg && gg.extStore && gg.extStore.settings && gg.extStore.settings.glory_kills === false);
+  }
+  function toggleGGGloryKills() {
+    ggExtEnsure();
+    if (!gg.extStore.settings || typeof gg.extStore.settings !== "object") gg.extStore.settings = {};
+    gg.extStore.settings.glory_kills = gg.extStore.settings.glory_kills === false;
+    ggPersistStore();
+    gg.saveNotice = `ГЛОРИ-КИЛЫ: ${gg.extStore.settings.glory_kills ? "ВКЛ" : "ВЫКЛ"}`;
+    playSfx("click", gg.extStore.settings.glory_kills ? 1.15 : 0.85);
+  }
+  function startGGFromSetup() {
+    if (!gg) return;
+    if (gg.timeMoney) {
+      // Time Money is a single round, not the 20-wave story campaign.
+      startGGFight();
+    } else {
+      gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0;
+      playSfx("click", 1.15);
+    }
+  }
+  function restartGGTimeMoney() {
+    if (!gg || !gg.timeMoney) return;
+    gg.runSeed = ggMakeAutoSeed(); gg.seedSource = "auto";
+    startGGFight();
+  }
+  function endGGTimeMoney(won, reason = "") {
+    if (!gg || !gg.timeMoney || gg.phase === "time_money_result") return;
+    gg.timeMoneyOutcome = won ? "clear" : (reason || "timeout");
+    finalizeGGRunRecord(!!won);
+    gg.phase = "time_money_result";
+    gg.projs = []; gg.pendingSpawns = []; gg.ambushQueue = [];
+    gg.paused = false;
+    resetGGMusicFx();
+    playBgm(won ? "gg_finale" : "gg_bad_ending");
+    playSfx(won ? "powerup" : "hurt", won ? 1.15 : 0.8);
   }
   function toggleGGHardMode() {
     if (!gg) return;
@@ -8158,7 +8287,7 @@
     return result;
   }
   function ggCurrentMode() {
-    return window.GG_RULES ? window.GG_RULES.modeFor(!!gg.endless, !!gg.bossRush, gg.dailyChallenge ? gg.dailyDate : "") : (gg.bossRush ? "boss_rush" : gg.endless ? "endless" : "standard");
+    return window.GG_RULES ? window.GG_RULES.modeFor(!!gg.endless, !!gg.bossRush, gg.dailyChallenge ? gg.dailyDate : "", !!gg.timeMoney) : (gg.timeMoney ? "time_money" : gg.bossRush ? "boss_rush" : gg.endless ? "endless" : "standard");
   }
   function ggMakeRunConfig(durationSec = 0) {
     return {
@@ -8212,7 +8341,7 @@
     gg.heroSkin = parsed.hero_skin; gg.arenaMode = parsed.arena_mode; gg.curArena = parsed.cur_arena;
     gg.hardMode = !!parsed.hard_mode; gg.mods = Object.assign({ melee_only: false, one_shot: false, turbo: false, no_heal: false }, parsed.mods || {});
     gg.dailyChallenge = true; gg.dailyDate = parsed.daily_date; gg.runSeed = parsed.seed; gg.seedSource = "share";
-    gg.endless = false; gg.bossRush = false; gg.saveNotice = `ЧЕЛЛЕНДЖ ИМПОРТИРОВАН: ${gg.dailyDate}`;
+    gg.endless = false; gg.bossRush = false; gg.timeMoney = false; gg.saveNotice = `ЧЕЛЛЕНДЖ ИМПОРТИРОВАН: ${gg.dailyDate}`;
   }
   function ggBeginSeedEdit(mode = "seed") {
     if (!window.GG_RULES) return;
@@ -8237,7 +8366,7 @@
     gg.dailyChallenge = !gg.dailyChallenge;
     if (gg.dailyChallenge) {
       gg.dailyDate = window.GG_RULES.localDate(); gg.runSeed = window.GG_RULES.dailySeed(gg.dailyDate); gg.seedSource = "daily";
-      gg.endless = false; gg.bossRush = false;
+      gg.endless = false; gg.bossRush = false; gg.timeMoney = false;
     } else { gg.runSeed = ggMakeAutoSeed(); gg.seedSource = "auto"; gg.dailyDate = window.GG_RULES.localDate(); }
     playSfx("click", gg.dailyChallenge ? 1.2 : 0.85);
     ggPopup(CAM_W / 2, 42, `ЕЖЕДНЕВНЫЙ ЧЕЛЛЕНДЖ: ${gg.dailyChallenge ? "ВКЛ" : "ВЫКЛ"}`, gg.dailyChallenge ? "#ffd147" : "#bfd1eb");
@@ -8292,7 +8421,8 @@
       arenaMode: "rift", curArena: "rift", snowFlakes: makeGGSnowFlakes(), exeFlowers: makeGGExeFlowers(),
       backroomsDipCd: 5.2, backroomsDipT: 0, backroomsDim: 0,
       winDlgIdx: 0, winDlgChars: 0, winWalking: false, winWalkT: 0,
-      endless: false, bestWave: 1,
+      endless: false, bestWave: 1, timeMoney: false,
+      timeMoneyTimer: GG_TIME_MONEY_DURATION, timeMoneyMusicStage: 3, timeMoneyMusicPosition: 0,
       runSeed: ggMakeAutoSeed(), seedSource: "auto", dailyChallenge: false, dailyDate: window.GG_RULES ? window.GG_RULES.localDate() : "",
       runFinalized: false, runStartedUnix: 0, runElapsed: 0, activeRunConfig: {},
       lastRecPrev: {}, lastRecFlags: {}, lastRunEntry: {}, saveNotice: "", historyIdx: 0, historyPage: 0,
@@ -8316,8 +8446,10 @@
       else if (info.migrated) gg.saveNotice = "МИГРАЦИЯ: резервная копия не создана; исходник не удалён";
       else if (info.status === "corrupt") gg.saveNotice = "ПОВРЕЖДЁННЫЙ СЕЙВ: оригинал сохранён";
     } else if (!gg.extStore) {
-      gg.extStore = window.GG_RULES ? window.GG_RULES.emptyStore() : { records: {}, legacy_records: {}, history: [], bestiary: {}, achs: {}, fx_skin: "default" };
+      gg.extStore = window.GG_RULES ? window.GG_RULES.emptyStore() : { records: {}, legacy_records: {}, history: [], bestiary: {}, achs: {}, fx_skin: "default", settings: { glory_kills: true } };
     }
+    if (!gg.extStore.settings || typeof gg.extStore.settings !== "object") gg.extStore.settings = {};
+    if (gg.extStore.settings.glory_kills === undefined) gg.extStore.settings.glory_kills = true;
     if (!gg.rainDrops) {
       gg.rainDrops = Array.from({ length: 44 }, () => ({
         x: Math.random() * GG_ARENA_W, y: Math.random() * GG_FLOOR_Y,
@@ -8399,7 +8531,7 @@
   }
   function toggleGGBossRush() {
     gg.bossRush = !gg.bossRush;
-    if (gg.bossRush) gg.endless = false;
+    if (gg.bossRush) { gg.endless = false; gg.timeMoney = false; }
     playSfx("click", gg.bossRush ? 1.2 : 0.85);
     ggPopup(CAM_W / 2, 42, gg.bossRush ? "БОСС-РАШ (15 ЭЛИТ): ВКЛ" : "БОСС-РАШ: ВЫКЛ", gg.bossRush ? "#ffd147" : "#ccc");
   }
@@ -8583,6 +8715,7 @@
   }
   function enterGGSandbox() {
     ggExtEnsure();
+    gg.timeMoney = false;
     gg.sbSel = gg.sbSel || 0;
     gg.sbAi = gg.sbAi !== undefined ? gg.sbAi : true;
     gg.sbPanelOpen = true;
@@ -8654,6 +8787,9 @@
     gg.runFinalized = false;
     gg.runStartedUnix = Math.floor(Date.now() / 1000);
     gg.runElapsed = 0;
+    gg.timeMoneyTimer = GG_TIME_MONEY_DURATION;
+    gg.timeMoneyMusicStage = 3; gg.timeMoneyMusicPosition = 0;
+    gg.timeMoneyOutcome = ""; gg.gkTimeMoneyRun = false;
     gg.lastRecPrev = {}; gg.lastRecFlags = {}; gg.lastRunEntry = {};
     gg.phase = "fight";
     gg.stylePts = 0; gg.lastStyleAct = ""; gg.styleFlash = 0;
@@ -8691,10 +8827,11 @@
     gg.particles = []; gg.afterimages = []; gg.rings = []; gg.flashes = []; gg.bolts = []; gg.speechBubbles = []; gg.delayedSays = [];
     gg.gibs = []; gg.yellowStains = [];
     resetGGMusicFx();
-    playBgm(gg.heroSkin === "1x" ? "gg_1x_main" : gg.heroSkin === "nut" ? "gg_nut_main" : "gunsaw_boss");
+    playBgm(gg.timeMoney ? "survival" : (gg.heroSkin === "1x" ? "gg_1x_main" : gg.heroSkin === "nut" ? "gg_nut_main" : "gunsaw_boss"), !gg.timeMoney, gg.timeMoney ? ggTimeMoneyMusicVolume : null);
     gg.flashA = 0.85; gg.flashCol = "#ff4059";
     ggSpawnBolt();
     queueGGWave(1, 1.4);
+    if (gg.timeMoney) ggApplyTimeMoneyMusic(true);
   }
 
   function buildGGWaveList(wnum) {
@@ -8722,8 +8859,8 @@
     ggResolveRunSeed();
     const plan = window.GG_RULES.buildWave(gg.runSeed, wnum, ggCurrentMode(), gg.curArena || "rift");
     const row = plan.ids;
-    const isBoss = gg.bossRush || wnum === 20 || wnum % 5 === 0;
-    const hpBonus = Math.floor(wnum / 6);
+    const isBoss = !gg.timeMoney && (gg.bossRush || wnum === 20 || wnum % 5 === 0);
+    const hpBonus = gg.timeMoney ? 0 : Math.floor(wnum / 6);
     const sm = 1 + Math.min(0.85, (wnum - 1) * 0.032);
     gg.waveBarrelPlan = plan.barrels.map((entry) => Object.assign({}, entry));
     plan.spawns.forEach((spawnPlan) => {
@@ -8737,7 +8874,8 @@
     });
     gg.waveEvent = plan.event; gg.ambushQueue = []; gg.ambushT = 0; gg.icePatches = []; gg.webTraps = []; gg.toxicClouds = []; gg.goldCoins = []; gg.finSlowUsed = false;
     gg.waveBannerT = delaySec + 1.4;
-    if (gg.bossRush) { gg.waveBannerTxt = `БОСС-РАШ • ДУЭЛЬ ${wnum} / 15`; gg.waveBannerCol = "#ffd147"; }
+    if (gg.timeMoney) { gg.waveBannerTxt = "ВРЕМЯ ДЕНЬГИ • 3 ВРАГА • 1:37"; gg.waveBannerCol = "#ffd147"; }
+    else if (gg.bossRush) { gg.waveBannerTxt = `БОСС-РАШ • ДУЭЛЬ ${wnum} / 15`; gg.waveBannerCol = "#ffd147"; }
     else if (wnum === 20) { gg.waveBannerTxt = "ФИНАЛЬНАЯ ВОЛНА 20 / 20"; gg.waveBannerCol = "#ffc73d"; }
     else if (wnum > GG_TOTAL_WAVES) { gg.waveBannerTxt = `БЕСКОНЕЧНО • ВОЛНА ${wnum}`; gg.waveBannerCol = "#8cefff"; }
     else if (isBoss) { gg.waveBannerTxt = `ЭЛИТНАЯ ВОЛНА ${wnum} / ${GG_TOTAL_WAVES}`; gg.waveBannerCol = "#ff6b42"; }
@@ -8751,7 +8889,7 @@
 
   function materializeGGWave() {
     const wnum = gg.pendingWave;
-    const isBoss = gg.bossRush || wnum === 20 || wnum % 5 === 0;
+    const isBoss = !gg.timeMoney && (gg.bossRush || wnum === 20 || wnum % 5 === 0);
     const n = gg.pendingSpawns.length;
     spawnGGBarrels(isBoss ? 3 : 2);
     const eliteIdx = (isBoss && n > 0) ? n - 1 : -1;
@@ -8762,6 +8900,12 @@
       if (isEl) mhp = Math.max(10, Math.round(mhp * (gg.bossRush ? 2.2 : 2.6)));
       if (gg.mods && gg.mods.one_shot) mhp = 1;
       const en = makeGGEnemy(sid, sp, sx, sy, mhp, sm, isEl, n >= 2);
+      if (gg.timeMoney) {
+        // The mode is faster and more evasive, but never adds a fourth enemy.
+        en.atkCd *= 0.80;
+        en.jumpCd *= 0.65;
+        en.dodgeCd *= 0.70;
+      }
       if (gg.bossRush && sid === "baron") en.finalBoss = true;
       return en;
     });
@@ -8799,6 +8943,7 @@
   }
 
   function triggerGGLastStand() {
+    ggSaveTimeMoneyMusicPosition();
     gg.lastStandUsed = true;
     gg.lastStandActive = true;
     gg.lastStandStage = 0;
@@ -8902,6 +9047,9 @@
   }
 
   function triggerGGGloryKill(sid, fromMenu = false) {
+    if (!gg || !ggGloryKillsEnabled()) return;
+    ggSaveTimeMoneyMusicPosition();
+    gg.gkTimeMoneyRun = !!(gg.timeMoney && !fromMenu);
     gg.traumaA = 0;
     if (window.GG_EXT && window.GG_EXT.setHeartbeat) window.GG_EXT.setHeartbeat(0, true);
     gg.gkSpecies = GG_GLORY_KILLS[sid] ? sid : "baron";
@@ -8916,6 +9064,15 @@
     gg.flashCol = GG_GLORY_KILLS[gg.gkSpecies].col;
     gg.projs = [];
     playSfx("glory_kill", 1.0);
+  }
+
+  function finishGGGloryKill() {
+    if (!gg) return;
+    if (gg.gkTimeMoneyRun) {
+      gg.gkTimeMoneyRun = false;
+      endGGTimeMoney(false, "death");
+    } else if (gg.gkFromMenu) gg.phase = "gk_menu";
+    else enterGGGameover();
   }
 
   function ggPopup(x, y, txt, col) {
@@ -9219,7 +9376,10 @@
         triggerGGLastStand();
       } else {
         recordGGBestiary(srcId, "deaths");
-        triggerGGGloryKill(srcId);
+        if (!ggGloryKillsEnabled()) {
+          if (gg.timeMoney) endGGTimeMoney(false, "death");
+          else enterGGGameover();
+        } else triggerGGGloryKill(srcId);
       }
     } else {
       const spk = gg.enemies.find((a) => !a.dead && a.id === srcId) || (Math.random() < 0.7 ? gg.enemies.find((a) => !a.dead) : null);
@@ -9354,10 +9514,14 @@
 
   function handleGunsawGauntletKey(code) {
     if (!gg) return;
+    if (gg.phase === "time_money_result") {
+      if (code === "KeyR" || code === "Space" || code === "Enter") { restartGGTimeMoney(); return; }
+      if (code === "Escape") { gg.phase = "setup"; gg.setupSub = ""; resetGGMusicFx(); playSfx("click", 0.9); return; }
+      return;
+    }
     if (gg.phase === "glory_kill") {
       if (["Escape", "Space", "Enter"].includes(code)) {
-        if (gg.gkFromMenu) gg.phase = "gk_menu";
-        else enterGGGameover();
+        finishGGGloryKill();
       }
       return;
     }
@@ -9463,11 +9627,13 @@
       if (code === "KeyB" || code === "Tab") { toggleGGEndless(); return; }
       if (code === "KeyM") { toggleGGHardMode(); return; }
       if (code === "KeyU") { toggleGGBossRush(); return; }
+      if (code === "KeyQ") { toggleGGTimeMoney(); return; }
+      if (code === "KeyG") { toggleGGGloryKills(); return; }
       if (code === "KeyC") { gg.setupSub = "mods"; playSfx("click", 1.05); return; }
       if (code === "KeyX") { gg.setupSub = "bestiary"; playSfx("click", 1.05); return; }
       if (code === "KeyJ") { gg.setupSub = "achs"; playSfx("click", 1.05); return; }
       if (code === "KeyT") { enterGGSandbox(); return; }
-      if (code === "Space" || code === "Enter") { gg.phase = "cutscene"; gg.dlgIdx = 0; gg.dlgChars = 0; playSfx("click", 1.15); return; }
+      if (code === "Space" || code === "Enter") { startGGFromSetup(); return; }
       return;
     }
     if (gg.phase === "sandbox") {
@@ -9480,7 +9646,7 @@
     }
     if (code === "Escape") { resetGGMusicFx(); playSfx("click", 0.9); returnToDev ? enterDevRoom() : openLevelSelect(); return; }
     if (code === "KeyR" && ["fight", "gameover", "win", "roza_ending"].includes(gg.phase)) { playSfx("click", 1.1); startGGFight(); return; }
-    if (code === "KeyG" && ["fight", "gameover", "win", "roza_ending"].includes(gg.phase)) { gg.gkPrevPhase = gg.phase; gg.phase = "gk_menu"; return; }
+    if (code === "KeyG" && ["fight", "gameover", "win", "roza_ending"].includes(gg.phase) && ggGloryKillsEnabled()) { gg.gkPrevPhase = gg.phase; gg.phase = "gk_menu"; return; }
     if (gg.phase === "fight" || gg.phase === "sandbox") {
       if (gg.phase === "fight" && gg.waveDelayT > 0) {
         if (code === "KeyV") { ggToggleIntermissionMode(); return; }
@@ -9659,10 +9825,10 @@
     if (gg.paused && (gg.phase === "fight" || gg.phase === "sandbox")) {
       const pspd = 260 / Math.max(0.75, gg.photoZoom || 1.0);
       let pdx = 0, pdy = 0;
-      if (keys.has("ArrowLeft") || keys.has("KeyA")) pdx -= 1;
-      if (keys.has("ArrowRight") || keys.has("KeyD")) pdx += 1;
-      if (keys.has("ArrowUp") || keys.has("KeyW")) pdy -= 1;
-      if (keys.has("ArrowDown") || keys.has("KeyS")) pdy += 1;
+      if (ggKeys.has("ArrowLeft") || ggKeys.has("KeyA")) pdx -= 1;
+      if (ggKeys.has("ArrowRight") || ggKeys.has("KeyD")) pdx += 1;
+      if (ggKeys.has("ArrowUp") || ggKeys.has("KeyW")) pdy -= 1;
+      if (ggKeys.has("ArrowDown") || ggKeys.has("KeyS")) pdy += 1;
       gg.photoPanX = Math.max(-320, Math.min(320, (gg.photoPanX || 0) + pdx * pspd * rawDt));
       gg.photoPanY = Math.max(-140, Math.min(140, (gg.photoPanY || 0) + pdy * pspd * rawDt));
       if (window.GG_EXT && window.GG_EXT.setHeartbeat) window.GG_EXT.setHeartbeat(0, muted);
@@ -9670,7 +9836,8 @@
     }
     let timeM = 1.0;
     if (gg.phase === "fight" && gg.mods && gg.mods.turbo) timeM = 1.25;
-    if ((gg.finSlowT || 0) > 0) { gg.finSlowT = Math.max(0, gg.finSlowT - rawDt); timeM *= 0.24; }
+    const timeMoneyAnimationStop = (gg.finSlowT || 0) > 0;
+    if (timeMoneyAnimationStop) { gg.finSlowT = Math.max(0, gg.finSlowT - rawDt); timeM *= 0.24; }
     const dt = rawDt * timeM;
     if (gg.phase === "fight") gg.runElapsed = (gg.runElapsed || 0) + rawDt;
     gg.t += dt;
@@ -9787,8 +9954,7 @@
         playSfx("text_blip", ["leapy", "crystal", "chompy", "velvet"].includes(gg.gkSpecies) ? 1.25 : 0.82);
       }
       if (gg.gkT >= 3.85) {
-        if (gg.gkFromMenu) gg.phase = "gk_menu";
-        else enterGGGameover();
+        finishGGGloryKill();
       }
       return;
     }
@@ -9885,6 +10051,13 @@
     }
     if (gg.phase !== "fight" && gg.phase !== "sandbox") { gg.camZoom = 1.0; gg.camFocusX = CAM_W / 2; gg.camFocusY = CAM_H / 2; return; }
     if (gg.hitStop > 0) { gg.hitStop -= dt; return; }
+    if (gg.phase === "fight" && gg.timeMoney) {
+      // Use real time, not the turbo gameplay delta. Pause, hit-stop, overlays
+      // and slow-motion animation frames preserve the exact remaining value.
+      const expired = ggUpdateTimeMoneyTimer(rawDt, !timeMoneyAnimationStop && (gg.waveDelayT || 0) <= 0);
+      ggApplyTimeMoneyMusic();
+      if (expired) { endGGTimeMoney(false, "timeout"); return; }
+    }
 
     gg.invuln = Math.max(0, gg.invuln - dt);
     gg.dashCd = Math.max(0, gg.dashCd - dt);
@@ -10417,9 +10590,16 @@
       if ((e.glitchT || 0) <= 0 && e.atkCd <= 0) ggEnemyAttack(e);
       else if (e.stT <= 0) {
         e.state = "move";
-        const moveS = e.sp.chase * (e.rage ? 1.35 : 0.78) * (e.spdMult || 1.0);
+        const timeMoneyAI = gg.timeMoney && gg.phase === "fight";
+        const moveS = e.sp.chase * (e.rage ? 1.35 : 0.78) * (e.spdMult || 1.0) * (timeMoneyAI ? GG_TIME_MONEY_SPEED : 1.0);
         const pref = ["orange", "albino", "baron", "shelly", "velvet", "roza"].includes(e.id) ? 175 : 82;
-        const tvx = Math.abs(pdx) > pref + 22 ? (pdx >= 0 ? 1 : -1) * moveS : Math.abs(pdx) < pref - 24 ? (pdx >= 0 ? -1 : 1) * moveS * 0.72 : Math.sin(gg.t * 2.2 + e.x * 0.03) * moveS * 0.45;
+        let tvx;
+        if (timeMoneyAI) {
+          const flee = window.GG_RULES ? window.GG_RULES.timeMoneyEvasiveDirection(e.x, gg.px, 24, GG_ARENA_W - 24) : (e.x >= gg.px ? 1 : -1);
+          tvx = flee * moveS * 1.05;
+        } else {
+          tvx = Math.abs(pdx) > pref + 22 ? (pdx >= 0 ? 1 : -1) * moveS : Math.abs(pdx) < pref - 24 ? (pdx >= 0 ? -1 : 1) * moveS * 0.72 : Math.sin(gg.t * 2.2 + e.x * 0.03) * moveS * 0.45;
+        }
         e.vx += (tvx - e.vx) * Math.min(1, dt * 8.5);
         e.x = Math.min(GG_ARENA_W - 26, Math.max(24, e.x + e.vx * dt));
       }
@@ -10445,9 +10625,11 @@
         if (!threat) {
           for (const pr of gg.projs) { if (pr.ref && Math.hypot(pr.x - e.x, pr.y - e.y) < 68) { threat = true; break; } }
         }
+        const tmAI = gg.timeMoney && gg.phase === "fight";
         if (threat && e.dodgeCd <= 0 && e.sp.trait !== "tank" && e.sp.trait !== "armor") {
-          e.vy = -275; e.vx = (e.x >= gg.px ? 1 : -1) * 165;
-          e.dodgeCd = 2.6 + Math.random() * 1.6; e.jumpCd = 1.0;
+          const fleeDodge = window.GG_RULES ? window.GG_RULES.timeMoneyEvasiveDirection(e.x, gg.px, 24, GG_ARENA_W - 24) : (e.x >= gg.px ? 1 : -1);
+          e.vy = -275 * (tmAI ? GG_TIME_MONEY_JUMP : 1.0); e.vx = fleeDodge * (tmAI ? 205 : 165);
+          e.dodgeCd = tmAI ? 1.1 + Math.random() * 0.8 : 2.6 + Math.random() * 1.6; e.jumpCd = tmAI ? 0.65 : 1.0;
           ggSpawnParticles(e.x, e.y + 12, 6, e.sp.color, 25, 90, 180, 0.25, 2);
           if (Math.random() < 0.55) ggEnemySay(e, "dodge");
         } else if (e.jumpCd <= 0) {
@@ -10458,14 +10640,15 @@
               if (pl.y < e.y - 12) { const cx = pl.x + pl.w / 2, dpx = Math.abs(cx - e.x); if (dpx < bestD) { bestD = dpx; bestX = cx; } }
             }
             if (bestD < 220) {
-              e.vy = -(345 + Math.random() * 50); e.vx = Math.max(-160, Math.min(160, (bestX - e.x) * 2.2));
-              e.jumpCd = 1.6 + Math.random() * 1.4;
+              e.vy = -(345 + Math.random() * 50) * (tmAI ? GG_TIME_MONEY_JUMP : 1.0); e.vx = Math.max(-160, Math.min(160, (bestX - e.x) * 2.2));
+              e.jumpCd = tmAI ? 0.9 + Math.random() * 0.8 : 1.6 + Math.random() * 1.4;
               ggSpawnParticles(e.x, e.y + 12, 5, "#bfd1ff", 20, 75, 160, 0.24, 1.8);
             }
           } else if (gg.py > e.y + 42 && e.y < GG_FLOOR_Y - 24) {
             e.dropT = 0.26; e.jumpCd = 1.4;
-          } else if (Math.random() < dt * 0.28) {
-            e.vy = -(240 + Math.random() * 70); e.jumpCd = 2.2 + Math.random() * 1.8;
+          } else if (Math.random() < dt * (tmAI ? 1.25 : 0.28)) {
+            e.vy = -(240 + Math.random() * 70) * (tmAI ? GG_TIME_MONEY_JUMP : 1.0);
+            e.jumpCd = tmAI ? 0.8 + Math.random() * 0.7 : 2.2 + Math.random() * 1.8;
           }
         }
       }
@@ -10692,6 +10875,7 @@
         if (!b.dead && Math.hypot(gg.px - b.x, gg.py - b.y) <= ((gg.nutSlashT || 0) > 0 ? 54 : 36)) damageGGBarrel(b, 2);
       }
     }
+    if (gg.phase === "time_money_result") return;
     if (gg.phase === "sandbox") return;
     if (gg.ambushQueue && gg.ambushQueue.length > 0) {
       gg.ambushT = (gg.ambushT || 0) - dt;
@@ -10710,7 +10894,15 @@
     if (gg.waveDelayT > 0) {
       if (ggIntermissionMode() === "auto") gg.waveDelayT -= dt;
       if (gg.waveDelayT <= 0) { gg.waveDelayT = 0; materializeGGWave(); }
-    } else if (alive === 0 && (!gg.ambushQueue || gg.ambushQueue.length === 0)) {
+    } else if (alive === 0 && (!gg.ambushQueue || gg.ambushQueue.length === 0) && gg.phase === "fight") {
+      if (gg.timeMoney && gg.phase === "fight") {
+        if (gg.waveEvent === "blackout") unlockGGAch("blind_win");
+        else if (gg.waveEvent === "storm") unlockGGAch("storm_win");
+        else if (gg.waveEvent === "low_grav") unlockGGAch("low_grav_win");
+        if (gg.hp === 1) unlockGGAch("one_hp_clutch");
+        endGGTimeMoney(true, "clear");
+        return;
+      }
       if (gg.waveEvent === "blackout") unlockGGAch("blind_win");
       else if (gg.waveEvent === "storm") unlockGGAch("storm_win");
       else if (gg.waveEvent === "low_grav") unlockGGAch("low_grav_win");
@@ -11511,6 +11703,31 @@
     ctx.textAlign = "left"; ctx.fillStyle = "#c2d0e5"; ctx.font = "6px monospace"; ctx.fillText("↑/↓ забег • ←/→ страница", 160, 281);
   }
 
+  function drawGGTimeMoneyResult() {
+    const won = gg.timeMoneyOutcome === "clear";
+    const reason = gg.timeMoneyOutcome === "timeout" ? "ВРЕМЯ ВЫШЛО" : gg.timeMoneyOutcome === "death" ? "ГЕРОЙ ПОГИБ" : "ТРИ ВРАГА ПОБЕЖДЕНЫ";
+    ctx.fillStyle = "rgba(5,4,12,0.82)"; ctx.fillRect(0, 0, CAM_W, CAM_H);
+    ctx.fillStyle = "rgba(18,14,30,0.98)"; ctx.fillRect(104, 64, 368, 216);
+    ctx.strokeStyle = won ? "#75f0a6" : "#ff6680"; ctx.lineWidth = 2.2; ctx.strokeRect(104, 64, 368, 216);
+    ctx.textAlign = "center"; ctx.fillStyle = won ? "#8cffb8" : "#ff8299"; ctx.font = "bold 18px monospace";
+    ctx.fillText(won ? "ВРЕМЯ ДЕНЬГИ: ПОБЕДА" : "ВРЕМЯ ДЕНЬГИ: ПОРАЖЕНИЕ", CAM_W / 2, 96);
+    ctx.fillStyle = "#fff0a6"; ctx.font = "bold 11px monospace"; ctx.fillText(reason, CAM_W / 2, 120);
+    const remain = Math.max(0, Math.ceil(gg.timeMoneyTimer || 0));
+    ctx.fillStyle = "#d9e6ff"; ctx.font = "9px monospace";
+    ctx.fillText(`Остаток: ${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}  •  Счёт: ${gg.score || 0}`, CAM_W / 2, 145);
+    const rs = gg.runStats || {};
+    ctx.fillText(`Убито: ${rs.kills || 0}  •  Комбо: ×${rs.maxCombo || 0}  •  Волна: 1`, CAM_W / 2, 165);
+    ctx.fillStyle = "#b8c9e8"; ctx.font = "7px monospace";
+    ctx.fillText("Один раунд • таймер не перезапускается при убийствах", CAM_W / 2, 190);
+    const button = (x, label, col) => {
+      ctx.fillStyle = "rgba(30,35,52,0.98)"; ctx.fillRect(x, 218, x === 134 ? 152 : 144, 30);
+      ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.strokeRect(x, 218, x === 134 ? 152 : 144, 30);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 8px monospace"; ctx.fillText(label, x + (x === 134 ? 76 : 72), 238);
+    };
+    button(134, "R / SPACE — НОВЫЙ РАУНД", "#75f0a6");
+    button(298, "ESC — НАСТРОЙКИ", "#8cefff");
+  }
+
   function drawGGSetupOverlay() {
     if (gg.setupSub === "history") { drawGGHistoryOverlay(); return; }
     if (gg.setupSub === "mods") { drawGGModsOverlay(); return; }
@@ -11549,21 +11766,21 @@
     ctx.fillStyle = "#d6e0f5"; ctx.font = "6px monospace"; ctx.fillText(is1x ? "22 HP • ГЛИТЧ/ЗОМБИ" : isNut ? "30 HP • ТАРАН" : isCrow ? "3 прыжка • Стая" : "2 прыжка • Волна", 159, 186);
 
     ctx.fillStyle = is1x ? "rgba(15,61,26,0.96)" : isNut ? "rgba(82,15,26,0.96)" : isCrow ? "rgba(71,20,31,0.96)" : "rgba(26,61,77,0.92)";
-    ctx.fillRect(202, 86, 240, 24); ctx.strokeStyle = is1x ? "#3dff61" : isNut ? "#ff3847" : isCrow ? "#ff4766" : "#6be0ff"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 86, 240, 24);
+    ctx.fillRect(202, 82, 240, 22); ctx.strokeStyle = is1x ? "#3dff61" : isNut ? "#ff3847" : isCrow ? "#ff4766" : "#6be0ff"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 82, 240, 22);
     ctx.fillStyle = is1x ? "#d1ffdb" : isNut ? "#ffe6d1" : isCrow ? "#ffdbe6" : "#dbfaff"; ctx.font = "bold 9px monospace";
-    ctx.fillText(is1x ? "ГЕРОЙ: 1x1x1x1  [H]" : isNut ? "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" : isCrow ? "ГЕРОЙ: ВОРОН  [H]" : cUn ? "ГЕРОЙ: РИФТ  [H]" : "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]", 322, 102);
+    ctx.fillText(is1x ? "ГЕРОЙ: 1x1x1x1  [H]" : isNut ? "ГЕРОЙ: ЩЕЛКУНЧИК  [H]" : isCrow ? "ГЕРОЙ: ВОРОН  [H]" : cUn ? "ГЕРОЙ: РИФТ  [H]" : "ГЕРОЙ: РИФТ  [H→ЩЕЛК.]", 322, 97);
 
     const ca = gg.curArena || "rift";
     ctx.fillStyle = ca === "sfoth" ? "rgba(107,36,20,0.96)" : ca === "xmas" ? "rgba(46,66,36,0.94)" : ca === "exe" ? "rgba(82,20,31,0.94)" : ca === "backrooms" ? "rgba(87,77,36,0.94)" : "rgba(46,31,71,0.94)";
-    ctx.fillRect(202, 114, 240, 24); ctx.strokeStyle = ca === "sfoth" ? "#ff6b2e" : ca === "xmas" ? "#8cf5b8" : ca === "exe" ? "#ff4757" : ca === "backrooms" ? "#f2db6b" : "#b875eb"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 114, 240, 24);
+    ctx.fillRect(202, 108, 240, 22); ctx.strokeStyle = ca === "sfoth" ? "#ff6b2e" : ca === "xmas" ? "#8cf5b8" : ca === "exe" ? "#ff4757" : ca === "backrooms" ? "#f2db6b" : "#b875eb"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 108, 240, 22);
     ctx.fillStyle = "#fff5e0"; ctx.font = "bold 9px monospace";
-    ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"}  [N]`, 322, 130);
+    ctx.fillText(`АРЕНА: ${GG_ARENA_LABELS[gg.arenaMode || "rift"] || "РАЗЛОМ"}  [N]`, 322, 123);
 
     const on = gg.endless;
     ctx.fillStyle = on ? "rgba(26,97,122,0.94)" : "rgba(46,31,61,0.92)";
-    ctx.fillRect(202, 142, 240, 24); ctx.strokeStyle = on ? "#6bf5ff" : "#9e6bad"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 142, 240, 24);
+    ctx.fillRect(202, 134, 240, 22); ctx.strokeStyle = on ? "#6bf5ff" : "#9e6bad"; ctx.lineWidth = 1.6; ctx.strokeRect(202, 134, 240, 22);
     ctx.fillStyle = on ? "#c7ffff" : "#e0ccf5"; ctx.font = "bold 8px monospace";
-    ctx.fillText(on ? "БЕСКОНЕЧНО: ВКЛ  [B]" : "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", 322, 158);
+    ctx.fillText(on ? "БЕСКОНЕЧНО: ВКЛ  [B]" : "БЕСКОНЕЧНО: ВЫКЛ (20 волн)  [B]", 322, 149);
 
     const hm = !!gg.hardMode;
     ctx.fillStyle = hm ? "rgba(117,20,36,0.96)" : "rgba(46,31,51,0.92)";
@@ -11581,24 +11798,29 @@
       ctx.fillStyle = bg; ctx.fillRect(x, y, w, h); ctx.strokeStyle = bd; ctx.lineWidth = 1.4; ctx.strokeRect(x, y, w, h);
       ctx.fillStyle = "#fff"; ctx.font = "bold 6.5px monospace"; ctx.fillText(tx, x + w / 2, y + 14);
     };
-    subBtn(126, 188, 76, 22, modCnt > 0 ? "rgba(102,46,20,0.94)" : "rgba(38,31,56,0.94)", modCnt > 0 ? "#ffb840" : "#8073a6", modCnt > 0 ? `МОДЫ (${modCnt})` : "МОДЫ [C]");
-    subBtn(206, 188, 76, 22, "rgba(23,51,71,0.94)", "#73d9ff", "БЕСТИАР. [X]");
-    subBtn(286, 188, 76, 22, "rgba(74,56,23,0.94)", "#ffd147", `АЧИВ. ${achCnt}/${(window.GG_EXT && window.GG_EXT.ACHIEVEMENTS.length) || 66}`);
-    subBtn(366, 188, 76, 22, "rgba(20,66,46,0.94)", "#75f0a6", "ПОЛИГОН [T]");
+    // Keep the original settings and add the new mode as its own control.
+    const tm = !!gg.timeMoney;
+    subBtn(126, 188, 180, 22, tm ? "rgba(112,72,18,0.96)" : "rgba(38,31,56,0.94)", tm ? "#ffd147" : "#8073a6", tm ? "ВРЕМЯ ДЕНЬГИ: ВКЛ [Q]" : "ВРЕМЯ ДЕНЬГИ [Q]");
+    const gkOn = !(gg.extStore && gg.extStore.settings && gg.extStore.settings.glory_kills === false);
+    subBtn(314, 188, 128, 22, gkOn ? "rgba(65,28,55,0.94)" : "rgba(35,31,43,0.94)", gkOn ? "#ff8fb8" : "#73778c", gkOn ? "ГЛОРИКИЛЛЫ: ВКЛ [G]" : "ГЛОРИКИЛЛЫ [G]");
+    subBtn(126, 214, 76, 22, modCnt > 0 ? "rgba(102,46,20,0.94)" : "rgba(38,31,56,0.94)", modCnt > 0 ? "#ffb840" : "#8073a6", modCnt > 0 ? `МОДЫ (${modCnt})` : "МОДЫ [C]");
+    subBtn(206, 214, 76, 22, "rgba(23,51,71,0.94)", "#73d9ff", "БЕСТИАР. [X]");
+    subBtn(286, 214, 76, 22, "rgba(74,56,23,0.94)", "#ffd147", `АЧИВ. ${achCnt}/${(window.GG_EXT && window.GG_EXT.ACHIEVEMENTS.length) || 66}`);
+    subBtn(366, 214, 76, 22, "rgba(20,66,46,0.94)", "#75f0a6", "ПОЛИГОН [T]");
 
     const seedLabel = `СИД: ${gg.runSeed || ""}${gg.dailyChallenge ? ` • ДНЕВНОЙ ${gg.dailyDate}` : "  [K]"}  •  I: КОД  •  D: ДЕНЬ  •  L: ИСТОРИЯ`;
-    ctx.fillStyle = "#b8e8ff"; ctx.font = "5px monospace"; ctx.textAlign = "center"; ctx.fillText(seedLabel, px + pw / 2, 216);
+    ctx.fillStyle = "#b8e8ff"; ctx.font = "5px monospace"; ctx.textAlign = "center"; ctx.fillText(seedLabel, px + pw / 2, 242);
     const pulse = 0.5 + 0.5 * Math.sin(gg.t * 5.0);
     ctx.fillStyle = `rgba(${Math.round(41 + pulse * 20)},${Math.round(117 + pulse * 26)},66,0.98)`;
-    ctx.fillRect(134, 222, 308, 34); ctx.strokeStyle = "#9effb8"; ctx.lineWidth = 2.2; ctx.strokeRect(134, 222, 308, 34);
-    ctx.fillStyle = "#f2fff5"; ctx.font = "bold 12px monospace"; ctx.fillText("▶ НАЧАТЬ РАЗЛОМ  [SPACE]", 288, 243);
+    ctx.fillRect(134, 248, 308, 32); ctx.strokeStyle = "#9effb8"; ctx.lineWidth = 2.2; ctx.strokeRect(134, 248, 308, 32);
+    ctx.fillStyle = "#f2fff5"; ctx.font = "bold 11px monospace"; ctx.fillText(tm ? "▶ НАЧАТЬ ВРЕМЯ ДЕНЬГИ  [SPACE]" : "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", 288, 269);
 
     if (gg.popups && gg.popups.length) {
       const lp = gg.popups[gg.popups.length - 1];
       ctx.fillStyle = lp.col || "#fff"; ctx.font = "bold 8px monospace"; ctx.fillText(lp.txt, px + pw / 2, py - 8);
     }
     ctx.fillStyle = "#bdc7e0"; ctx.font = "5px monospace";
-    ctx.fillText(String(gg.saveNotice || "H/N/B/M/U • C: Моды • X: Бестиарий • J: Ачивки • T: Полигон").slice(0, 100), px + pw / 2, py + ph - 7);
+    ctx.fillText(String(gg.saveNotice || "Q: Время Деньги • G: Глорикиллы • H/N/B/M/U • C/X/J/T").slice(0, 100), px + pw / 2, py + ph - 7);
   }
 
   // ===== SURVIVAL MODE IMPLEMENTATION =====
@@ -13545,13 +13767,24 @@
         ctx.strokeStyle = bCol; ctx.lineWidth = 1.8; ctx.strokeRect(10, 206, 36, 36);
         ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(12, 208, 32, 1.5);
       }
-      const wLbl = gg.phase === "sandbox" ? "ПЕСОЧНИЦА (ПОЛИГОН)" : ((gg.endless && gg.waveNum > GG_TOTAL_WAVES ? `БЕСКОНЕЧНО • ВОЛНА ${gg.waveNum}` : `ВОЛНА ${gg.waveNum} / ${GG_TOTAL_WAVES}`) + (gg.hardMode ? " • HARD" : ""));
+      const wLbl = gg.timeMoney && gg.phase === "fight" ? "ВРЕМЯ ДЕНЬГИ • ОДИН РАУНД" : gg.phase === "sandbox" ? "ПЕСОЧНИЦА (ПОЛИГОН)" : ((gg.endless && gg.waveNum > GG_TOTAL_WAVES ? `БЕСКОНЕЧНО • ВОЛНА ${gg.waveNum}` : `ВОЛНА ${gg.waveNum} / ${GG_TOTAL_WAVES}`) + (gg.hardMode ? " • HARD" : ""));
       const modTags = [];
       if (gg.phase === "fight" && gg.mods && window.GG_EXT) {
         window.GG_EXT.MOD_ORDER.forEach((mk) => { if (gg.mods[mk]) modTags.push(window.GG_EXT.MOD_DEFS[mk].short); });
       }
       ctx.fillStyle = gg.phase === "sandbox" ? "#8cf5c7" : gg.hardMode ? "#ff576b" : "#ffe073"; ctx.font = "bold 10px monospace"; ctx.textAlign = "left";
       ctx.fillText(`РАЗЛОМ • ${wLbl} • ${gg.score}${modTags.length ? "  [" + modTags.join(" ") + "]" : ""}`, 10, 18);
+      if (gg.timeMoney && gg.phase === "fight") {
+        const remain = Math.max(0, Math.ceil(gg.timeMoneyTimer));
+        const timerText = `${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}`;
+        const urgent = remain <= 15;
+        ctx.fillStyle = "rgba(20,10,24,0.92)"; ctx.fillRect(402, 5, 98, 23);
+        ctx.strokeStyle = urgent ? "#ff385c" : "#ffd147"; ctx.lineWidth = 1.5; ctx.strokeRect(402, 5, 98, 23);
+        ctx.fillStyle = urgent ? "#ff6680" : "#fff0a6"; ctx.font = "bold 14px monospace"; ctx.textAlign = "center";
+        ctx.fillText(timerText, 451, 22);
+        ctx.fillStyle = "#d8c7ff"; ctx.font = "bold 6px monospace";
+        ctx.fillText(`МУЗЫКА ${gg.timeMoneyMusicStage || 3}/3`, 451, 39);
+      }
       if (gg.phase === "fight") {
         const eliteBoss = gg.enemies.find((ee) => !ee.dead && ee.elite);
         if (eliteBoss) {
@@ -13587,6 +13820,9 @@
 
     if (gg.phase === "setup") {
       drawGGSetupOverlay();
+    }
+    if (gg.phase === "time_money_result") {
+      drawGGTimeMoneyResult();
     }
 
     if (gg.phase === "cutscene") {
@@ -14011,16 +14247,19 @@
     if (gg.flashA > 0.01) {
       ctx.globalAlpha = gg.flashA; ctx.fillStyle = gg.flashCol; ctx.fillRect(0, 0, CAM_W, CAM_H); ctx.globalAlpha = 1;
     }
-    // Achievement unlock toasts
-    for (let ti = 0; ti < Math.min(2, (gg.achToasts || []).length); ti++) {
-      const at = gg.achToasts[ti];
-      const ta = Math.max(0, Math.min(1, at.life));
-      const ty = 34 + ti * 30;
-      ctx.fillStyle = `rgba(18,15,31,${0.92 * ta})`; ctx.fillRect(CAM_W / 2 - 118, ty, 236, 24);
-      ctx.strokeStyle = at.col || "#ffd147"; ctx.globalAlpha = ta; ctx.lineWidth = 1.6; ctx.strokeRect(CAM_W / 2 - 118, ty, 236, 24);
-      ctx.textAlign = "center"; ctx.fillStyle = "#fff5b8"; ctx.font = "bold 7.5px monospace";
-      ctx.fillText(`★ АЧИВКА: ${at.title}`, CAM_W / 2, ty + 15);
-      ctx.globalAlpha = 1;
+    // Achievement unlock toasts. The Time Money result is a modal summary;
+    // don't let transient unlock banners cover its title and statistics.
+    if (gg.phase !== "time_money_result") {
+      for (let ti = 0; ti < Math.min(2, (gg.achToasts || []).length); ti++) {
+        const at = gg.achToasts[ti];
+        const ta = Math.max(0, Math.min(1, at.life));
+        const ty = 34 + ti * 30;
+        ctx.fillStyle = `rgba(18,15,31,${0.92 * ta})`; ctx.fillRect(CAM_W / 2 - 118, ty, 236, 24);
+        ctx.strokeStyle = at.col || "#ffd147"; ctx.globalAlpha = ta; ctx.lineWidth = 1.6; ctx.strokeRect(CAM_W / 2 - 118, ty, 236, 24);
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff5b8"; ctx.font = "bold 7.5px monospace";
+        ctx.fillText(`★ АЧИВКА: ${at.title}`, CAM_W / 2, ty + 15);
+        ctx.globalAlpha = 1;
+      }
     }
     // Pause / Photo Mode top bar
     if (gg.paused && (gg.phase === "fight" || gg.phase === "sandbox")) {

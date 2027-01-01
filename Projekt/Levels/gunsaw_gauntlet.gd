@@ -92,11 +92,18 @@ const SETUP_ARENA_RECT := Rect2(202, 108, 240, 22)
 const SETUP_ENDLESS_RECT := Rect2(202, 134, 240, 22)
 const SETUP_HARD_RECT := Rect2(202, 160, 118, 22)
 const SETUP_BOSSRUSH_RECT := Rect2(324, 160, 118, 22)
-const SETUP_MODS_RECT := Rect2(126, 188, 76, 22)
-const SETUP_BEST_RECT := Rect2(206, 188, 76, 22)
-const SETUP_ACH_RECT := Rect2(286, 188, 76, 22)
-const SETUP_SAND_RECT := Rect2(366, 188, 76, 22)
-const SETUP_START_RECT := Rect2(134, 222, 308, 34)
+const SETUP_TIME_MONEY_RECT := Rect2(126, 188, 180, 22)
+const SETUP_GLORY_RECT := Rect2(314, 188, 128, 22)
+const SETUP_MODS_RECT := Rect2(126, 214, 76, 22)
+const SETUP_BEST_RECT := Rect2(206, 214, 76, 22)
+const SETUP_ACH_RECT := Rect2(286, 214, 76, 22)
+const SETUP_SAND_RECT := Rect2(366, 214, 76, 22)
+const SETUP_START_RECT := Rect2(134, 248, 308, 32)
+const TIME_MONEY_MUSIC := {
+	3: {"pitch": 1.0, "volume": 0.20, "cutoff": 20500.0},
+	2: {"pitch": 1.06, "volume": 0.23, "cutoff": 14000.0},
+	1: {"pitch": 1.12, "volume": 0.26, "cutoff": 9000.0},
+}
 
 const GunsawRiftLines = preload("res://Scripts/gunsaw_rift_lines.gd")
 const GunsawRiftExt = preload("res://Scripts/gunsaw_rift_ext.gd")
@@ -313,6 +320,11 @@ var pending_wave := 0
 var pending_spawns: Array = []
 var wave_barrel_plan: Array = []
 var endless_mode := false
+var time_money := false
+var time_money_timer := GauntletRules.TIME_MONEY_DURATION
+var time_money_music_stage := 3
+var time_money_music_position := 0.0
+var time_money_outcome := ""
 var best_wave := 1
 var rng := RandomNumberGenerator.new()
 
@@ -395,6 +407,7 @@ var gk_sel := 0
 var gk_from_menu := false
 var gk_prev_phase := "fight"
 var gk_sfx_stage := 0
+var gk_time_money_run := false
 
 # Viewport scaling (logical 576x324 -> fills 1152x648 or any window size)
 var _view_scale := 2.0
@@ -475,7 +488,125 @@ func _save_ext_store() -> bool:
 
 
 func _current_mode() -> String:
-	return GauntletRules.mode_for(endless_mode, boss_rush, daily_date if daily_challenge else "")
+	return GauntletRules.mode_for(endless_mode, boss_rush, daily_date if daily_challenge else "", time_money)
+
+
+func _glory_kills_enabled() -> bool:
+	var settings = ext_store.get("settings", {})
+	return not (settings is Dictionary and bool(settings.get("glory_kills", true)) == false)
+
+
+func _toggle_glory_kills() -> void:
+	if not (ext_store.get("settings", {}) is Dictionary):
+		ext_store["settings"] = {}
+	var settings: Dictionary = ext_store["settings"]
+	settings["glory_kills"] = not bool(settings.get("glory_kills", true))
+	ext_store["settings"] = settings
+	_save_ext_store()
+	save_notice = "ГЛОРИКИЛЛЫ: " + ("ВКЛ" if bool(settings["glory_kills"]) else "ВЫКЛ")
+	AudioManager.play_sfx("click", 1.15 if bool(settings["glory_kills"]) else 0.85)
+	queue_redraw()
+
+
+func _toggle_time_money() -> void:
+	time_money = not time_money
+	if time_money:
+		endless_mode = false
+		boss_rush = false
+		daily_challenge = false
+		run_seed = _make_auto_seed()
+		seed_source = "auto"
+		time_money_timer = GauntletRules.TIME_MONEY_DURATION
+		time_money_music_stage = 3
+		time_money_music_position = 0.0
+	AudioManager.play_sfx("click", 1.25 if time_money else 0.85)
+	_popup(Vector2(W * 0.5, 42.0), "ВРЕМЯ ДЕНЬГИ: %s" % ("3 ВРАГА • 1:37 • ОДИН РАУНД" if time_money else "ВЫКЛ"), Color(1.0, 0.82, 0.28) if time_money else Color(0.75, 0.82, 0.92))
+	queue_redraw()
+
+
+func _save_time_money_music_position() -> void:
+	if not time_money or AudioManager.current_bgm != "survival" or AudioManager.bgm_player == null:
+		return
+	time_money_music_position = maxf(0.0, AudioManager.bgm_player.get_playback_position())
+
+
+func _apply_time_money_music() -> void:
+	if not time_money:
+		return
+	var living := 0
+	for enemy in enemies:
+		if not bool(enemy.get("dead", false)):
+			living += 1
+	living += pending_spawns.size() + ambush_queue.size()
+	time_money_music_stage = GauntletRules.time_money_music_stage(living)
+	if phase != "fight" or paused:
+		return
+	if AudioManager.current_bgm != "survival":
+		# Supplying the saved offset is essential after Last Stand or a cinematic.
+		AudioManager.play_bgm("survival", time_money_music_position)
+	var music_def: Dictionary = TIME_MONEY_MUSIC.get(time_money_music_stage, TIME_MONEY_MUSIC[1])
+	if AudioManager.bgm_player != null:
+		# Do not call play_bgm for the same track: that would restart the round.
+		# Time Money owns the stage volume; stop the generic fade before applying it.
+		if AudioManager.bgm_tween != null and AudioManager.bgm_tween.is_valid():
+			AudioManager.bgm_tween.kill()
+		AudioManager.bgm_player.pitch_scale = float(music_def["pitch"])
+		AudioManager.bgm_player.volume_db = linear_to_db(float(music_def["volume"]))
+	if bgm_lpf != null:
+		bgm_lpf.cutoff_hz = float(music_def["cutoff"])
+
+
+func _update_time_money_timer(delta: float, active: bool) -> bool:
+	if not time_money:
+		return false
+	time_money_timer = GauntletRules.time_money_timer_tick(time_money_timer, delta, active)
+	return active and time_money_timer <= 0.0
+
+
+func _start_from_setup() -> void:
+	if time_money:
+		# Time Money skips the 20-wave story and starts its single round directly.
+		_start_fight()
+	else:
+		phase = "cutscene"
+		dlg_idx = 0
+		dlg_chars = 0.0
+		AudioManager.play_sfx("click", 1.15)
+	queue_redraw()
+
+
+func _restart_time_money() -> void:
+	if not time_money:
+		return
+	run_seed = _make_auto_seed()
+	seed_source = "auto"
+	_start_fight()
+
+
+func _end_time_money(won: bool, reason: String = "") -> void:
+	if not time_money or phase == "time_money_result":
+		return
+	time_money_outcome = "clear" if won else (reason if reason != "" else "timeout")
+	_finalize_run_record(won)
+	phase = "time_money_result"
+	projs.clear()
+	pending_spawns.clear()
+	ambush_queue.clear()
+	paused = false
+	AudioManager.reset_bgm_fx()
+	AudioManager.play_bgm("gg_finale" if won else "gg_bad_ending")
+	AudioManager.play_sfx("powerup" if won else "hurt", 1.15 if won else 0.8)
+	queue_redraw()
+
+
+func _finish_glory_kill() -> void:
+	if gk_time_money_run:
+		gk_time_money_run = false
+		_end_time_money(false, "death")
+	elif gk_from_menu:
+		phase = "gk_menu"
+	else:
+		_enter_gameover()
 
 
 func _intermission_mode() -> String:
@@ -553,6 +684,7 @@ func _commit_seed_edit() -> void:
 		seed_source = "share"
 		endless_mode = false
 		boss_rush = false
+		time_money = false
 		save_notice = "ЧЕЛЛЕНДЖ ИМПОРТИРОВАН: " + daily_date
 	else:
 		run_seed = GauntletRules.normalize_seed(seed_buffer)
@@ -577,6 +709,7 @@ func _toggle_daily_challenge() -> void:
 		seed_source = "daily"
 		endless_mode = false
 		boss_rush = false
+		time_money = false
 	else:
 		run_seed = _make_auto_seed()
 		seed_source = "auto"
@@ -1080,11 +1213,7 @@ func _draw_hero_spr_rot(k: String, pos: Vector2, flip_h: bool, sc: float, rot: f
 
 
 func _start_cutscene_from_setup() -> void:
-	phase = "cutscene"
-	dlg_idx = 0
-	dlg_chars = 0.0
-	AudioManager.play_sfx("click", 1.15)
-	queue_redraw()
+	_start_from_setup()
 
 
 func _toggle_hero_skin() -> void:
@@ -1111,6 +1240,8 @@ func _toggle_hero_skin() -> void:
 
 func _toggle_endless() -> void:
 	endless_mode = not endless_mode
+	if endless_mode:
+		time_money = false
 	AudioManager.play_sfx("click", 1.25 if endless_mode else 0.85)
 	_popup(Vector2(W * 0.5, 42.0), "БЕСКОНЕЧНЫЙ РЕЖИМ: %s" % ("ВКЛ" if endless_mode else "ВЫКЛ"), Color(0.45, 0.96, 1.0) if endless_mode else Color(1.0, 0.72, 0.42))
 	queue_redraw()
@@ -1224,6 +1355,7 @@ func _toggle_boss_rush() -> void:
 	boss_rush = not boss_rush
 	if boss_rush:
 		endless_mode = false
+		time_money = false
 	AudioManager.play_sfx("click", 1.2 if boss_rush else 0.85)
 	_popup(Vector2(W * 0.5, 42), "БОСС-РАШ (15 ЭЛИТ): ВКЛ" if boss_rush else "БОСС-РАШ: ВЫКЛ", Color(1.0, 0.82, 0.28) if boss_rush else Color(0.8, 0.8, 0.9))
 
@@ -1469,6 +1601,7 @@ func _update_barrels(dt: float) -> void:
 
 
 func _enter_sandbox() -> void:
+	time_money = false
 	_start_fight()
 	phase = "sandbox"
 	_unlock_ach("lab_rat")
@@ -1641,6 +1774,14 @@ func _input(event: InputEvent) -> void:
 			_commit_seed_edit()
 			return
 		var mp: Vector2 = _screen_to_game(event.position)
+		if phase == "time_money_result":
+			if Rect2(134, 218, 152, 30).has_point(mp):
+				_restart_time_money()
+			elif Rect2(298, 218, 144, 30).has_point(mp):
+				phase = "setup"
+				setup_sub = ""
+				AudioManager.reset_bgm_fx()
+			return
 		if phase == "setup":
 			if setup_sub == "history":
 				for i in range(6):
@@ -1706,6 +1847,12 @@ func _input(event: InputEvent) -> void:
 			if SETUP_BOSSRUSH_RECT.has_point(mp):
 				_toggle_boss_rush()
 				return
+			if SETUP_TIME_MONEY_RECT.has_point(mp):
+				_toggle_time_money()
+				return
+			if SETUP_GLORY_RECT.has_point(mp):
+				_toggle_glory_kills()
+				return
 			if SETUP_MODS_RECT.has_point(mp):
 				setup_sub = "mods"
 				AudioManager.play_sfx("click", 1.05)
@@ -1733,10 +1880,7 @@ func _input(event: InputEvent) -> void:
 		elif phase == "win_cutscene":
 			_advance_win_dialogue()
 		elif phase == "glory_kill" and gk_t >= 0.45:
-			if gk_from_menu:
-				phase = "gk_menu"
-			else:
-				_enter_gameover()
+			_finish_glory_kill()
 		elif phase == "gk_menu":
 			_click_gk_menu(mp)
 		return
@@ -1765,6 +1909,15 @@ func _input(event: InputEvent) -> void:
 				seed_buffer = seed_buffer.substr(0, seed_buffer.length() - 1)
 		elif event.unicode >= 32 and event.unicode != 127 and seed_buffer.length() < 32:
 			seed_buffer += String.chr(event.unicode)
+		return
+
+	if phase == "time_money_result":
+		if k == KEY_R or k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
+			_restart_time_money()
+		elif is_esc:
+			phase = "setup"
+			setup_sub = ""
+			AudioManager.reset_bgm_fx()
 		return
 
 	if phase == "setup":
@@ -1848,6 +2001,10 @@ func _input(event: InputEvent) -> void:
 			AudioManager.play_sfx("click", 1.05)
 		elif k == KEY_U:
 			_toggle_boss_rush()
+		elif k == KEY_Q:
+			_toggle_time_money()
+		elif k == KEY_G:
+			_toggle_glory_kills()
 		elif k == KEY_T:
 			_enter_sandbox()
 		elif k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER:
@@ -1912,10 +2069,7 @@ func _input(event: InputEvent) -> void:
 
 	if phase == "glory_kill":
 		if is_esc or k == KEY_SPACE or k == KEY_ENTER:
-			if gk_from_menu:
-				phase = "gk_menu"
-			else:
-				_enter_gameover()
+			_finish_glory_kill()
 		return
 
 	if phase == "win_cutscene":
@@ -1964,7 +2118,7 @@ func _input(event: InputEvent) -> void:
 		_start_fight()
 		return
 
-	if k == KEY_G and (phase == "fight" or phase == "gameover" or phase == "win" or phase == "roza_ending"):
+	if k == KEY_G and (phase == "fight" or phase == "gameover" or phase == "win" or phase == "roza_ending") and _glory_kills_enabled():
 		gk_prev_phase = phase
 		phase = "gk_menu"
 		return
@@ -2316,6 +2470,11 @@ func _start_fight() -> void:
 	run_finalized = false
 	run_started_unix = int(Time.get_unix_time_from_system())
 	run_elapsed = 0.0
+	time_money_timer = GauntletRules.TIME_MONEY_DURATION
+	time_money_music_stage = 3
+	time_money_music_position = 0.0
+	time_money_outcome = ""
+	gk_time_money_run = false
 	last_rec_prev = {}
 	last_rec_flags = {}
 	last_run_entry = {}
@@ -2457,11 +2616,13 @@ func _start_fight() -> void:
 	gibs.clear()
 	yellow_stains.clear()
 	AudioManager.reset_bgm_fx()
-	AudioManager.play_bgm("gg_1x_main" if hero_skin == "1x" else ("gg_nut_main" if hero_skin == "nut" else "gunsaw_boss"))
+	AudioManager.play_bgm("survival" if time_money else ("gg_1x_main" if hero_skin == "1x" else ("gg_nut_main" if hero_skin == "nut" else "gunsaw_boss")))
 	flash_a = 0.85
 	flash_col = Color(1.0, 0.25, 0.35)
 	_spawn_rift_bolt()
 	_queue_wave(1, 1.4)
+	if time_money:
+		_apply_time_money_music()
 
 
 func _build_wave_list(wnum: int) -> Array:
@@ -2491,8 +2652,8 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	_resolve_run_seed()
 	var plan := GauntletRules.build_wave(run_seed, wnum, _current_mode(), cur_arena)
 	var row: Array = plan["ids"]
-	var is_boss: bool = (wnum == 20 or (wnum % 5 == 0))
-	var hp_bonus: int = int(wnum / 6.0)
+	var is_boss: bool = (not time_money and (wnum == 20 or (wnum % 5 == 0)))
+	var hp_bonus: int = 0 if time_money else int(wnum / 6.0)
 	var speed_mult: float = 1.0 + minf(0.85, float(wnum - 1) * 0.032)
 	var n: int = row.size()
 	wave_barrel_plan = plan["barrels"].duplicate(true)
@@ -2525,7 +2686,10 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	coin_cd = 0.8
 	fin_slow_used = false
 	wave_banner_t = delay_sec + 1.4
-	if boss_rush:
+	if time_money:
+		wave_banner_txt = "ВРЕМЯ ДЕНЬГИ • 3 ВРАГА • 1:37"
+		wave_banner_col = Color(1.0, 0.82, 0.28)
+	elif boss_rush:
 		wave_banner_txt = "БОСС-РАШ %d / %d" % [wnum, GunsawRiftExt.BOSS_RUSH_ORDER.size()]
 		wave_banner_col = Color(1.0, 0.80, 0.24)
 	elif wnum == 20:
@@ -2560,7 +2724,7 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 
 func _materialize_wave() -> void:
 	var wnum: int = pending_wave
-	var is_boss: bool = boss_rush or (wnum == 20 or (wnum % 5 == 0))
+	var is_boss: bool = (not time_money and (boss_rush or (wnum == 20 or (wnum % 5 == 0))))
 	var n: int = pending_spawns.size()
 	# Spawn 2-3 varied Sega barrels per wave!
 	_spawn_barrels(3 if is_boss else 2)
@@ -2580,6 +2744,10 @@ func _materialize_wave() -> void:
 			base_hp = 1
 		var speed_mult: float = float(ps["spd_mult"])
 		var en := _make_enemy_dict(sid, sp, sx, sy, base_hp, speed_mult, is_el, n >= 2)
+		if time_money:
+			en["atk_cd"] = float(en["atk_cd"]) * 0.80
+			en["jump_cd"] = float(en.get("jump_cd", 0.6)) * 0.65
+			en["dodge_cd"] = float(en.get("dodge_cd", 0.8)) * 0.70
 		built.append(en)
 	# Phantoms event: spawn 2 flickering 1-HP clone decoys!
 	if wave_event == "phantoms" and built.size() > 0:
@@ -2615,6 +2783,7 @@ func _materialize_wave() -> void:
 
 
 func _trigger_last_stand() -> void:
+	_save_time_money_music_position()
 	last_stand_used = true
 	last_stand_active = true
 	last_stand_stage = 0
@@ -2668,7 +2837,8 @@ func _process(delta: float) -> void:
 	var time_m := 1.0
 	if phase == "fight" and bool(mods.get("turbo", false)):
 		time_m = 1.25
-	if fin_slow_t > 0.0:
+	var time_money_animation_stop := fin_slow_t > 0.0
+	if time_money_animation_stop:
 		fin_slow_t = maxf(0.0, fin_slow_t - raw_dt)
 		time_m *= 0.24
 	var dt := raw_dt * time_m
@@ -2740,10 +2910,7 @@ func _process(delta: float) -> void:
 			gk_sfx_stage = 4
 			AudioManager.play_sfx("text_blip", 1.25 if gk_species in ["leapy", "crystal", "chompy", "velvet"] else 0.82)
 		if gk_t >= 3.85:
-			if gk_from_menu:
-				phase = "gk_menu"
-			else:
-				_enter_gameover()
+			_finish_glory_kill()
 		queue_redraw()
 		return
 
@@ -2899,6 +3066,16 @@ func _process(delta: float) -> void:
 		hit_stop -= dt
 		queue_redraw()
 		return
+
+	if phase == "fight" and time_money:
+		# Real time, not turbo dt. Pause, hit-stop, overlays and slow-motion
+		# animation frames return here without changing the remaining value.
+		var time_expired := _update_time_money_timer(raw_dt, not time_money_animation_stop and wave_delay_t <= 0.0)
+		_apply_time_money_music()
+		if time_expired:
+			_end_time_money(false, "timeout")
+			queue_redraw()
+			return
 
 	invuln = maxf(0.0, invuln - dt)
 	dash_cd = maxf(0.0, dash_cd - dt)
@@ -3188,6 +3365,9 @@ func _process(delta: float) -> void:
 	_update_gibs(dt)
 	_update_popups(dt)
 
+	if phase == "time_money_result":
+		queue_redraw()
+		return
 	if phase == "sandbox":
 		queue_redraw()
 		return
@@ -3213,7 +3393,19 @@ func _process(delta: float) -> void:
 		if wave_delay_t <= 0.0:
 			wave_delay_t = 0.0
 			_materialize_wave()
-	elif alive == 0 and ambush_queue.is_empty():
+	elif alive == 0 and ambush_queue.is_empty() and phase == "fight":
+		if time_money:
+			if wave_event == "blackout":
+				_unlock_ach("blind_win")
+			elif wave_event == "storm":
+				_unlock_ach("storm_win")
+			elif wave_event == "low_grav":
+				_unlock_ach("low_grav_win")
+			if hp == 1:
+				_unlock_ach("one_hp_clutch")
+			_end_time_money(true, "clear")
+			queue_redraw()
+			return
 		if wave_event == "blackout":
 			_unlock_ach("blind_win")
 		elif wave_event == "storm":
@@ -3317,6 +3509,11 @@ func _update_music_fx(dt: float) -> void:
 			_spawn_rift_bolt()
 	else:
 		beat_pulse = maxf(0.0, beat_pulse - dt * 3.6)
+
+	# Time Money owns the Survival track; HP-based soundtrack switches must not
+	# override its kill-driven 3→2→1 stages.
+	if time_money:
+		return
 
 	# Music soundtrack switching:
 	# - Nutcracker: HP < 50% (23) -> Undead Bells, else One more time
@@ -3995,7 +4192,7 @@ func _update_enemies(dt: float) -> void:
 			if e["st_t"] <= 0.0:
 				e["state"] = "move"
 
-		var move_s: float = float(sp["speed"]) * sm * (1.35 if e["rage"] else 1.0)
+		var move_s: float = float(sp["speed"]) * sm * (1.35 if e["rage"] else 1.0) * (GauntletRules.TIME_MONEY_SPEED_SCALE if time_money and phase == "fight" else 1.0)
 		var pref: float = 175.0 if sid in ["orange", "albino", "baron", "shelly", "velvet", "roza"] else 82.0
 		var e_on_ice := false
 		if bool(e.get("grounded", false)):
@@ -4005,7 +4202,10 @@ func _update_enemies(dt: float) -> void:
 					break
 		if e["state"] == "move":
 			var target_vx := 0.0
-			if bool(e["is_panicking"]):
+			if time_money and phase == "fight":
+				var evasive_dir := GauntletRules.time_money_evasive_direction(ex, px, 24.0, ARENA_W - 24.0)
+				target_vx = evasive_dir * move_s * 1.05
+			elif bool(e["is_panicking"]):
 				var flee_dir: float = 1.0 if ex >= px else -1.0
 				target_vx = flee_dir * move_s * 1.12
 			elif protect_x >= 0.0:
@@ -4040,6 +4240,7 @@ func _update_enemies(dt: float) -> void:
 
 		# Bonus physical AI: tactical jump onto platforms, drop down, & dodge hero dropkick/parry!
 		if grounded:
+			var tm_ai := time_money and phase == "fight"
 			# 1. Dodge incoming hero dropkick/dash or nearby parried projectile!
 			var threat := false
 			if (kick_t > 0.0 or dash_t > 0.0) and dist < 86.0 and absf(py - float(e["y"])) < 46.0:
@@ -4052,11 +4253,11 @@ func _update_enemies(dt: float) -> void:
 						threat = true
 						break
 			if threat and float(e["dodge_cd"]) <= 0.0 and sp["trait"] != "tank" and sp["trait"] != "armor":
-				var away := 1.0 if float(e["x"]) >= px else -1.0
-				e["vy"] = -275.0
-				e["vx"] = away * 165.0
-				e["dodge_cd"] = rng.randf_range(2.6, 4.2)
-				e["jump_cd"] = 1.0
+				var away := GauntletRules.time_money_evasive_direction(float(e["x"]), px, 24.0, ARENA_W - 24.0) if tm_ai else (1.0 if float(e["x"]) >= px else -1.0)
+				e["vy"] = -275.0 * (GauntletRules.TIME_MONEY_JUMP_SCALE if tm_ai else 1.0)
+				e["vx"] = away * (205.0 if tm_ai else 165.0)
+				e["dodge_cd"] = rng.randf_range(1.1, 1.9) if tm_ai else rng.randf_range(2.6, 4.2)
+				e["jump_cd"] = 0.65 if tm_ai else 1.0
 				_spawn_particles(Vector2(e["x"], float(e["y"]) + 12.0), 6, sp["color"], 25.0, 90.0, 180.0, 0.25, 2.0)
 				if rng.randf() < 0.55:
 					_enemy_say(e, "dodge")
@@ -4075,17 +4276,17 @@ func _update_enemies(dt: float) -> void:
 								best_d = dp_x
 								best_x = cx_p
 					if best_d < 220.0:
-						e["vy"] = rng.randf_range(-345.0, -395.0)
+						e["vy"] = rng.randf_range(-345.0, -395.0) * (GauntletRules.TIME_MONEY_JUMP_SCALE if tm_ai else 1.0)
 						e["vx"] = clampf((best_x - float(e["x"])) * 2.2, -160.0, 160.0)
-						e["jump_cd"] = rng.randf_range(1.6, 3.0)
+						e["jump_cd"] = rng.randf_range(0.9, 1.7) if tm_ai else rng.randf_range(1.6, 3.0)
 						_spawn_particles(Vector2(e["x"], float(e["y"]) + 12.0), 5, Color(0.75, 0.82, 1.0), 20.0, 75.0, 160.0, 0.24, 1.8)
 				elif py > float(e["y"]) + 42.0 and float(e["y"]) < FLOOR_Y - 24.0:
 					e["drop_t"] = 0.26
 					e["jump_cd"] = 1.4
-				elif rng.randf() < dt * 0.28:
-					# Occasional agile combat hop!
-					e["vy"] = rng.randf_range(-240.0, -310.0)
-					e["jump_cd"] = rng.randf_range(2.2, 4.0)
+				elif rng.randf() < dt * (1.25 if tm_ai else 0.28):
+					# Occasional agile combat hop; Time Money makes it much more frequent.
+					e["vy"] = rng.randf_range(-240.0, -310.0) * (GauntletRules.TIME_MONEY_JUMP_SCALE if tm_ai else 1.0)
+					e["jump_cd"] = rng.randf_range(0.8, 1.5) if tm_ai else rng.randf_range(2.2, 4.0)
 
 		if e["tongue_t"] > 0.0:
 			e["tongue_t"] -= dt
@@ -5021,7 +5222,13 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 			_trigger_last_stand()
 		else:
 			_record_bestiary(src_id, "deaths")
-			_trigger_glory_kill(src_id)
+			if not _glory_kills_enabled():
+				if time_money:
+					_end_time_money(false, "death")
+				else:
+					_enter_gameover()
+			else:
+				_trigger_glory_kill(src_id)
 	else:
 		# Enemy reaction to wounding the hero!
 		var reacted := false
@@ -5038,6 +5245,10 @@ func _damage_hero(src_id: String, dmg: int, src_x: float) -> void:
 
 
 func _trigger_glory_kill(sid: String, from_menu: bool = false) -> void:
+	if not _glory_kills_enabled():
+		return
+	_save_time_money_music_position()
+	gk_time_money_run = time_money and not from_menu
 	if hb_player != null:
 		hb_player.stop()
 	trauma_a = 0.0
@@ -5621,6 +5832,8 @@ func _draw() -> void:
 				draw_rect(Rect2(96, H - 34, W - 192, 24), Color(0.04, 0.04, 0.10, 0.88))
 				draw_rect(Rect2(96, H - 34, W - 192, 24), Color(0.55, 0.92, 1.0), false, 1.2)
 				draw_string(font, Vector2(96, H - 19), "ПАУЗА / ФОТО  •  [P/SPACE] Продолжить  •  [H] Скрыть HUD  •  [+/-] Зум %.1f×  •  [A/D/W] Камера  •  [S] Снимок" % photo_zoom, HORIZONTAL_ALIGNMENT_CENTER, W - 192, 6, Color(0.92, 0.97, 1.0))
+	elif phase == "time_money_result":
+		_draw_time_money_result(font)
 	elif phase == "setup":
 		_draw_setup_overlay(font)
 	elif phase == "last_stand":
@@ -6311,6 +6524,26 @@ func _draw_history_overlay(font: Font) -> void:
 	draw_string(font, Vector2(160, 281), "↑/↓ забег • ←/→ страница", HORIZONTAL_ALIGNMENT_LEFT, 360, 6, Color(0.76, 0.82, 0.92))
 
 
+func _draw_time_money_result(font: Font) -> void:
+	var won := time_money_outcome == "clear"
+	var reason := "ВРЕМЯ ВЫШЛО" if time_money_outcome == "timeout" else ("ГЕРОЙ ПОГИБ" if time_money_outcome == "death" else "ТРИ ВРАГА ПОБЕЖДЕНЫ")
+	draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.01, 0.05, 0.82))
+	draw_rect(Rect2(104, 64, 368, 216), Color(0.07, 0.05, 0.12, 0.98))
+	draw_rect(Rect2(104, 64, 368, 216), Color(0.46, 1.0, 0.65) if won else Color(1.0, 0.40, 0.50), false, 2.2)
+	draw_string(font, Vector2(104, 96), "ВРЕМЯ ДЕНЬГИ: ПОБЕДА" if won else "ВРЕМЯ ДЕНЬГИ: ПОРАЖЕНИЕ", HORIZONTAL_ALIGNMENT_CENTER, 368, 18, Color(0.55, 1.0, 0.72) if won else Color(1.0, 0.50, 0.60))
+	draw_string(font, Vector2(104, 120), reason, HORIZONTAL_ALIGNMENT_CENTER, 368, 11, Color(1.0, 0.94, 0.65))
+	var remain := maxi(0, int(ceil(time_money_timer)))
+	draw_string(font, Vector2(104, 145), "Остаток: %d:%02d  •  Счёт: %d" % [int(remain / 60), remain % 60, score], HORIZONTAL_ALIGNMENT_CENTER, 368, 9, Color(0.85, 0.90, 1.0))
+	draw_string(font, Vector2(104, 165), "Убито: %d  •  Комбо: ×%d  •  Волна: 1" % [int(run_stats.get("kills", 0)), int(run_stats.get("max_combo", 0))], HORIZONTAL_ALIGNMENT_CENTER, 368, 9, Color(0.85, 0.90, 1.0))
+	draw_string(font, Vector2(104, 190), "Один раунд • таймер не перезапускается при убийствах", HORIZONTAL_ALIGNMENT_CENTER, 368, 7, Color(0.72, 0.79, 0.91))
+	draw_rect(Rect2(134, 218, 152, 30), Color(0.12, 0.14, 0.20, 0.98))
+	draw_rect(Rect2(134, 218, 152, 30), Color(0.46, 1.0, 0.65), false, 1.6)
+	draw_string(font, Vector2(134, 238), "R / SPACE — НОВЫЙ РАУНД", HORIZONTAL_ALIGNMENT_CENTER, 152, 8, Color.WHITE)
+	draw_rect(Rect2(298, 218, 144, 30), Color(0.12, 0.14, 0.20, 0.98))
+	draw_rect(Rect2(298, 218, 144, 30), Color(0.55, 0.92, 1.0), false, 1.6)
+	draw_string(font, Vector2(298, 238), "ESC — НАСТРОЙКИ", HORIZONTAL_ALIGNMENT_CENTER, 144, 8, Color.WHITE)
+
+
 func _draw_setup_overlay(font: Font) -> void:
 	# Clean translucent pre-launch setup window before entering the Rift!
 	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.02, 0.06, 0.56))
@@ -6397,7 +6630,16 @@ func _draw_setup_overlay(font: Font) -> void:
 	draw_rect(SETUP_BOSSRUSH_RECT, Color(1.0, 0.82, 0.28) if boss_rush else Color(0.58, 0.50, 0.62), false, 1.6)
 	draw_string(font, SETUP_BOSSRUSH_RECT.position + Vector2(0, 15), "БОСС-РАШ: ВКЛ [U]" if boss_rush else "БОСС-РАШ [U]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_BOSSRUSH_RECT.size.x), 7, Color(1.0, 0.94, 0.62) if boss_rush else Color(0.86, 0.82, 0.92))
 
-	# 5. Extra tabs row: Challenges / Bestiary / Achievements / Sandbox
+	# 5. Time Money and Glory Kill are independent of the original settings.
+	draw_rect(SETUP_TIME_MONEY_RECT, Color(0.44, 0.28, 0.06, 0.96) if time_money else Color(0.14, 0.12, 0.22, 0.94))
+	draw_rect(SETUP_TIME_MONEY_RECT, Color(1.0, 0.82, 0.28) if time_money else Color(0.58, 0.52, 0.72), false, 1.4)
+	draw_string(font, SETUP_TIME_MONEY_RECT.position + Vector2(0, 14), "ВРЕМЯ ДЕНЬГИ: ВКЛ [Q]" if time_money else "ВРЕМЯ ДЕНЬГИ [Q]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_TIME_MONEY_RECT.size.x), 7, Color(1.0, 0.94, 0.62) if time_money else Color(0.86, 0.82, 0.92))
+	var gk_on := _glory_kills_enabled()
+	draw_rect(SETUP_GLORY_RECT, Color(0.28, 0.10, 0.24, 0.94) if gk_on else Color(0.14, 0.12, 0.18, 0.94))
+	draw_rect(SETUP_GLORY_RECT, Color(1.0, 0.56, 0.72) if gk_on else Color(0.45, 0.47, 0.55), false, 1.4)
+	draw_string(font, SETUP_GLORY_RECT.position + Vector2(0, 14), "ГЛОРИКИЛЛЫ: ВКЛ [G]" if gk_on else "ГЛОРИКИЛЛЫ [G]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_GLORY_RECT.size.x), 6, Color(1.0, 0.86, 0.92) if gk_on else Color(0.72, 0.74, 0.82))
+
+	# 6. Extra tabs row: Challenges / Bestiary / Achievements / Sandbox
 	var act_mods := 0
 	for mk in GunsawRiftExt.MOD_ORDER:
 		if bool(mods.get(mk, false)):
@@ -6416,18 +6658,18 @@ func _draw_setup_overlay(font: Font) -> void:
 	draw_string(font, SETUP_SAND_RECT.position + Vector2(0, 14), "ПОЛИГ.[T]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_SAND_RECT.size.x), 6, Color(0.82, 1.0, 0.86))
 
 	var seed_label := "СИД: " + run_seed + ("  •  ДНЕВНОЙ " + daily_date if daily_challenge else "  [K]") + "  •  I: КОД  •  D: ДЕНЬ  •  L: ИСТОРИЯ"
-	draw_string(font, Vector2(panel.position.x, 216), seed_label, HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 5, Color(0.68, 0.90, 1.0))
+	draw_string(font, Vector2(panel.position.x, 242), seed_label, HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 5, Color(0.68, 0.90, 1.0))
 
 	# Big Start CTA button
 	var pulse := 0.5 + 0.5 * sin(t * 5.0)
 	draw_rect(SETUP_START_RECT, Color(0.16 + pulse * 0.08, 0.46 + pulse * 0.10, 0.26, 0.98))
 	draw_rect(SETUP_START_RECT, Color(0.62, 1.0, 0.72), false, 2.2)
-	draw_string(font, SETUP_START_RECT.position + Vector2(0, 21), "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_START_RECT.size.x), 12, Color(0.95, 1.0, 0.96))
+	draw_string(font, SETUP_START_RECT.position + Vector2(0, 21), "▶ НАЧАТЬ ВРЕМЯ ДЕНЬГИ  [SPACE]" if time_money else "▶ НАЧАТЬ РАЗЛОМ  [SPACE]", HORIZONTAL_ALIGNMENT_CENTER, int(SETUP_START_RECT.size.x), 11, Color(0.95, 1.0, 0.96))
 
 	if not popups.is_empty():
 		var lp_p: Dictionary = popups[popups.size() - 1]
 		draw_string(font, Vector2(panel.position.x, panel.position.y - 8), String(lp_p["txt"]), HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 8, lp_p["col"])
-	var footer := save_notice if save_notice != "" else "H/N/B/M  •  C челлендж  •  X бестиарий  •  T песочница  •  ESC выход"
+	var footer := save_notice if save_notice != "" else "Q: Время Деньги  •  G: Глорикиллы  •  H/N/B/M/U  •  C/X/J/T"
 	draw_string(font, Vector2(panel.position.x, panel.end.y - 10), footer.substr(0, 100), HORIZONTAL_ALIGNMENT_CENTER, int(panel.size.x), 5, Color(0.74, 0.88, 0.98))
 
 
@@ -6640,10 +6882,18 @@ func _draw_hud(font: Font) -> void:
 			draw_rect(Rect2(cx, 286.0, 58.0, 15.0), cc, false, 1.2)
 			var clbl: String = String(ch[0]) if (ready or ci == 3) else ("%s %.1f" % [String(ch[0]).substr(0, 3), float(ch[1])])
 			draw_string(font, Vector2(cx, 297.0), clbl, HORIZONTAL_ALIGNMENT_CENTER, 58, 6, cc)
-	var w_lbl := "ПЕСОЧНИЦА" if phase == "sandbox" else (("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES]))
+	var w_lbl := "ВРЕМЯ ДЕНЬГИ • ОДИН РАУНД" if time_money and phase == "fight" else ("ПЕСОЧНИЦА" if phase == "sandbox" else (("БЕСКОНЕЧНО • ВОЛНА %d" % wave_num) if endless_mode and wave_num > TOTAL_WAVES else ("ВОЛНА %d / %d" % [wave_num, TOTAL_WAVES])))
 	if hard_mode and phase != "sandbox":
 		w_lbl += " • HARD"
 	draw_string(font, Vector2(10, 18), "РАЗЛОМ • %s • %d" % [w_lbl, score], HORIZONTAL_ALIGNMENT_LEFT, 360, 10, Color(1.0, 0.34, 0.42) if hard_mode else Color(1.0, 0.88, 0.45))
+	if time_money and phase == "fight":
+		var remain := maxi(0, int(ceil(time_money_timer)))
+		var timer_text := "%d:%02d" % [int(remain / 60), remain % 60]
+		var urgent := remain <= 15
+		draw_rect(Rect2(402, 5, 98, 23), Color(0.08, 0.04, 0.10, 0.92))
+		draw_rect(Rect2(402, 5, 98, 23), Color(1.0, 0.22, 0.36) if urgent else Color(1.0, 0.82, 0.28), false, 1.5)
+		draw_string(font, Vector2(402, 22), timer_text, HORIZONTAL_ALIGNMENT_CENTER, 98, 14, Color(1.0, 0.40, 0.50) if urgent else Color(1.0, 0.94, 0.65))
+		draw_string(font, Vector2(402, 39), "МУЗЫКА %d/3" % time_money_music_stage, HORIZONTAL_ALIGNMENT_CENTER, 98, 6, Color(0.85, 0.78, 1.0))
 	# Active challenge modifier tags
 	var mtags: Array = []
 	for mk in GunsawRiftExt.MOD_ORDER:
