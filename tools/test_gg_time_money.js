@@ -10,6 +10,7 @@ const vm = require("vm");
 const root = path.resolve(__dirname, "..");
 const rules = require(path.join(root, "web/gg_rules.js"));
 assert.strictEqual(rules.TIME_MONEY_DURATION, 97);
+assert.strictEqual(rules.TIME_MONEY_HP_BONUS, 30);
 assert.strictEqual(rules.timeMoneyTimerTick(97, 0.25, true), 96.75);
 assert.strictEqual(rules.timeMoneyTimerTick(42, 10, false), 42);
 assert.deepStrictEqual([3, 2, 1].map((n) => rules.timeMoneyMusicStage(n)), [3, 2, 1]);
@@ -161,6 +162,11 @@ assert.strictEqual(g.timeMoney, false); assert.strictEqual(g.extStore.settings.g
 
 g = startTimeMoney("TIME-SEED");
 assert.strictEqual(g.enemies.length, 3);
+for (const enemy of g.enemies) {
+  const expectedHp = 30 + enemy.sp.hp + (enemy.id === "baron" ? 2 : 0);
+  assert.strictEqual(enemy.hp, expectedHp, "Time Money HP includes the species base HP");
+  assert.strictEqual(enemy.maxHp, expectedHp, "Time Money max HP uses the same formula");
+}
 g.waveDelayT = 5;
 const intermissionTimer = g.timeMoneyTimer;
 api.update(0.1);

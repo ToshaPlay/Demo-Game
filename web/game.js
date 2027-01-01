@@ -8860,7 +8860,7 @@
     const plan = window.GG_RULES.buildWave(gg.runSeed, wnum, ggCurrentMode(), gg.curArena || "rift");
     const row = plan.ids;
     const isBoss = !gg.timeMoney && (gg.bossRush || wnum === 20 || wnum % 5 === 0);
-    const hpBonus = gg.timeMoney ? 0 : Math.floor(wnum / 6);
+    const hpBonus = gg.timeMoney ? (window.GG_RULES ? window.GG_RULES.TIME_MONEY_HP_BONUS : 30) : Math.floor(wnum / 6);
     const sm = 1 + Math.min(0.85, (wnum - 1) * 0.032);
     gg.waveBarrelPlan = plan.barrels.map((entry) => Object.assign({}, entry));
     plan.spawns.forEach((spawnPlan) => {

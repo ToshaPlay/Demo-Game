@@ -69,6 +69,9 @@ func _run() -> void:
 	var ids: Array = []
 	for enemy in scene.enemies:
 		ids.append(String(enemy["id"]))
+		var expected_hp: int = Rules.TIME_MONEY_HP_BONUS + int(enemy["sp"]["hp"]) + (2 if String(enemy["id"]) == "baron" else 0)
+		check(int(enemy["hp"]) == expected_hp, "Time Money HP includes the base species HP")
+		check(int(enemy["max_hp"]) == expected_hp, "Time Money max HP uses the same formula")
 	check(ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2] and ids[0] != ids[2], "three random enemies are distinct")
 
 	scene.wave_delay_t = 5.0

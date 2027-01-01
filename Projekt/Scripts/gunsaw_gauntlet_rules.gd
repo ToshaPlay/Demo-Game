@@ -27,6 +27,7 @@ const EVENTS := ["blackout", "blood_rain", "ambush", "low_grav", "storm", "phant
 # contains exactly the three enemies selected by build_wave().
 const TIME_MONEY_EVENTS := ["blackout", "blood_rain", "low_grav", "storm", "gold_rush"]
 const TIME_MONEY_DURATION := 97.0 # 1:37, shared by browser and Godot runtimes.
+const TIME_MONEY_HP_BONUS := 30 # Added to each enemy's base species HP.
 const TIME_MONEY_SPEED_SCALE := 1.35
 const TIME_MONEY_JUMP_SCALE := 1.25
 const BARREL_TYPES := ["fire", "ice", "shock", "toxic"]

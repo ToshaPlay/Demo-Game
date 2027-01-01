@@ -25,6 +25,7 @@
   // contains exactly the three enemies selected by buildWave().
   const TIME_MONEY_EVENTS = ["blackout", "blood_rain", "low_grav", "storm", "gold_rush"];
   const TIME_MONEY_DURATION = 97; // 1:37, shared by the browser and Godot runtimes.
+  const TIME_MONEY_HP_BONUS = 30; // Added to each enemy's base species HP.
   const TIME_MONEY_SPEED_SCALE = 1.35;
   const TIME_MONEY_JUMP_SCALE = 1.25;
   const BARREL_TYPES = ["fire", "ice", "shock", "toxic"];
@@ -357,5 +358,5 @@
     return `${y}-${m}-${d}`;
   }
 
-  return { SAVE_VERSION, HISTORY_LIMIT, TOTAL_WAVES, ARENA_THEMES, ARENA_MODES, HERO_SKINS, MOD_ORDER, BOSS_RUSH_ORDER, POOL_EARLY, POOL_MID, POOL_ALL, POOL_ELITES, EVENTS, TIME_MONEY_EVENTS, TIME_MONEY_DURATION, TIME_MONEY_SPEED_SCALE, TIME_MONEY_JUMP_SCALE, BARREL_TYPES, SPAWN_POINTS, BARREL_SPOTS, Rng, hash32, rngFor, normalizeSeed, seedToken, modsToken, modeFor, identity, recordKey, blankRecord, emptyStore, sanitizeRecord, sanitizeHistoryEntry, sanitizeStore, statValue, newRecordFlags, applyRun, historyForKey, dailySeed, validDate, shareCode, parseShareCode, eventForWave, buildWave, timeMoneyTimerTick, timeMoneyMusicStage, timeMoneyEvasiveDirection, localDate };
+  return { SAVE_VERSION, HISTORY_LIMIT, TOTAL_WAVES, ARENA_THEMES, ARENA_MODES, HERO_SKINS, MOD_ORDER, BOSS_RUSH_ORDER, POOL_EARLY, POOL_MID, POOL_ALL, POOL_ELITES, EVENTS, TIME_MONEY_EVENTS, TIME_MONEY_DURATION, TIME_MONEY_HP_BONUS, TIME_MONEY_SPEED_SCALE, TIME_MONEY_JUMP_SCALE, BARREL_TYPES, SPAWN_POINTS, BARREL_SPOTS, Rng, hash32, rngFor, normalizeSeed, seedToken, modsToken, modeFor, identity, recordKey, blankRecord, emptyStore, sanitizeRecord, sanitizeHistoryEntry, sanitizeStore, statValue, newRecordFlags, applyRun, historyForKey, dailySeed, validDate, shareCode, parseShareCode, eventForWave, buildWave, timeMoneyTimerTick, timeMoneyMusicStage, timeMoneyEvasiveDirection, localDate };
 });

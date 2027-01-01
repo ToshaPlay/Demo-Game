@@ -2653,7 +2653,7 @@ func _queue_wave(wnum: int, delay_sec: float = 2.5) -> void:
 	var plan := GauntletRules.build_wave(run_seed, wnum, _current_mode(), cur_arena)
 	var row: Array = plan["ids"]
 	var is_boss: bool = (not time_money and (wnum == 20 or (wnum % 5 == 0)))
-	var hp_bonus: int = 0 if time_money else int(wnum / 6.0)
+	var hp_bonus: int = GauntletRules.TIME_MONEY_HP_BONUS if time_money else int(wnum / 6.0)
 	var speed_mult: float = 1.0 + minf(0.85, float(wnum - 1) * 0.032)
 	var n: int = row.size()
 	wave_barrel_plan = plan["barrels"].duplicate(true)
